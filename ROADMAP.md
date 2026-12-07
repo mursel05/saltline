@@ -20,6 +20,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only) |
 | Human playtest | ❌ none since the mission/boss update |
+| Mobile | 🟡 touch controls + lean work in a simulated viewport; custom layout and mobile fullscreen planned in M7 |
 
 ---
 
@@ -149,6 +150,23 @@ Pick after M3, based on what playtesting shows is missing.
 **Open decisions for Mursal before MP2:** max players (recommend 4), hosting budget for the relay/TURN server, whether accounts/friends lists are needed later.
 
 **Order:** start after M2 (stable base). M3 playtest can run in parallel with MP0–MP1.
+
+---
+
+### M7: Mobile
+
+**Today:** touch buttons sit at fixed CSS positions (`css/ui.css`, built in `09-input.js`). Settings has an "Enter fullscreen" row (`15-menu.js`) that is hidden where the Fullscreen API is missing. There is no orientation lock, no web app manifest and no iOS home-screen support.
+
+| Step | Done when |
+|---|---|
+| 7.1 Custom button layout: "Edit touch layout" in Settings. Drag fire, aim, reload, swap, jump, use, lean ◂ ▸, pause and the move stick. Per-button size and opacity. Snap to a grid, keep buttons inside the safe area, Reset to default | Layout saved in localStorage per orientation and restored after reload; mobile-viewport test drags a button, reloads, and finds it at the saved position |
+| 7.2 Layout presets: Default, Left-handed (mirrored), Claw (4-finger) | Picking a preset moves every button; test checks one position per preset |
+| 7.3 Fullscreen on mobile: show the Settings row on touch devices and request fullscreen on the first Deploy tap (Android Chrome); exit cleanly on pause / title | Galaxy S25 Ultra enters fullscreen on Deploy, no browser bars during play |
+| 7.4 Landscape: `screen.orientation.lock("landscape")` while fullscreen; "Rotate your phone" overlay in portrait that pauses the game | Rotating to portrait pauses and shows the overlay; back to landscape resumes |
+| 7.5 iOS / installable app: `manifest.webmanifest` (`display: "fullscreen"`, `orientation: "landscape"`, icons 192/512), `apple-mobile-web-app-capable`, status-bar style, apple-touch-icon; `tools/site.js` copies them | Added to Home Screen on iPhone it opens fullscreen in landscape; Android shows "Install app" |
+| 7.6 Real-device pass: safe-area insets (notch / punch-hole), button hit sizes, no accidental zoom or text selection, frame rate | Notes in §6 from a play session on the S25 Ultra |
+
+**Order:** can start any time; independent of M4–M6. 7.1 and 7.3 first, they give the biggest win on phones.
 
 ## 5. Working rules
 - One step at a time from §4; no side features without adding them here first.
