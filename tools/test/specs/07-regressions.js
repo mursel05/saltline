@@ -16,8 +16,7 @@ module.exports = {
     const boss = await page.evaluate(() => {
       const G = __G;
       G.enemies.clear();
-      G.game.debugCut();
-      G.game.debugCut();
+      while (SLMissions.taskType && SLMissions.taskType !== "boss") SLMissions.debugSkip();
       const B = SLBosses.list[0];
       const dir = new G.THREE.Vector3(0, 0, -1);
       const h0 = B.hp;
@@ -40,7 +39,7 @@ module.exports = {
       const G = __G;
       const P = G.player;
       G.enemies.clear();
-      for (let i = 0; i < 3; i++) G.game.debugCut();
+      while (SLMissions.taskType && SLMissions.taskType !== "boss") SLMissions.debugSkip();
       let inEx = false;
       const ex = G.combat.explode.bind(G.combat);
       G.combat.explode = (...a) => {

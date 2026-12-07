@@ -392,6 +392,8 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
 
 .h-cm.task, .h-wm.task { color: #6cc4ff; }
 .h-cm.hostage, .h-wm.hostage { color: #6fd38a; }
+.h-cm.target, .h-wm.target { color: #ff9a3c; }
+.h-cm.target i, .h-wm.target i { background: rgba(255, 154, 60, .3); }
 .h-cm.boss, .h-wm.boss { color: var(--alarm); }
 .h-cm.boss i, .h-wm.boss i { background: rgba(255, 90, 64, .35); }
 .h-wm.boss.near { opacity: .6; }

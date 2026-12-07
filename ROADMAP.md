@@ -10,16 +10,16 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 | Area | State |
 |---|---|
-| Codebase | 26 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
+| Codebase | 28 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
 | Campaign | 10 operations, 3 acts + finale, unlock by progress |
-| Mission types | relays, fuel, hostage, hold zone, demolition, boss |
+| Mission types | relays, fuel, hostage, demolition, boss, clear area, hunt, destroy docks, timed defuse, scope recon, Mule escort (hold zone still exists, no op uses it) |
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 7 headless specs (ui, missions, bosses, failures, systems, regressions, mobile) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 9 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types) + `npm test -- dist` |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only) |
-| Human playtest | ❌ none since the mission/boss update |
+| Human playtest | 🟡 Mursal finished the campaign on 2026-12-07 (notes in §6); fixes from it need a second run |
 | Mobile | 🟡 M7.1–7.5 built and tested in a simulated phone; needs a real-phone pass (7.6) |
 
 ---
@@ -35,7 +35,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 ### Phase 2: Missions, bosses, controls, menu
 - ✅ Task runner `22-missions.js`: relays, fuel (carry slows you, sidearm only), hostage escort, hold zone, demolition with fuse, boss
-- ✅ Dry Tanks ends with a 30 s boat defence
+- ✅ Dry Tanks ends by clearing the pier (was a 30 s boat defence until the M3 redesign)
 - ✅ Hostage fails the op when killed (enemy LOS damage + explosions, also during background escort)
 - ✅ Mastiff: armored front, rear weak point, cannon, mortar rings, charge into wall → stun, stomp, hound summons, enrage
 - ✅ Albatross: shield, homing rockets, bolt sweeps, vent window, gull summons
@@ -57,6 +57,27 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Short landscape screens: SWAP and JUMP no longer overlap the ammo HUD
 - ✅ From Mursal's phone test: movable/minimizable editor panel, hold-or-tap setting for aim/peek/crouch, CROUCH button
 
+### Phase 4: First campaign playtest fixes (M3.2)
+- ✅ Gun accuracy while holding fire (🐞12): recoil no longer stacks between auto shots, pistol recoil falls off after 5 quick shots, moving hip spread cut on PAC-9, VX-7, TR-3, B-90, Skiff. `tools/accuracy.js` measures it, `09-accuracy.js` guards it
+- ✅ Custom boss models (🐞13): `26-boss-models.js`. Mastiff is a four-legged armored walker (twin-barrel turret, mortar pod, caged rear reactor as the weak point); Albatross is a ducted-fan gunship (swept wings, rocket pods, belly core behind vent doors that open when the shield drops). Hit zones follow the new shapes
+- ✅ Mission variety (🐞14): six new task types in `27-mission-types.js`; relays now only in Op 1 and no op uses a hold zone. `10-mission-types.js` checks each mechanic
+
+| Op | Before | Now |
+|---|---|---|
+| 1 First Light | relays | relays (unchanged, tutorial) |
+| 2 Dry Tanks | fuel → hold the boat | fuel → clear the pier |
+| 3 Dockworker | hostage | hostage (unchanged) |
+| 4 Last Light | 4 relays | hunt 3 armored alphas (position pings) |
+| 5 Kennel Master | 2 relays → Mastiff | destroy 3 kennel docks that print Hounds → Mastiff |
+| 6 Storm Surge | 2 relays → hold uplink | defuse 3 bombs with separate timers |
+| 7 Blackout | demolition, 7 min | unchanged |
+| 8 Iron Gulls | 3 relays → hold uplink | paint 4 roost masts through the scope → strike → clear the flock |
+| 9 Black Water | hostage + fuel | unchanged |
+| 10 Saltline Zero | 3 relays → Albatross | escort the Mule (EMP cargo bot) to the grid core → Albatross |
+
+- ✅ HUD: objectives with live counters (timers, %) no longer restart the typewriter every second (🐞15)
+- ✅ Death screen shows objective progress (was "Relays cut 0/0" in ops without relays)
+
 ---
 
 ## 3. Known issues
@@ -74,6 +95,10 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞9 | (Mursal, phone) Touch layout editor: a button under the panel could not be moved | ✅ Fixed: panel drags by its title and minimizes (–/+); test covers a button starting under the panel |
 | 🐞10 | (Mursal, phone) Aim and peek buttons had a fixed behaviour | ✅ Fixed: Settings › Touch aim / Touch peek / Touch crouch: Hold or Tap to toggle (defaults: tap, hold, tap), saved |
 | 🐞11 | (Mursal, phone) No crouch on mobile | ✅ Fixed: CROUCH touch button, movable in the layout editor |
+| 🐞12 | (Mursal, campaign) Automatic guns inaccurate when holding fire, worse while moving | ✅ Fixed: root cause was recoil climb stacking (hold time longer than the shot interval, camera climbed 5–8° per magazine). Now 1.2–1.6°. Hip-fire hits on a body-size target at 20 m went from 15–28% to 67–98% standing, 17–27% to 48–90% walking |
+| 🐞13 | (Mursal, campaign) Bosses looked like scaled-up regular enemies | ✅ Fixed: new Mastiff and Albatross models (Phase 4) |
+| 🐞14 | (Mursal, campaign) Too many ops felt the same (cut relays, hold area) | ✅ Fixed: campaign redesign with six new task types (Phase 4) |
+| 🐞15 | (found while working) Objective text with a live timer re-typed itself every second | ✅ Fixed in `14-hud.js` |
 
 Open issues: none known.
 ---
@@ -103,8 +128,8 @@ Every fix is covered by `tools/test/specs/07-regressions.js`. The hostage test w
 ### M3: Playtest and balance (needs Mursal)
 | Step | Done when |
 |---|---|
-| 3.1 Mursal plays Ops 1–10 on Hard and notes: too easy / too hard / boring / confusing per op | Notes added under §6 |
-| 3.2 Tune from notes: boss HP, damage, wave sizes, hostage damage, fuel carry speed | Each change listed in §6 with reason |
+| ✅ 3.1 Mursal plays Ops 1–10 and notes: too easy / too hard / boring / confusing per op | Notes added under §6 (first run 2026-12-07) |
+| 🟡 3.2 Tune from notes: boss HP, damage, wave sizes, hostage damage, fuel carry speed | Each change listed in §6 with reason. First round done (Phase 4); second playtest of the new ops pending |
 | 3.3 Pad + phone test | Lean, interact, menus work on real devices |
 
 ### M4: Depth (more strategy and action)
@@ -185,6 +210,12 @@ Built in `js/game/25-mobile.js`, covered by `tools/test/specs/08-mobile.js`. The
 - Bugs found while working go into §3 immediately, then get scheduled.
 
 ## 6. Playtest notes and balance log
+**2026-12-07, Mursal, full campaign**
+- Some guns are not accurate when holding fire while running → 🐞12, fixed (recoil stacking + moving spread)
+- Bosses are just bigger versions of regular enemies, not custom-made → 🐞13, fixed (new models)
+- Too many levels play the same: cut relays, hold area → 🐞14, fixed (6 new task types, 7 of 10 ops reworked)
+- Second run needed on the new ops: Last Light alpha HP (442), Kennel Master dock HP (380, about 15 rifle hits), Storm Surge timers (95 / 165 / 235 s), Iron Gulls painting time (1.3 s), Saltline Zero Mule HP (420) and speed (1.5 m/s)
+
 **2026-12-07, Mursal, Galaxy S25 Ultra (mobile build)**
 - Editor panel covered buttons so they could not be moved → 🐞9, fixed
 - Wants to choose hold vs tap for peek and aim → 🐞10, fixed (crouch too)

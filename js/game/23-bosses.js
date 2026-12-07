@@ -12,6 +12,7 @@ var SLBosses = (() => {
   function init(game) {
     n = game;
     T = n.THREE;
+    SLBossModels.bind(game);
     root = new T.Group();
     root.name = "bosses";
     n.scene.add(root);
@@ -31,15 +32,6 @@ var SLBosses = (() => {
   }
 
   const std = (color, metal = 0.5, rough = 0.5) => new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough });
-
-  function box(w, h, d, mat, x = 0, y = 0, z = 0, parent) {
-    const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
-    m.position.set(x, y, z);
-    m.castShadow = !0;
-    m.receiveShadow = !0;
-    parent && parent.add(m);
-    return m;
-  }
 
   function cyl(r0, r1, h, mat, x = 0, y = 0, z = 0, parent, seg = 14) {
     const m = new T.Mesh(new T.CylinderGeometry(r0, r1, h, seg), mat);
@@ -271,75 +263,9 @@ var SLBosses = (() => {
     b.headPitch = 0;
     b.stagger = 0;
     b.armorFlash = 0;
-    const g = b.group;
-    const dark = std(0x2a2d31, 0.65, 0.42);
-    const plate = std(0x7d838a, 0.55, 0.45);
-    const hazard = std(0xd29a17, 0.2, 0.55);
-    const rubber = std(0x141414, 0.1, 0.9);
-    const body = new T.Group();
-    body.position.y = 1.5;
-    g.add(body);
-    box(1.7, 0.9, 2.8, dark, 0, 0, 0, body);
-    box(1.85, 0.22, 2.5, plate, 0, 0.55, -0.05, body);
-    box(1.9, 0.5, 0.25, hazard, 0, -0.05, 1.42, body);
-    box(0.25, 0.7, 2.2, plate, 0.95, 0, 0, body);
-    box(0.25, 0.7, 2.2, plate, -0.95, 0, 0, body);
-    for (let i = 0; i < 5; i++) box(1.95, 0.06, 0.12, hazard, 0, 0.67, -1 + i * 0.45, body);
-    const cage = new T.Group();
-    cage.position.set(0, 0.85, -1.15);
-    body.add(cage);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      box(0.06, 0.55, 0.06, dark, Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4, cage);
-    }
-    const coreMat = emissive(0xff7a1a, 7);
-    b.core = sphere(0.36, coreMat, 0, 0, 0, cage);
-    b.coreMat = coreMat;
-    const head = new T.Group();
-    head.position.set(0, 0.45, 1.45);
-    body.add(head);
-    box(1.15, 0.65, 0.95, plate, 0, 0, 0.1, head);
-    box(1.2, 0.18, 1.0, dark, 0, 0.38, 0.05, head);
-    const eyeMat = emissive(0xff2a12, 9);
-    for (const x of [-0.32, 0.32]) sphere(0.07, eyeMat, x, 0.08, 0.6, head);
-    b.eyeMat = eyeMat;
-    b.barrels = [];
-    for (const x of [-0.42, 0.42]) {
-      const br = cyl(0.09, 0.11, 1.3, dark, x, -0.12, 0.85, head, 10);
-      br.rotation.x = Math.PI / 2;
-      b.barrels.push(br);
-    }
-    b.head = head;
-    const pod = new T.Group();
-    pod.position.set(0, 0.75, -0.25);
-    body.add(pod);
-    box(1.1, 0.45, 0.8, dark, 0, 0.1, 0, pod);
-    for (let i = 0; i < 6; i++) {
-      const t0 = cyl(0.08, 0.08, 0.25, rubber, -0.36 + (i % 3) * 0.36, 0.38, -0.15 + Math.floor(i / 3) * 0.3, pod, 8);
-      t0.rotation.x = 0;
-    }
-    b.pod = pod;
-    b.body = body;
-    b.legs = [];
-    for (const [sx, sz] of [
-      [1, 1],
-      [-1, 1],
-      [1, -1],
-      [-1, -1],
-    ]) {
-      const hip = new T.Group();
-      hip.position.set(sx * 1.05, 1.35, sz * 1.0);
-      g.add(hip);
-      const th = box(0.34, 0.85, 0.42, plate, 0, -0.38, 0, hip);
-      th.rotation.x = 0;
-      const knee = new T.Group();
-      knee.position.set(0, -0.78, 0);
-      hip.add(knee);
-      box(0.3, 0.7, 0.34, dark, 0, -0.32, 0, knee);
-      box(0.55, 0.14, 0.62, rubber, 0, -0.66, 0.04, knee);
-      hip.userData = { knee, sz, phase: sx * sz > 0 ? 0 : Math.PI };
-      b.legs.push(hip);
-    }
+    const model = SLBossModels.mastiff(b.group);
+    Object.assign(b, { body: model.body, head: model.head, barrels: model.barrels, pod: model.pod, legs: model.legs, core: model.core, coreMat: model.coreMat, eyeMat: model.eyeMat });
+    const Z = model.zones;
     const laserMat = emissive(0xff2010, 6);
     laserMat.transparent = !0;
     laserMat.opacity = 0.75;
@@ -351,11 +277,11 @@ var SLBosses = (() => {
     b._raycast = (o, d, max, out) => {
       let hit = !1;
       const pW = tmpA();
-      if (KS(o, d, worldPoint(b, 0, 2.35, -1.15, pW), 0.46, max, out)) ((out.part = "weak"), (out.enemy = b), (hit = !0));
-      if (KS(o, d, worldPoint(b, 0, 1.95, 1.55, pW), 0.62, max, out)) ((out.part = "armor"), (out.enemy = b), (hit = !0));
-      const a = worldPoint(b, 0, 1.5, -1.25, tmpA());
-      const c = worldPoint(b, 0, 1.5, 1.1, tmpA());
-      if (ZS(o, d, a, c, 0.9, max, out)) ((out.part = "body"), (out.enemy = b), (hit = !0));
+      if (KS(o, d, worldPoint(b, Z.weak[0], Z.weak[1], Z.weak[2], pW), Z.weak[3], max, out)) ((out.part = "weak"), (out.enemy = b), (hit = !0));
+      if (KS(o, d, worldPoint(b, Z.armor[0], Z.armor[1], Z.armor[2], pW), Z.armor[3], max, out)) ((out.part = "armor"), (out.enemy = b), (hit = !0));
+      const a = worldPoint(b, ...Z.body[0], tmpA());
+      const c = worldPoint(b, ...Z.body[1], tmpA());
+      if (ZS(o, d, a, c, Z.body[2], max, out)) ((out.part = "body"), (out.enemy = b), (hit = !0));
       return hit;
     };
     b.damage = (amt, point, dir, part) => {
@@ -668,45 +594,10 @@ var SLBosses = (() => {
     b.salvos = 0;
     b.phaseT = 0;
     b.cd = 3;
-    const g = b.group;
-    const hull = std(0xe8e6e0, 0.35, 0.4);
-    const dark = std(0x24272b, 0.6, 0.45);
-    const accent = std(0xcf3b1c, 0.25, 0.5);
-    box(2.2, 0.8, 3.4, hull, 0, 0, 0, g);
-    box(1.6, 0.5, 2.6, dark, 0, -0.55, 0, g);
-    box(2.3, 0.12, 0.6, accent, 0, 0.46, 1.1, g);
-    box(0.5, 0.35, 0.9, dark, 0, 0.1, 1.95, g);
-    const eye = emissive(0xff3a18, 10);
-    sphere(0.12, eye, 0, 0.1, 2.42, g);
-    b.rotors = [];
-    for (const [sx, sz] of [
-      [1, 1],
-      [-1, 1],
-      [1, -1],
-      [-1, -1],
-    ]) {
-      const arm = box(1.5, 0.16, 0.3, dark, sx * 1.6, 0.15, sz * 1.25, g);
-      arm.rotation.y = sx * sz * 0.5;
-      const ring0 = new T.Mesh(new T.TorusGeometry(0.95, 0.07, 8, 28), hull);
-      ring0.rotation.x = Math.PI / 2;
-      ring0.position.set(sx * 2.4, 0.2, sz * 1.9);
-      g.add(ring0);
-      const rot = new T.Group();
-      rot.position.copy(ring0.position);
-      g.add(rot);
-      for (let i = 0; i < 3; i++) {
-        const bl = box(1.75, 0.03, 0.16, dark, 0, 0, 0, rot);
-        bl.rotation.y = (i / 3) * Math.PI;
-      }
-      b.rotors.push(rot);
-    }
-    for (const sx of [-1, 1]) {
-      const podm = box(0.45, 0.45, 1.4, dark, sx * 1.35, -0.45, 0.2, g);
-      podm.rotation.z = 0;
-    }
-    const coreMat = emissive(0x4fd4ff, 5);
-    b.coreMat = coreMat;
-    b.core = sphere(0.5, coreMat, 0, -0.95, -0.2, g);
+    const model = SLBossModels.albatross(b.group);
+    Object.assign(b, { rotors: model.rotors, core: model.core, coreMat: model.coreMat, vents: model.vents, strobe: model.strobe });
+    const Z = model.zones;
+    const R = model.shieldR;
     const shieldMat = new T.MeshBasicMaterial({
       color: new T.Color(0x3ab8ff).multiplyScalar(0.55),
       transparent: !0,
@@ -715,8 +606,8 @@ var SLBosses = (() => {
       blending: T.AdditiveBlending,
       side: T.DoubleSide,
     });
-    b.shieldMesh = new T.Mesh(new T.SphereGeometry(3.3, 28, 18), shieldMat);
-    g.add(b.shieldMesh);
+    b.shieldMesh = new T.Mesh(new T.SphereGeometry(R, 32, 20), shieldMat);
+    b.group.add(b.shieldMesh);
     b.loop = null;
     try {
       b.loop = n.audio && n.audio.loop ? n.audio.loop("gull_rotor", { pos: b.pos, gain: 0.9 }) : null;
@@ -724,7 +615,7 @@ var SLBosses = (() => {
     } catch {}
     b._raycast = (o, d, max, out) => {
       if (b.shield) {
-        if (KS(o, d, b.pos, 3.3, max, out)) {
+        if (KS(o, d, b.pos, R, max, out)) {
           out.part = "shield";
           out.enemy = b;
           return !0;
@@ -732,11 +623,13 @@ var SLBosses = (() => {
         return !1;
       }
       let hit = !1;
-      const c = worldPoint(b, 0, -0.95, -0.2, tmpA());
-      if (KS(o, d, c, 0.62, max, out)) ((out.part = "weak"), (out.enemy = b), (hit = !0));
-      const a = worldPoint(b, 0, 0, -1.6, tmpA());
-      const f = worldPoint(b, 0, 0, 1.8, tmpA());
-      if (ZS(o, d, a, f, 1.05, max, out)) ((out.part = "body"), (out.enemy = b), (hit = !0));
+      const c = worldPoint(b, Z.weak[0], Z.weak[1], Z.weak[2], tmpA());
+      if (KS(o, d, c, Z.weak[3], max, out)) ((out.part = "weak"), (out.enemy = b), (hit = !0));
+      for (const seg of [Z.body, Z.wings]) {
+        const a = worldPoint(b, ...seg[0], tmpA());
+        const f = worldPoint(b, ...seg[1], tmpA());
+        if (ZS(o, d, a, f, seg[2], max, out)) ((out.part = "body"), (out.enemy = b), (hit = !0));
+      }
       return hit;
     };
     b.damage = (amt, point, dir, part) => {
@@ -892,6 +785,8 @@ var SLBosses = (() => {
     b.shieldMesh.visible = b.shield;
     sm.opacity = 0.16 + (b.shieldHit > 0 ? 0.3 : 0) + 0.05 * Math.sin(b.t * 5);
     b.coreMat.color.setRGB(0.3, 0.83, 1).multiplyScalar(b.shield ? 4 : 14 + 6 * Math.sin(b.t * 18));
+    for (const v of b.vents) v.rotation.z += ((b.shield ? 0 : v.userData.open) - v.rotation.z) * Math.min(1, dt * 5);
+    b.strobe.color.setScalar(b.t % 1.2 < 0.08 ? 12 : 0.4);
   }
 
   function spawn(kind, pos, spec = {}) {

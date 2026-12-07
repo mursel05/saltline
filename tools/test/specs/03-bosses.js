@@ -1,13 +1,13 @@
 const assert = require("assert/strict");
 const { openGame } = require("../harness");
 
-function simulate([cuts, px, pz, seconds]) {
+function simulate([px, pz, seconds]) {
   const G = __G;
   const P = G.player;
   let dmg = 0;
   P.damage = (a) => ((dmg += a), 0);
   G.enemies.clear();
-  for (let i = 0; i < cuts; i++) G.game.debugCut();
+  while (SLMissions.taskType && SLMissions.taskType !== "boss") SLMissions.debugSkip();
   const B = SLBosses.list[0];
   if (!B) return { error: "no boss" };
   const states = {};
@@ -57,8 +57,8 @@ module.exports = {
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
     const notes = [];
     const cases = [
-      { op: "kennel-master", args: [2, 13, -2, 45], expect: ["walk", "mortar-wind"], shield: false },
-      { op: "saltline-zero", args: [3, -32, 6, 45], expect: ["assault", "vent"], shield: true },
+      { op: "kennel-master", args: [13, -2, 45], expect: ["walk", "mortar-wind"], shield: false },
+      { op: "saltline-zero", args: [-32, 6, 45], expect: ["assault", "vent"], shield: true },
     ];
     for (const c of cases) {
       await page.evaluate((id) => T.start(id), c.op);

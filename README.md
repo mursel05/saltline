@@ -8,8 +8,9 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
-- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`); `npm run test:dist` builds and checks the single file.
+- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`); `npm run test:dist` builds and checks the single file.
 - Plan and status: [ROADMAP.md](ROADMAP.md).
+- Tools: `node tools/accuracy.js [gunId...]` prints hit % and camera climb per gun while holding fire (standing, walking, hip, aimed); `node tools/boss-shots.js <outDir> [names...]` renders boss screenshots with the AI frozen.
 - URL params:
 
   | Param | Effect |
@@ -53,10 +54,12 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `19-arsenal.js` | Gun table (stats, model, tint, unlock) and equip logic | `SLArsenal.GUNS`, `equip` |
 | `20-operations.js` | 10 operations (tasks, weather, enemy mix, par, time limit), extra relay sites D–H, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
 | `21-campaign.js` | Progress (localStorage `saltline.campaign.v1`), unlocks, home screen, operation select, loadout, debrief | `SLCampaign` |
-| `22-missions.js` | Task runner: relays, fuel, hostage, uplink/defend, charges, boss | `SLMissions` |
+| `22-missions.js` | Task runner and the original task types: relays, fuel, hostage, uplink/defend, charges, boss | `SLMissions` |
 | `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses | `SLBosses` |
 | `24-pickups.js` | Ammo and health drops from kills | `SLPickups` |
 | `25-mobile.js` | Touch layout editor and presets, fullscreen on deploy, landscape lock, rotate-to-landscape pause | `SLMobile` |
+| `26-boss-models.js` | Custom Mastiff and Albatross models, hit zones, shared model helpers (`parts`) | `SLBossModels` |
+| `27-mission-types.js` | Task types elim, hunt, nests, defuse, recon, payload and their models (kennel dock, surge charge, roost mast, Mule, grid core) | `SLMissionTypes` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 The tuning constants in `15-menu.js`:
@@ -122,6 +125,12 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 | `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio}`: hold the zone |
 | `charges` | `{type: "charges", targets: [[x, z, rot], ...], fuse}` |
 | `boss` | `{type: "boss", kind: "mastiff" | "albatross", pos: [x, z], yaw}` |
+| `elim` | `{type: "elim", pos: [x, z], radius, enemies: {hound, gull}, label, reveal, enterMsg, radio}`: a group guards the area; kill them all. Markers show each one after `reveal` seconds in the area or when two are left |
+| `hunt` | `{type: "hunt", targets: [[x, z], ...], name, hpMul, ping, roam, escorts: ["hound"], radio}`: armored hounds with a red crest; far markers show the last ping (every `ping` s), near ones track live |
+| `nests` | `{type: "nests", sites: [[x, z, rot], ...], hp, every, maxOut, wake, radio}`: kennel docks print a Hound every `every` s while the player is within `wake` m; shoot or blow them up |
+| `defuse` | `{type: "defuse", bombs: [[x, z, rot, seconds], ...], hold, label, failText, radio}`: each charge has its own timer; one reaching zero fails the op |
+| `recon` | `{type: "recon", targets: [[x, z, rot], ...], time, range, unit, radio}`: aim down sights at each mast top with line of sight for `time` s; then a strike destroys them |
+| `payload` | `{type: "payload", from: [x, z], to: [x, z], speed, hp, radius, label, radio, doneLine, failText}`: the Mule follows the nav path while the player is within `radius` m and no hostile is within 6 m; enemy fire and explosions damage it; hold F beside it to repair below 70% |
 
 ## Controls
 

@@ -1486,7 +1486,7 @@ function zS(n) {
       ((le = 0), b && (b.right.impulse(0.8), b.left.impulse(0.6)), ge && ((xe = !0), (d.visible = !1)));
     },
     recoil(ge, ce, P) {
-      (P.addRecoil && P.addRecoil(0.0092 * ce * (0.9 + s() * 0.2), (s() - 0.5) * 0.005 * ce),
+      (P.addRecoil && P.addRecoil(0.0092 * ce * (ge <= 5 ? 1 : 0.45) * (0.9 + s() * 0.2), (s() - 0.5) * 0.005 * ce),
         P.addShake && P.addShake(0.14 * ce));
       let D = bh.pistol.recoil,
         B = i.adsE,

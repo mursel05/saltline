@@ -645,7 +645,7 @@ function pT(n) {
       o.setPrompt && o.setPrompt(null),
       o.show(!1),
       o.clearRadio && o.clearRadio(),
-      l.setDead({ time: g.time, relays: g.cut, total: g.relays.length, holdout: p() ? b() : null }),
+      l.setDead({ time: g.time, ...(g.relays.length ? { relays: g.cut, total: g.relays.length } : SLMissions.progress()), holdout: p() ? b() : null }),
       A("dead"));
   });
   function P() {

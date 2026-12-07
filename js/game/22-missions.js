@@ -569,11 +569,46 @@ var SLMissions = (() => {
     root = new n.THREE.Group();
     root.name = "mission-props";
     n.scene.add(root);
+    Object.assign(
+      makers,
+      SLMissionTypes.create({
+        n,
+        api,
+        root,
+        ground,
+        player,
+        dist2,
+        beacon,
+        makeBar,
+        failed: () => failed,
+        addCollider,
+        removeCollider,
+      }),
+    );
     n.events.on("explosion", (e) => {
       if (!e || !e.pos) return;
       const hit = new Set([task, ...background()]);
       for (const t of hit) t && t.onExplosion && t.onExplosion(e);
     });
+  }
+
+  function addCollider(min, max, opts) {
+    try {
+      const c = n.physics.addBox(min, max, opts);
+      c && colliders.push(c);
+      return c;
+    } catch {
+      return null;
+    }
+  }
+
+  function removeCollider(c) {
+    const i = colliders.indexOf(c);
+    if (i < 0) return;
+    colliders.splice(i, 1);
+    try {
+      n.physics.removeBox(c);
+    } catch {}
   }
 
   function clearProps() {
@@ -744,6 +779,16 @@ var SLMissions = (() => {
     },
     markFailed() {
       failed = !0;
+    },
+    progress() {
+      const done = finished ? tasks.length : Math.max(0, index);
+      return { relays: done, total: tasks.length };
+    },
+    get current() {
+      return task;
+    },
+    debugSkip() {
+      task && !finished && !failed && next();
     },
     get taskType() {
       return task ? task.spec.type : null;

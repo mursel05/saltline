@@ -168,16 +168,21 @@ function sT(n) {
       ((he = !!he), he !== W && ((W = he), t.classList.toggle("on", he), he && B()));
     },
     setObjective(he) {
-      ((he = he || ""),
-        he !== le &&
-          ((le = he),
-          (xe = 0),
-          (j = 0),
-          (u.textContent = ""),
-          c.classList.toggle("has", !!he),
-          c.classList.remove("flash"),
-          c.offsetWidth,
-          c.classList.add("flash")));
+      if (((he = he || ""), he === le)) return;
+      let V = 0;
+      for (let ne = Math.min(he.length, le.length); V < ne && he[V] === le[V]; ) V++;
+      if (le && he && V >= he.length * 0.6) {
+        ((le = he), (xe = Math.min(xe, V)), (j = xe), (u.textContent = he.slice(0, xe)));
+        return;
+      }
+      ((le = he),
+        (xe = 0),
+        (j = 0),
+        (u.textContent = ""),
+        c.classList.toggle("has", !!he),
+        c.classList.remove("flash"),
+        c.offsetWidth,
+        c.classList.add("flash"));
     },
     setTally(he) {
       let V = he != null;

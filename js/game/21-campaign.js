@@ -103,13 +103,19 @@ var SLCampaign = (() => {
         out.push(t.label === "Boat" ? `Guard the boat for ${t.seconds || 45}s` : `Hold the uplink zone for ${t.seconds || 45}s`);
       else if (t.type === "charges") out.push(`Plant charges on ${t.targets.length} generators`);
       else if (t.type === "boss") out.push(t.kind === "albatross" ? "Destroy the Albatross gunship" : "Destroy the Mastiff heavy walker");
+      else if (t.type === "elim") out.push(`Clear the ${t.label || "area"} of hostiles`);
+      else if (t.type === "hunt") out.push(`Hunt down ${t.targets.length} armored ${(t.name || "alpha").toLowerCase()}s`);
+      else if (t.type === "nests") out.push(`Destroy ${t.sites.length} kennel docks`);
+      else if (t.type === "defuse") out.push(`Defuse ${t.bombs.length} timed ${t.label || "charge"}s`);
+      else if (t.type === "recon") out.push(`Paint ${t.targets.length} ${(t.unit || "roost").toLowerCase()} masts through your sights`);
+      else if (t.type === "payload") out.push(`Escort the ${t.label || "Mule"} to the core`);
     }
     out.push("Reach the boat");
     return out;
   }
 
   function taskIcons(op) {
-    const map = { relays: "Relays", fuel: "Fuel", hostage: "Rescue", uplink: "Defend", charges: "Demolition", boss: "Boss" };
+    const map = { relays: "Relays", fuel: "Fuel", hostage: "Rescue", uplink: "Defend", charges: "Demolition", boss: "Boss", elim: "Clear", hunt: "Hunt", nests: "Sabotage", defuse: "Defuse", recon: "Recon", payload: "Escort" };
     return [...new Set((SLOperations.tasksOf(op) || []).map((t) => map[t.type]).filter(Boolean))];
   }
 

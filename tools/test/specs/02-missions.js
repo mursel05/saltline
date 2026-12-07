@@ -46,6 +46,52 @@ function step() {
     T.tick(120);
     return "fuse";
   }
+  if (t === "elim" || t === "hunt") {
+    T.tick(5);
+    return t;
+  }
+  if (t === "nests") {
+    const m = T.marker("nest");
+    if (!m) return T.tick(5), "nests-wait";
+    for (let i = 0; i < 2; i++) G.events.emit("explosion", { pos: m.pos.clone(), size: 3 });
+    T.tick(3);
+    return "dock";
+  }
+  if (t === "defuse") {
+    const m = T.marker("bomb");
+    if (!m) return T.tick(5), "defuse-wait";
+    T.holdAt(m.pos, 3.5);
+    return "defuse";
+  }
+  if (t === "recon") {
+    const m = T.marker("roost");
+    if (!m) return T.tick(80), "strike";
+    const top = new G.THREE.Vector3(m.pos.x, m.pos.y + 1.6, m.pos.z);
+    let spot = null;
+    for (let a = 0; a < 16 && !spot; a++) {
+      const x = m.pos.x + Math.cos(a * 0.39) * 9;
+      const z = m.pos.z + Math.sin(a * 0.39) * 9;
+      const y = G.physics.groundHeight(x, z, 3);
+      const eye = new G.THREE.Vector3(x, y + 1.6, z);
+      if (G.physics.lineOfSight(eye, top.clone().addScaledVector(eye.clone().sub(top).normalize(), 0.9))) spot = { x, z, eye };
+    }
+    if (!spot) return "fail:no-sightline";
+    T.tp(spot.x, spot.z);
+    G.camera.position.copy(spot.eye);
+    G.camera.lookAt(top);
+    G.camera.updateMatrixWorld(true);
+    G.player.ads = 1;
+    T.tick(20);
+    G.player.ads = 0;
+    return "paint";
+  }
+  if (t === "payload") {
+    const mu = T.marker("mule");
+    if (!mu) return T.tick(20), "emp";
+    T.tp(mu.pos.x + 1.5, mu.pos.z + 1.5);
+    T.tick(80);
+    return "mule";
+  }
   if (t === "boss") {
     const B = SLBosses.list[0];
     if (!B) return T.tick(5), "wait-boss";
@@ -73,7 +119,7 @@ module.exports = {
       assert.ok(first.type, `${id}: no first task`);
       const trail = [];
       let last = "";
-      for (let i = 0; i < 18 && last !== "done"; i++) {
+      for (let i = 0; i < 26 && last !== "done"; i++) {
         last = await page.evaluate(step);
         trail.push(last);
         assert.ok(!/^fail|^state:dead|^unknown|^idle/.test(last), `${id}: ${trail.join(" > ")}`);
