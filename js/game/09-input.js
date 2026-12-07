@@ -30,6 +30,7 @@ function gE(n) {
     crouch: !1,
     lean: 0,
     stickRight: !1,
+    touchModes: { ads: "tap", lean: "hold", crouch: "tap" },
     locked: !1,
     touch: !1,
     gamepad: !1,
@@ -98,7 +99,7 @@ function gE(n) {
   }
   function y() {
     for (let ne in o) o[ne].clear();
-    (i.clear(), (u = 0), (W = !1), R && (R.btn.ads.classList.remove("active"), R.btn.leanL.classList.remove("active"), R.btn.leanR.classList.remove("active"), oe(), (A = -1), (N = -1)));
+    (i.clear(), (u = 0), R && (Object.values(R.btn).forEach((b) => b.classList.remove("active")), oe(), (A = -1), (N = -1)));
   }
   (addEventListener("keydown", (ne) => {
     let ye = fE[ne.code];
@@ -212,13 +213,12 @@ function gE(n) {
     H = 0,
     N = -1,
     Z = 0,
-    Q = 0,
-    W = !1;
+    Q = 0;
   function J() {
     let ne = document.createElement("div");
     ((ne.className = "touch"),
       (ne.innerHTML =
-        '<div class="t-stick"><i class="t-ring"></i><i class="t-nub"></i></div><button class="t-btn t-fire" data-a="fire" aria-label="Fire"><span>FIRE</span></button><button class="t-btn t-ads" data-a="ads" aria-label="Aim"><span>AIM</span></button><button class="t-btn t-reload" data-a="reload" aria-label="Reload"><span>RLD</span></button><button class="t-btn t-swap" data-a="swap" aria-label="Swap weapon"><span>SWAP</span></button><button class="t-btn t-jump" data-a="jump" aria-label="Jump"><span>JUMP</span></button><button class="t-btn t-interact" data-a="interact" aria-label="Interact"><span>USE</span></button><button class="t-btn t-pause" data-a="pause" aria-label="Pause"><span>II</span></button><button class="t-btn t-lean t-leanL" data-a="leanL" aria-label="Lean left"><span>◂</span></button><button class="t-btn t-lean t-leanR" data-a="leanR" aria-label="Lean right"><span>▸</span></button>'),
+        '<div class="t-stick"><i class="t-ring"></i><i class="t-nub"></i></div><button class="t-btn t-fire" data-a="fire" aria-label="Fire"><span>FIRE</span></button><button class="t-btn t-ads" data-a="ads" aria-label="Aim"><span>AIM</span></button><button class="t-btn t-reload" data-a="reload" aria-label="Reload"><span>RLD</span></button><button class="t-btn t-swap" data-a="swap" aria-label="Swap weapon"><span>SWAP</span></button><button class="t-btn t-jump" data-a="jump" aria-label="Jump"><span>JUMP</span></button><button class="t-btn t-interact" data-a="interact" aria-label="Interact"><span>USE</span></button><button class="t-btn t-pause" data-a="pause" aria-label="Pause"><span>II</span></button><button class="t-btn t-crouch" data-a="crouch" aria-label="Crouch"><span>CROUCH</span></button><button class="t-btn t-lean t-leanL" data-a="leanL" aria-label="Lean left"><span>◂</span></button><button class="t-btn t-lean t-leanR" data-a="leanR" aria-label="Lean right"><span>▸</span></button>'),
       t.appendChild(ne));
     let ye = (Re) => ne.querySelector(Re),
       Te = {
@@ -233,10 +233,13 @@ function gE(n) {
           jump: ye(".t-jump"),
           interact: ye(".t-interact"),
           pause: ye(".t-pause"),
+          crouch: ye(".t-crouch"),
           leanL: ye(".t-leanL"),
           leanR: ye(".t-leanR"),
         },
       };
+    let modeOf = (a) => (a === "ads" || a === "crouch" ? m.touchModes[a] : a === "leanL" || a === "leanR" ? m.touchModes.lean : null),
+      tapMode = (a) => modeOf(a) === "tap";
     for (let Re in Te.btn) {
       let Ue = Te.btn[Re];
       Ue.addEventListener(
@@ -244,8 +247,13 @@ function gE(n) {
         (ze) => {
           (ze.preventDefault(), ze.stopPropagation(), (z = performance.now()));
           let Ge = ze.changedTouches[0];
-          if (Re === "ads") {
-            ((W = !W), Ue.classList.toggle("active", W));
+          if (tapMode(Re)) {
+            let on = !Ue.classList.contains("active");
+            if (on && (Re === "leanL" || Re === "leanR")) {
+              let other = Te.btn[Re === "leanL" ? "leanR" : "leanL"];
+              (other.classList.remove("active"), v("touch", other.dataset.a, !1));
+            }
+            (Ue.classList.toggle("active", on), v("touch", Re, on));
             return;
           }
           (Re === "fire" && ((N = Ge.identifier), (Z = Ge.clientX), (Q = Ge.clientY)),
@@ -255,7 +263,7 @@ function gE(n) {
         { passive: !1 },
       );
       let Ve = (ze) => {
-        if ((ze.preventDefault(), ze.stopPropagation(), Re !== "ads")) {
+        if ((ze.preventDefault(), ze.stopPropagation(), !tapMode(Re))) {
           if (Re === "fire") {
             let Ge = !1;
             for (let _e of ze.changedTouches) _e.identifier === N && (Ge = !0);
@@ -495,7 +503,7 @@ function gE(n) {
     ((m.move.x = ye),
       (m.move.y = Te),
       (m.fire = r && i.has("fire")),
-      (m.ads = r && (i.has("ads") || W)),
+      (m.ads = r && i.has("ads")),
       (m.sprint = r && Re),
       (m.crouch = r && i.has("crouch")),
       (m.lean = r ? (i.has("leanR") ? 1 : 0) - (i.has("leanL") ? 1 : 0) : 0));

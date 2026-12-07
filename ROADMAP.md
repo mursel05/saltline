@@ -55,6 +55,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Fullscreen on Deploy + landscape lock on touch devices, rotate-to-landscape pause overlay
 - ✅ Installable app: `manifest.webmanifest`, icons, iOS home-screen meta
 - ✅ Short landscape screens: SWAP and JUMP no longer overlap the ammo HUD
+- ✅ From Mursal's phone test: movable/minimizable editor panel, hold-or-tap setting for aim/peek/crouch, CROUCH button
 
 ---
 
@@ -70,6 +71,9 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞6 | Dead CSS from the old cycler title | ✅ Removed |
 | 🐞7 | Albatross bolt damage unverified | ✅ Verified: about 1 in 8 bolts hit for 10.5 on Hard; the earlier 0 was a test artifact |
 | 🐞8 | Time-limit death always said "Uplink window closed" | ✅ Fixed: per-op `failText` (Blackout: "The grid rebooted"), default "Time ran out" |
+| 🐞9 | (Mursal, phone) Touch layout editor: a button under the panel could not be moved | ✅ Fixed: panel drags by its title and minimizes (–/+); test covers a button starting under the panel |
+| 🐞10 | (Mursal, phone) Aim and peek buttons had a fixed behaviour | ✅ Fixed: Settings › Touch aim / Touch peek / Touch crouch: Hold or Tap to toggle (defaults: tap, hold, tap), saved |
+| 🐞11 | (Mursal, phone) No crouch on mobile | ✅ Fixed: CROUCH touch button, movable in the layout editor |
 
 Open issues: none known.
 ---
@@ -181,4 +185,7 @@ Built in `js/game/25-mobile.js`, covered by `tools/test/specs/08-mobile.js`. The
 - Bugs found while working go into §3 immediately, then get scheduled.
 
 ## 6. Playtest notes and balance log
-_Empty until M3._
+**2026-12-07, Mursal, Galaxy S25 Ultra (mobile build)**
+- Editor panel covered buttons so they could not be moved → 🐞9, fixed
+- Wants to choose hold vs tap for peek and aim → 🐞10, fixed (crouch too)
+- No crouch button on mobile → 🐞11, fixed

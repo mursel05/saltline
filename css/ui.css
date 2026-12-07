@@ -179,6 +179,7 @@ body { background: var(--ink); color: var(--bone); overflow: hidden; font-family
 .t-swap { width: 54px; height: 54px; right: calc(92px + var(--sar)); bottom: calc(196px + var(--sab)); font-size: 10px; }
 .t-interact { width: 68px; height: 68px; right: calc(186px + var(--sar)); bottom: calc(96px + var(--sab)); border-color: var(--signal); color: var(--signal); display: none; }
 .t-interact.on { display: block; }
+.t-crouch { width: 54px; height: 54px; right: calc(196px + var(--sar)); bottom: calc(24px + var(--sab)); font-size: 9px; letter-spacing: .08em; }
 .t-pause { width: 42px; height: 42px; border-radius: 0; right: calc(12px + var(--sar)); top: calc(12px + var(--sat)); letter-spacing: .2em; }
 /* touch layout: keep the thumbs' corners clear */
 .is-touch .h-ammo { bottom: auto; top: calc(64px + var(--sat)); }
@@ -489,7 +490,12 @@ html, body { overscroll-behavior: none; }
 .sl-tedit-touch .t-btn { cursor: grab; }
 .sl-tedit-touch .t-btn.sel { border-color: var(--signal); color: var(--signal); box-shadow: 0 0 0 3px rgba(255, 179, 71, .35); }
 .sl-tedit-bar { position: absolute; z-index: 2; left: 50%; top: calc(10px + var(--sat)); transform: translateX(-50%); width: min(420px, 56vw); transition: opacity .15s; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: rgba(11, 13, 15, .92); border: 1px solid var(--line); border-left: 3px solid var(--signal); }
-.sl-tedit-head { display: flex; justify-content: space-between; align-items: baseline; }
+.sl-tedit-head { display: flex; align-items: center; gap: 10px; cursor: move; touch-action: none; margin: -4px 0; padding: 4px 0; }
+.sl-tedit-head span { margin-left: auto; }
+.sl-tedit-grip { width: 12px; height: 14px; flex: none; background: radial-gradient(circle, var(--steel) 1.2px, transparent 1.6px) 0 0 / 6px 5px; }
+.sl-tedit-min { flex: none; width: 34px; height: 30px; padding: 0; background: rgba(232, 228, 218, .06); border: 1px solid rgba(232, 228, 218, .3); border-radius: 0; color: var(--bone); font: 500 18px/1 var(--f-mono); cursor: pointer; }
+.sl-tedit-bar.collapsed { width: auto; min-width: 230px; }
+.sl-tedit-bar.collapsed .seg, .sl-tedit-bar.collapsed .sl-tedit-hint, .sl-tedit-bar.collapsed .sl-tedit-sel, .sl-tedit-bar.collapsed [data-te="reset"] { display: none; }
 .sl-tedit-head b { font: 700 18px/1 var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--bone); }
 .sl-tedit-head span { font: 500 10px/1 var(--f-label); letter-spacing: .24em; text-transform: uppercase; color: var(--steel); }
 .sl-tedit-bar .seg button { min-height: 32px; font-size: 11px; letter-spacing: .1em; }

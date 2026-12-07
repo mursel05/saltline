@@ -59,6 +59,30 @@ module.exports = {
       o.value = "60";
       o.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    await page.evaluate(() => {
+      const b = document.querySelector(".sl-tedit-bar").getBoundingClientRect();
+      SLMobile.state.custom.landscape.jump = { x: (b.left + b.width / 2) / innerWidth, y: (b.top + b.height / 2) / innerHeight };
+      SLMobile.closeEditor();
+      SLMobile.openEditor();
+    });
+    const hidden = await center(page, ".sl-tedit .t-jump");
+    const coveredBy = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).closest(".sl-tedit-bar") !== null, hidden);
+    assert.ok(coveredBy, "test setup: jump should start under the panel");
+    const headBox = await page.evaluate(() => {
+      const r = document.querySelector(".sl-tedit-grip").getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await drag(cdp, headBox, { x: headBox.x - 150, y: headBox.y + 200 });
+    const reachable = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).closest(".t-jump") !== null, hidden);
+    assert.ok(reachable, "jump still covered after moving the panel");
+    await drag(cdp, hidden, { x: 600, y: 120 });
+    const jump = await page.evaluate(() => SLMobile.state.custom.landscape.jump);
+    assert.ok(Math.abs(jump.x * W - 600) <= 4 && Math.abs(jump.y * H - 120) <= 4, `jump moved to ${JSON.stringify(jump)}`);
+    await page.tap('.sl-tedit [data-te="min"]');
+    assert.equal(await page.isVisible(".sl-tedit-bar .seg"), false, "minimize did not collapse the panel");
+    await page.tap('.sl-tedit [data-te="min"]');
+    assert.ok(await page.isVisible(".sl-tedit-bar .seg"), "expand did not restore the panel");
+    notes.push("panel drags off a covered button; minimize/expand work");
     await page.tap('.sl-tedit [data-te="done"]');
     assert.equal(await page.$(".sl-tedit"), null, "editor did not close");
     notes.push(`editor drag saved fire at (${Math.round(saved.x * W)}, ${Math.round(saved.y * H)})`);
@@ -96,7 +120,38 @@ module.exports = {
     assert.ok(await page.evaluate(() => __G.input.lean === 1), "lean released while still held");
     await touch(cdp, "touchEnd");
     await page.waitForFunction(() => Math.abs(__G.player.lean) < 0.1, null, { timeout: 60000 });
-    notes.push("touch lean is hold-to-peek");
+    notes.push("touch lean is hold-to-peek by default");
+
+    const until = (fn, want, msg) =>
+      page.waitForFunction(({ src, want }) => new Function("return " + src)() === want, { src: fn, want }, { timeout: 60000 }).catch(() => {
+        throw new Error(msg);
+      });
+    const held = async (sel, fn, msg) => {
+      const p = await center(page, sel);
+      await touch(cdp, "touchStart", p.x, p.y);
+      await until(fn, true, msg + " (press)");
+      await touch(cdp, "touchEnd");
+      await until(fn, false, msg + " (release)");
+    };
+    const tapped = async (sel, fn, want, msg) => {
+      await page.tap(sel);
+      await until(fn, want, msg);
+    };
+    assert.ok(await page.isVisible(".touch.on .t-crouch"), "no crouch button");
+    await tapped(".touch.on .t-crouch", "__G.input.crouch", true, "crouch tap did not toggle on");
+    await page.waitForFunction(() => __G.player.crouching, null, { timeout: 30000 });
+    await tapped(".touch.on .t-crouch", "__G.input.crouch", false, "crouch tap did not toggle off");
+    await tapped(".touch.on .t-ads", "__G.input.ads", true, "aim tap did not toggle on");
+    await tapped(".touch.on .t-ads", "__G.input.ads", false, "aim tap did not toggle off");
+    await page.evaluate(() => (SLMobile.setMode("ads", "hold"), SLMobile.setMode("crouch", "hold"), SLMobile.setMode("lean", "tap")));
+    await held(".touch.on .t-ads", "__G.input.ads", "aim hold mode");
+    await held(".touch.on .t-crouch", "__G.input.crouch", "crouch hold mode");
+    await tapped(".touch.on .t-leanR", "__G.input.lean", 1, "lean tap right");
+    await tapped(".touch.on .t-leanL", "__G.input.lean", -1, "lean tap switches side");
+    await tapped(".touch.on .t-leanL", "__G.input.lean", 0, "lean tap off");
+    const saved2 = await page.evaluate(() => JSON.parse(localStorage.getItem("saltline.touch")).modes);
+    assert.deepEqual(saved2, { ads: "hold", lean: "tap", crouch: "hold" });
+    notes.push("crouch button; aim/peek/crouch work in both hold and tap modes, saved");
 
     const presets = await page.evaluate(() => {
       const r = (sel) => {

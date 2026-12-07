@@ -125,7 +125,7 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 
 ## Controls
 
-Keyboard: Q/E lean, F interact (hold), X or Tab swap, V melee. Pad: D-pad left/right lean, X reload / hold to interact, Y swap. Touch: hold ◂ ▸ to lean, USE interacts. Settings › Touch buttons › Edit layout moves and resizes every button (presets: Default, Left-handed, Claw; saved per orientation).
+Keyboard: Q/E lean, F interact (hold), X or Tab swap, V melee. Pad: D-pad left/right lean, X reload / hold to interact, Y swap. Touch: ◂ ▸ lean, CROUCH crouches, USE interacts. Settings › Touch aim / Touch peek / Touch crouch choose Hold or Tap to toggle. Settings › Touch buttons › Edit layout moves and resizes every button (presets: Default, Left-handed, Claw; saved per orientation); drag the editor panel by its title or minimize it to reach buttons under it.
 
 Mobile: on touch devices Deploy enters fullscreen and locks landscape (Android Chrome; toggle in Settings). Turning the phone upright pauses the game. iPhone Safari has no fullscreen API for pages: use Share › Add to Home Screen, which launches it fullscreen via `manifest.webmanifest`. Icons are rendered by `node tools/icons.js`.
 

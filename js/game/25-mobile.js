@@ -1,7 +1,7 @@
 const SLMobile = (() => {
   const KEY = "saltline.touch";
-  const IDS = ["fire", "ads", "jump", "reload", "swap", "interact", "pause", "leanL", "leanR"];
-  const LABELS = { fire: "FIRE", ads: "AIM", reload: "RLD", swap: "SWAP", jump: "JUMP", interact: "USE", pause: "II", leanL: "◂", leanR: "▸" };
+  const IDS = ["fire", "ads", "jump", "reload", "swap", "interact", "crouch", "pause", "leanL", "leanR"];
+  const LABELS = { fire: "FIRE", ads: "AIM", reload: "RLD", swap: "SWAP", jump: "JUMP", interact: "USE", crouch: "CROUCH", pause: "II", leanL: "◂", leanR: "▸" };
   const CLASSES = { leanL: "t-lean t-leanL", leanR: "t-lean t-leanR" };
   const PRESETS = [
     ["default", "Default"],
@@ -17,11 +17,15 @@ const SLMobile = (() => {
     reload: [0.75, 0.83],
     swap: [0.64, 0.9],
     interact: [0.72, 0.6],
+    crouch: [0.53, 0.9],
   };
+  const NAMES = { leanL: "Lean left", leanR: "Lean right", ads: "Aim", reload: "Reload", interact: "Use", pause: "Pause" };
+  const MODES = { ads: "tap", lean: "hold", crouch: "tap" };
   const START_ACTS = new Set(["deploy", "retry", "redeploy", "restart", "resume"]);
   const SIZE = [0.6, 1.6];
   const OPACITY = [0.2, 1];
   const SNAP = 4;
+  const HINT = "Drag a button to move it, tap it to resize. Drag this panel by its title, or minimize it, to reach buttons under it.";
 
   let n = null;
   let st = load();
@@ -32,7 +36,7 @@ const SLMobile = (() => {
   let applyQueued = false;
 
   function fresh() {
-    return { preset: "default", autoFs: true, custom: { landscape: {}, portrait: {} } };
+    return { preset: "default", autoFs: true, modes: { ...MODES }, custom: { landscape: {}, portrait: {} } };
   }
 
   function load() {
@@ -42,6 +46,8 @@ const SLMobile = (() => {
       if (raw && typeof raw === "object") {
         if (PRESETS.some((p) => p[0] === raw.preset)) s.preset = raw.preset;
         if (typeof raw.autoFs === "boolean") s.autoFs = raw.autoFs;
+        if (raw.modes && typeof raw.modes === "object")
+          for (const k in MODES) if (raw.modes[k] === "hold" || raw.modes[k] === "tap") s.modes[k] = raw.modes[k];
         for (const o of ["landscape", "portrait"]) {
           const c = raw.custom && raw.custom[o];
           if (c && typeof c === "object") for (const id of IDS) if (c[id]) s.custom[o][id] = clean(c[id]);
@@ -173,8 +179,8 @@ const SLMobile = (() => {
     applyQueued = false;
     const root = document.querySelector("#ui > .touch:not(.sl-tedit-touch)") || document.querySelector(".touch:not(.sl-tedit-touch)");
     if (root) paint(root, layoutFor(orient()));
-    if (n && n.input) n.input.stickRight = st.preset === "left";
-    if (editor) editor.refresh();
+    if (n && n.input) ((n.input.stickRight = st.preset === "left"), (n.input.touchModes = { ...st.modes }));
+    if (editor) (editor.refresh(), editor.onResize());
   }
 
   function queueApply() {
@@ -207,9 +213,9 @@ const SLMobile = (() => {
       <div class="sl-tedit-zone"><span>Move stick</span></div>
       <div class="touch on sl-tedit-touch">${IDS.map(btnHTML).join("")}</div>
       <div class="sl-tedit-bar">
-        <div class="sl-tedit-head"><b>Touch layout</b><span data-f="orient"></span></div>
+        <div class="sl-tedit-head" title="Drag to move this panel"><i class="sl-tedit-grip" aria-hidden="true"></i><b>Touch layout</b><span data-f="orient"></span><button type="button" class="sl-tedit-min" data-te="min" aria-label="Minimize panel" aria-expanded="true">–</button></div>
         <div class="seg" role="group" aria-label="Preset">${PRESETS.map((p) => `<button type="button" data-preset="${p[0]}" aria-pressed="false">${p[1]}</button>`).join("")}</div>
-        <p class="sl-tedit-hint" data-f="hint">Drag a button to move it. Tap one to change its size and opacity.</p>
+        <p class="sl-tedit-hint" data-f="hint">${HINT}</p>
         <div class="sl-tedit-sel" hidden>
           <div class="slider"><label for="te-size">Size</label><input id="te-size" type="range" min="${SIZE[0] * 100}" max="${SIZE[1] * 100}" step="5"><output data-o="size"></output></div>
           <div class="slider"><label for="te-op">Opacity</label><input id="te-op" type="range" min="${OPACITY[0] * 100}" max="${OPACITY[1] * 100}" step="5"><output data-o="op"></output></div>
@@ -219,6 +225,39 @@ const SLMobile = (() => {
     uiRoot().appendChild(wrap);
     const q = (s) => wrap.querySelector(s);
     const stage = q(".sl-tedit-touch");
+    const bar = q(".sl-tedit-bar");
+    const head = q(".sl-tedit-head");
+    const minBtn = q('[data-te="min"]');
+    let barDrag = null;
+    const clampBar = (x, y) => {
+      const r = bar.getBoundingClientRect();
+      return [Math.min(innerWidth - r.width - 4, Math.max(4, x)), Math.min(innerHeight - r.height - 4, Math.max(4, y))];
+    };
+    const placeBar = (x, y) => {
+      const [cx, cy] = clampBar(x, y);
+      bar.style.left = cx + "px";
+      bar.style.top = cy + "px";
+      bar.style.transform = "none";
+    };
+    head.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
+      e.preventDefault();
+      const r = bar.getBoundingClientRect();
+      barDrag = { pid: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+      try {
+        head.setPointerCapture(e.pointerId);
+      } catch {}
+    });
+    head.addEventListener("pointermove", (e) => {
+      if (!barDrag || e.pointerId !== barDrag.pid) return;
+      e.preventDefault();
+      placeBar(e.clientX - barDrag.dx, e.clientY - barDrag.dy);
+    });
+    const endBar = (e) => {
+      if (barDrag && e.pointerId === barDrag.pid) barDrag = null;
+    };
+    head.addEventListener("pointerup", endBar);
+    head.addEventListener("pointercancel", endBar);
     stage.querySelector(".t-interact").classList.add("on");
     const sel = q(".sl-tedit-sel");
     const size = q("#te-size");
@@ -242,8 +281,8 @@ const SLMobile = (() => {
         op.value = Math.round((l.o != null ? l.o : 1) * 100);
         q('[data-o="size"]').textContent = size.value + "%";
         q('[data-o="op"]').textContent = op.value + "%";
-        hint.textContent = `${LABELS[selected] === "◂" ? "Lean left" : LABELS[selected] === "▸" ? "Lean right" : LABELS[selected]} selected`;
-      } else hint.textContent = "Drag a button to move it. Tap one to change its size and opacity.";
+        hint.textContent = `${NAMES[selected] || LABELS[selected]} selected`;
+      } else hint.textContent = HINT;
     }
 
     function select(id) {
@@ -303,6 +342,17 @@ const SLMobile = (() => {
       if (p) return setPreset(p.dataset.preset);
       const a = e.target.closest("[data-te]");
       if (!a) return;
+      if (a.dataset.te === "min") {
+        const min = bar.classList.toggle("collapsed");
+        minBtn.textContent = min ? "+" : "–";
+        minBtn.setAttribute("aria-expanded", String(!min));
+        minBtn.setAttribute("aria-label", min ? "Expand panel" : "Minimize panel");
+        if (bar.style.transform === "none") {
+          const r = bar.getBoundingClientRect();
+          placeBar(r.left, r.top);
+        }
+        return;
+      }
       if (a.dataset.te === "reset") {
         selected = null;
         setPreset("default");
@@ -316,7 +366,16 @@ const SLMobile = (() => {
       }
     });
 
-    editor = { wrap, refresh };
+    editor = {
+      wrap,
+      refresh,
+      bar,
+      onResize() {
+        if (bar.style.transform !== "none") return;
+        const r = bar.getBoundingClientRect();
+        placeBar(r.left, r.top);
+      },
+    };
     refresh();
     try {
       q('[data-te="done"]').focus({ preventScroll: true });
@@ -428,6 +487,14 @@ const SLMobile = (() => {
       sp && (sp.textContent = st.autoFs ? "On" : "Off");
     };
     paintAfs();
+    const paintModes = () => {
+      for (const b of document.querySelectorAll("[data-tmode]")) b.setAttribute("aria-pressed", String(st.modes[b.dataset.tmode] === b.dataset.val));
+    };
+    for (const k in MODES) {
+      const r = document.querySelector(`[data-row="tmode-${k}"]`);
+      if (r) r.hidden = !touch;
+    }
+    paintModes();
     const fsRow = document.querySelector('[data-row="fs"]');
     if (fsRow && touch) {
       if (standalone()) fsRow.hidden = true;
@@ -440,6 +507,14 @@ const SLMobile = (() => {
       }
     }
     document.addEventListener("click", (e) => {
+      const m = e.target.closest && e.target.closest("[data-tmode]");
+      if (m) {
+        st.modes[m.dataset.tmode] = m.dataset.val === "tap" ? "tap" : "hold";
+        save();
+        paintModes();
+        applyAll();
+        return;
+      }
       const b = e.target.closest && e.target.closest("[data-act]");
       if (!b) return;
       const a = b.dataset.act;
@@ -454,7 +529,7 @@ const SLMobile = (() => {
 
   function init(ctx) {
     n = ctx;
-    if (n.input) n.input.stickRight = st.preset === "left";
+    if (n.input) ((n.input.stickRight = st.preset === "left"), (n.input.touchModes = { ...st.modes }));
     n.events.on("input:touchui", () => applyAll());
     n.events.on("game:state", () => {
       if (gameState() !== "paused") pausedByRotate = false;
@@ -488,6 +563,12 @@ const SLMobile = (() => {
     closeEditor,
     setPreset,
     layoutFor: (o) => layoutFor(o || orient()),
+    setMode(k, v) {
+      if (!(k in MODES) || (v !== "hold" && v !== "tap")) return;
+      st.modes[k] = v;
+      save();
+      applyAll();
+    },
     defaults,
     get state() {
       return st;

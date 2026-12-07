@@ -33,12 +33,14 @@ var sL = `
     <div><dt>Move</dt><dd>Left thumb, anywhere</dd></div>
     <div><dt>Look</dt><dd>Drag the right side</dd></div>
     <div><dt>Fire</dt><dd>Hold FIRE, drag to track</dd></div>
-    <div><dt>Aim</dt><dd>AIM toggles</dd></div>
+    <div><dt>Aim</dt><dd>AIM</dd></div>
     <div><dt>Reload</dt><dd>RLD</dd></div>
     <div><dt>Jump</dt><dd>JUMP</dd></div>
     <div><dt>Interact</dt><dd>Hold USE at an objective</dd></div>
     <div><dt>Sprint</dt><dd>Push the stick fully forward</dd></div>
-    <div><dt>Lean</dt><dd>Hold ◂ or ▸ to peek</dd></div>
+    <div><dt>Crouch</dt><dd>CROUCH</dd></div>
+    <div><dt>Lean</dt><dd>◂ or ▸ to peek</dd></div>
+    <div><dt>Hold or tap</dt><dd>Settings sets aim, peek and crouch to hold or tap</dd></div>
     <div><dt>Layout</dt><dd>Settings › Touch buttons › Edit layout</dd></div>
   </dl>`;
 function hT(n, e) {
@@ -138,6 +140,9 @@ function hT(n, e) {
         <div class="row"><label for="s-fov">Field of view</label><div class="slider"><input id="s-fov" type="range" min="60" max="95" step="1"><output data-o="fov"></output></div></div>
         <div class="row" data-row="fs"><label id="l-fs">Display</label><button class="btn small" data-act="fullscreen" aria-labelledby="l-fs fs-t"><span id="fs-t">Enter fullscreen</span></button></div>
         <div class="row" data-row="tlayout" hidden><label id="l-tl">Touch buttons</label><button class="btn small" data-act="touch-layout" aria-labelledby="l-tl">Edit layout</button></div>
+        <div class="row" data-row="tmode-ads" hidden><label id="l-tm-ads">Touch aim</label><div class="seg" role="group" aria-labelledby="l-tm-ads"><button data-tmode="ads" data-val="hold" aria-pressed="false">Hold</button><button data-tmode="ads" data-val="tap" aria-pressed="false">Tap to toggle</button></div></div>
+        <div class="row" data-row="tmode-lean" hidden><label id="l-tm-lean">Touch peek</label><div class="seg" role="group" aria-labelledby="l-tm-lean"><button data-tmode="lean" data-val="hold" aria-pressed="false">Hold</button><button data-tmode="lean" data-val="tap" aria-pressed="false">Tap to toggle</button></div></div>
+        <div class="row" data-row="tmode-crouch" hidden><label id="l-tm-crouch">Touch crouch</label><div class="seg" role="group" aria-labelledby="l-tm-crouch"><button data-tmode="crouch" data-val="hold" aria-pressed="false">Hold</button><button data-tmode="crouch" data-val="tap" aria-pressed="false">Tap to toggle</button></div></div>
         <div class="row" data-row="autofs" hidden><label id="l-afs">Fullscreen on deploy</label><button class="toggle" data-act="auto-fs" aria-labelledby="l-afs" aria-pressed="true"><i></i><span>On</span></button></div>
         <p class="panel-note" data-f="qnote"></p>
       </div>
