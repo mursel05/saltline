@@ -16,7 +16,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 5 headless specs (ui, missions, bosses, failures, systems) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 6 headless specs (ui, missions, bosses, failures, systems, regressions) + `npm test -- dist` |
 | CI | ✅ GitHub Actions on every push / PR |
 | Human playtest | ❌ none since the mission/boss update |
 
@@ -51,17 +51,18 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 ## 3. Known issues
 
-| # | Issue | Severity | Where |
-|---|---|---|---|
-| 🐞1 | Boss explosions (mortar, rockets) also damage the boss and its summons via `combat.explode` | Medium | `10-combat.js` `explode`, `23-bosses.js` `blast` |
-| 🐞2 | Mastiff takes damage during its intro before the fight starts | Low | `23-bosses.js` mastiff `damage` |
-| 🐞3 | Hostage follows the player's trail without collision; if the player climbs containers the hostage walks through them | Medium | `22-missions.js` `follow` |
-| 🐞4 | Touch controls have no lean buttons | Medium | `09-input.js` touch UI |
-| 🐞5 | Controller legend still says "X Reload / cut", "Y Sidearm" | Low | `15-menu.js` legend |
-| 🐞6 | Unused CSS from the old cycler title (`.sl-cyc`, `.sl-load`, `.sl-op`) | Low | `css/ui.css` |
-| 🐞7 | Albatross bolt-sweep damage never verified | Unknown | `23-bosses.js` + `13-enemies.js` bolts |
-| 🐞8 | Time-limit death always says "Uplink window closed", even in Blackout (generators) | Low | `16-director.js` `re()` |
+| # | Issue | Status |
+|---|---|---|
+| 🐞1 | Boss explosions damaged the boss itself via `combat.explode` | ✅ Fixed: boss blasts skip bosses. Summons still take damage, so baiting mortars onto hounds is a tactic |
+| 🐞2 | Mastiff took damage during its intro | ✅ Fixed: intro ignores damage |
+| 🐞3 | Hostage walked through containers when the player climbed them | ✅ Fixed: trail ignores points more than 1.1 m above the floor; the hostage waits and says it can't climb |
+| 🐞4 | Touch controls had no lean | ✅ Fixed: ◂ ▸ toggle buttons above the move stick |
+| 🐞5 | Controller legend out of date | ✅ Fixed |
+| 🐞6 | Dead CSS from the old cycler title | ✅ Removed |
+| 🐞7 | Albatross bolt damage unverified | ✅ Verified: about 1 in 8 bolts hit for 10.5 on Hard; the earlier 0 was a test artifact |
+| 🐞8 | Time-limit death always said "Uplink window closed" | ✅ Fixed: per-op `failText` (Blackout: "The grid rebooted"), default "Time ran out" |
 
+Open issues: none known.
 ---
 
 ## 4. Next steps
@@ -75,14 +76,16 @@ Work top to bottom. A milestone is finished only when every item's **Done when**
 | ✅ 1.2 Move headless test scripts into `tools/test/` with a `package.json` (`playwright-core`) and one command `npm test` | `npm test` runs all ops + boss + UI checks and exits non-zero on failure |
 | ✅ 1.3 GitHub Actions: run `npm test` and the build on every push | Green check on `main` |
 
-### M2: Stabilize
+### M2: Stabilize ✅
+Every fix is covered by `tools/test/specs/07-regressions.js`. The hostage test was confirmed to fail on the old code.
+
 | Step | Done when |
 |---|---|
-| 2.1 Fix 🐞1: `explode` skips the source boss and its summons when `src === "boss"` | Test: Mastiff HP unchanged after its own mortar volley |
-| 2.2 Fix 🐞2: no damage in intro | Test: damage during intro is ignored |
-| 2.3 Fix 🐞3: hostage samples ground height and refuses trail points the player reached by climbing; waits instead | Hostage never ends up on or inside a container in test |
-| 2.4 Fix 🐞4: touch lean buttons | Mobile viewport screenshot shows them; tap sets `lean` |
-| 2.5 Fix 🐞5, 🐞6, 🐞8, verify 🐞7 | Legend correct, dead CSS removed, op-specific fail text, bolt damage measured |
+| ✅ 2.1 Fix 🐞1: `explode` skips the source boss and its summons when `src === "boss"` | Test: Mastiff HP unchanged after its own mortar volley |
+| ✅ 2.2 Fix 🐞2: no damage in intro | Test: damage during intro is ignored |
+| ✅ 2.3 Fix 🐞3: hostage samples ground height and refuses trail points the player reached by climbing; waits instead | Hostage never ends up on or inside a container in test |
+| ✅ 2.4 Fix 🐞4: touch lean buttons | Mobile viewport screenshot shows them; tap sets `lean` |
+| ✅ 2.5 Fix 🐞5, 🐞6, 🐞8, verify 🐞7 | Legend correct, dead CSS removed, op-specific fail text, bolt damage measured |
 
 ### M3: Playtest and balance (needs Mursal)
 | Step | Done when |

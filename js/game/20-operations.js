@@ -132,6 +132,7 @@ var SLOperations = (() => {
       chapter: "Act III \u00B7 Black Water",
       clock: "19:30",
       timeLimit: 420,
+      failText: "The grid rebooted",
       premise: "The kill code is rebooting the grid. Blow the three backup generators before the Harbormaster comes back online \u2014 seven minutes.",
       card: "Seven minutes \u2014 the clock does not stop",
       tasks: [{ type: "charges", targets: [[-35, -7, 0], [-4, -23, 1.57], [19, -17, 0]], fuse: 8 }],

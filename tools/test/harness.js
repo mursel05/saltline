@@ -20,8 +20,8 @@ function gameUrl({ dist = false, params = {} } = {}) {
   return `${pathToFileURL(file).href}?${q}`;
 }
 
-async function openGame(browser, { dist = false, params = {}, viewport = { width: 960, height: 540 }, storage = null } = {}) {
-  const page = await browser.newPage({ viewport });
+async function openGame(browser, { dist = false, params = {}, viewport = { width: 960, height: 540 }, storage = null, touch = false } = {}) {
+  const page = await browser.newPage(touch ? { viewport, hasTouch: true, isMobile: true } : { viewport });
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text().slice(0, 300)}`));

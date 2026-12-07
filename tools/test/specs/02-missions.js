@@ -49,6 +49,7 @@ function step() {
   if (t === "boss") {
     const B = SLBosses.list[0];
     if (!B) return T.tick(5), "wait-boss";
+    for (let i = 0; i < 400 && B.state === "intro"; i++) B._update(0.05);
     for (let i = 0; i < 40 && B.alive; i++) {
       B.shield && (B.shield = !1);
       B.damage(B.maxHp * 0.2, B.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");

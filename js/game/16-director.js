@@ -735,7 +735,7 @@ function pT(n) {
   function re(Y) {
     SLOperations.update(n, Y, C.state, g) === "expired" &&
       i.alive &&
-      (SLCampaign.setDeadReason("Uplink window closed"), (i.invulnerable = !1), i.damage(1e4, null));
+      (SLCampaign.setDeadReason(SLOperations.current.failText || "Time ran out"), (i.invulnerable = !1), i.damage(1e4, null));
     switch (((E += Y), X(), C.state)) {
       case "title":
         return (Z(Y), !1);

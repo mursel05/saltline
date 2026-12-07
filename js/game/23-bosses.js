@@ -360,6 +360,10 @@ var SLBosses = (() => {
     };
     b.damage = (amt, point, dir, part) => {
       if (!b.alive) return !1;
+      if (b.state === "intro") {
+        b.armorFlash = 0.12;
+        return !1;
+      }
       let k = part === "armor" ? 0.35 : part === "weak" ? 1.15 : 0.7;
       b.state === "stunned" && (k *= 1.7);
       b.hp -= amt * k;

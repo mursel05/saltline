@@ -361,11 +361,6 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
 }
 
 
-.m-pick .sl-cyc { display: flex; align-items: stretch; min-height: 34px; border: 1px solid rgba(232, 228, 218, .35); background: rgba(11, 13, 15, .45); }
-.sl-cyc button { flex: 0 0 34px; font: 600 16px/1 var(--f-label); color: var(--bone-dim); background: transparent; border: 0; cursor: pointer; }
-.sl-cyc button:hover, .sl-cyc button:focus-visible { color: var(--ink); background: var(--bone); outline: none; }
-.sl-cyc .sl-v { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; padding: 1px 6px 0; font: 600 12px/1.1 var(--f-label); letter-spacing: .14em; text-transform: uppercase; color: var(--bone); text-align: center; border-left: 1px solid rgba(232, 228, 218, .2); border-right: 1px solid rgba(232, 228, 218, .2); }
-.menu[data-mode="holdout"] .sl-op { display: none; }
 .m-debrief .sl-unlocks { color: var(--signal); }
 .sl-timer { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; text-shadow: var(--shadow); z-index: 5; }
 .sl-timer[hidden] { display: none; }
@@ -373,9 +368,6 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
 .sl-timer b { font: 700 clamp(20px, 2.4vw, 30px)/1 var(--f-display); letter-spacing: .12em; color: var(--bone); }
 .sl-timer.low b { color: var(--signal); animation: sl-blink 1s steps(2, end) infinite; }
 @keyframes sl-blink { 50% { opacity: .45; } }
-.sl-load { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.sl-load .sl-cyc button { flex-basis: 24px; }
-.sl-load .sl-cyc .sl-v { font-size: 11px; letter-spacing: .08em; padding: 1px 3px 0; }
 .menu[data-mode="mission"] .m-title [data-f="modenote"] { display: none; }
 @media (min-height: 521px) { .m-word { font-size: clamp(52px, min(15.5vw, 22vh), 208px) !important; } }
 @media (max-height: 820px) { .m-title .m-note { display: none; } }
@@ -482,3 +474,6 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
   .sl-opc { padding: 6px 10px; }
 }
 .sl-bar.boss span { align-self: center; background: rgba(11, 13, 15, .6); padding: 5px 12px 4px; }
+.t-lean { width: 52px; height: 52px; bottom: calc(210px + var(--sab)); font-size: 18px; }
+.t-leanL { left: calc(18px + var(--sal)); }
+.t-leanR { left: calc(80px + var(--sal)); }

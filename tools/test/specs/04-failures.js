@@ -22,7 +22,7 @@ module.exports = {
     await page.waitForFunction(() => { const t = document.querySelector(".sl-timer"); return t && !t.hidden; }, null, { timeout: 90000 });
     await page.evaluate(() => (__G.game.run.time = SLOperations.current.timeLimit - 0.2));
     await page.waitForFunction(() => !__G.player.alive, null, { timeout: 90000 });
-    assert.match(await deadReason(), /closed|time/i);
+    assert.equal(await deadReason(), "The grid rebooted");
 
     assert.deepEqual(errors, []);
     await page.close();

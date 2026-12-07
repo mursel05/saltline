@@ -442,7 +442,7 @@ function ey(n) {
       },
       explode(i, s = 5, o = 80, r = "player") {
         for (let l of n.enemies.list) {
-          if (!l.alive) continue;
+          if (!l.alive || (r === "boss" && l.isBoss)) continue;
           let c = l.pos.distanceTo(i);
           c < s &&
             n.physics.lineOfSight(i, a5.copy(l.pos).setY(l.pos.y + 0.5)) &&

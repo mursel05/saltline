@@ -355,9 +355,14 @@ var SLMissions = (() => {
         const p = player();
         if (!p) return;
         if (dist2(p.pos, st.lastCrumb) > 0.7) {
-          st.trail.push(p.pos.clone());
-          st.lastCrumb.copy(p.pos);
-          st.trail.length > 400 && st.trail.shift();
+          if (p.pos.y - ground(p.pos.x, p.pos.z, 0.8) > 1.1) {
+            st.climbSaid || ((st.climbSaid = !0), api.message(`${name} can't climb — stay on the ground`, 3));
+          } else {
+            st.climbSaid = !1;
+            st.trail.push(p.pos.clone());
+            st.lastCrumb.copy(p.pos);
+            st.trail.length > 400 && st.trail.shift();
+          }
         }
         const dp = dist2(st.pos, p.pos);
         if (dp > 22) {

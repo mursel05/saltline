@@ -6,7 +6,7 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
-- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`); `npm run test:dist` builds and checks the single file.
+- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`); `npm run test:dist` builds and checks the single file.
 - Plan and status: [ROADMAP.md](ROADMAP.md).
 - URL params:
 
@@ -104,6 +104,7 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 | `atmos` (optional) | `{rain, exposure, saturation, sun, thunder}` |
 | `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound", gullShare, maxAliveAdd, pursuitAdd, hpMul, dmgMul}` |
 | `timeLimit` (optional) | Seconds |
+| `failText` (optional) | Death reason when the time limit runs out |
 | `radio` (optional) | `{intro, all, done}` |
 
 ### Task types
@@ -121,7 +122,7 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 
 ## Controls
 
-Keyboard: Q/E lean, F interact (hold), X or Tab swap, V melee. Pad: D-pad left/right lean, X interact.
+Keyboard: Q/E lean, F interact (hold), X or Tab swap, V melee. Pad: D-pad left/right lean, X reload / hold to interact, Y swap. Touch: ◂ ▸ toggle lean, USE interacts.
 
 ### Add a gun
 

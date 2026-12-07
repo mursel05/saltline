@@ -97,7 +97,7 @@ function gE(n) {
   }
   function y() {
     for (let ne in o) o[ne].clear();
-    (i.clear(), (u = 0), (W = !1), R && (R.btn.ads.classList.remove("active"), oe(), (A = -1), (N = -1)));
+    (i.clear(), (u = 0), (W = !1), R && (R.btn.ads.classList.remove("active"), R.btn.leanL.classList.remove("active"), R.btn.leanR.classList.remove("active"), oe(), (A = -1), (N = -1)));
   }
   (addEventListener("keydown", (ne) => {
     let ye = fE[ne.code];
@@ -217,7 +217,7 @@ function gE(n) {
     let ne = document.createElement("div");
     ((ne.className = "touch"),
       (ne.innerHTML =
-        '<div class="t-stick"><i class="t-ring"></i><i class="t-nub"></i></div><button class="t-btn t-fire" data-a="fire" aria-label="Fire"><span>FIRE</span></button><button class="t-btn t-ads" data-a="ads" aria-label="Aim"><span>AIM</span></button><button class="t-btn t-reload" data-a="reload" aria-label="Reload"><span>RLD</span></button><button class="t-btn t-swap" data-a="swap" aria-label="Swap weapon"><span>SWAP</span></button><button class="t-btn t-jump" data-a="jump" aria-label="Jump"><span>JUMP</span></button><button class="t-btn t-interact" data-a="interact" aria-label="Interact"><span>USE</span></button><button class="t-btn t-pause" data-a="pause" aria-label="Pause"><span>II</span></button>'),
+        '<div class="t-stick"><i class="t-ring"></i><i class="t-nub"></i></div><button class="t-btn t-fire" data-a="fire" aria-label="Fire"><span>FIRE</span></button><button class="t-btn t-ads" data-a="ads" aria-label="Aim"><span>AIM</span></button><button class="t-btn t-reload" data-a="reload" aria-label="Reload"><span>RLD</span></button><button class="t-btn t-swap" data-a="swap" aria-label="Swap weapon"><span>SWAP</span></button><button class="t-btn t-jump" data-a="jump" aria-label="Jump"><span>JUMP</span></button><button class="t-btn t-interact" data-a="interact" aria-label="Interact"><span>USE</span></button><button class="t-btn t-pause" data-a="pause" aria-label="Pause"><span>II</span></button><button class="t-btn t-lean t-leanL" data-a="leanL" aria-label="Lean left"><span>◂</span></button><button class="t-btn t-lean t-leanR" data-a="leanR" aria-label="Lean right"><span>▸</span></button>'),
       t.appendChild(ne));
     let ye = (Re) => ne.querySelector(Re),
       Te = {
@@ -232,6 +232,8 @@ function gE(n) {
           jump: ye(".t-jump"),
           interact: ye(".t-interact"),
           pause: ye(".t-pause"),
+          leanL: ye(".t-leanL"),
+          leanR: ye(".t-leanR"),
         },
       };
     for (let Re in Te.btn) {
@@ -245,6 +247,13 @@ function gE(n) {
             ((W = !W), Ue.classList.toggle("active", W));
             return;
           }
+          if (Re === "leanL" || Re === "leanR") {
+            let on = !Ue.classList.contains("active"),
+              other = Te.btn[Re === "leanL" ? "leanR" : "leanL"];
+            (other.classList.remove("active"), v("touch", other.dataset.a, !1));
+            (Ue.classList.toggle("active", on), v("touch", Re, on));
+            return;
+          }
           (Re === "fire" && ((N = Ge.identifier), (Z = Ge.clientX), (Q = Ge.clientY)),
             Ue.classList.add("active"),
             v("touch", Re, !0));
@@ -252,7 +261,7 @@ function gE(n) {
         { passive: !1 },
       );
       let Ve = (ze) => {
-        if ((ze.preventDefault(), ze.stopPropagation(), Re !== "ads")) {
+        if ((ze.preventDefault(), ze.stopPropagation(), Re !== "ads" && Re !== "leanL" && Re !== "leanR")) {
           if (Re === "fire") {
             let Ge = !1;
             for (let _e of ze.changedTouches) _e.identifier === N && (Ge = !0);
