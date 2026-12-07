@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SALTLINE_BROWSER: chrome
+      SALTLINE_BOOT_TIMEOUT: "420000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Syntax check
+        run: for f in js/game/*.js tools/*.js tools/test/*.js tools/test/specs/*.js; do node --check "$f"; done
+      - run: npm run build
+      - run: npm test
+      - run: npm test -- dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Saltline-html
+          path: dist/Saltline.html
+          retention-days: 14

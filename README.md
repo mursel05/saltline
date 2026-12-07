@@ -1,0 +1,130 @@
+# Saltline
+
+Browser FPS on a procedurally generated container port. There's no build step: open `index.html` directly. The scripts are classic `<script>` tags that share one global scope, loaded in the order `index.html` lists them. `99-boot.js` must stay last.
+
+## Run
+
+- Play: open `index.html` (file:// works).
+- Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
+- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`); `npm run test:dist` builds and checks the single file.
+- Plan and status: [ROADMAP.md](ROADMAP.md).
+- URL params:
+
+  | Param | Effect |
+  |---|---|
+  | `?unlockall=1` | Unlocks every operation and gun |
+  | `?mode=holdout` | Starts in holdout mode |
+  | `?autostart=1` | Skips the title screen |
+  | `?show=weapon` | Weapon showcase |
+  | `?noaudio=1` | Mutes audio |
+  | `?q=low` | Low graphics quality |
+
+- Debug handle: `window.__G` is the game context. Useful members:
+  - `__G.game` is the director. Call `start({skipIntro, mode})` or `debugCut()`, or read `run`.
+  - `__G.weapon`, `__G.level`, `__G.player`, `__G.enemies`, `__G.render`.
+
+## Where things live
+
+Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js) or `legacy/` (archived v8 build).
+
+| File | What it holds | Key symbols |
+|---|---|---|
+| `css/ui.css` | All menu and HUD styles; campaign styles at the end | `.sl-*` |
+| `00-render.js` | Renderer, post-processing, sky, exposure, thunder flash | `render.exposure`, `render.sun`, `render.post.saturation` |
+| `01-materials.js` | Procedural textures, decals, material library | `$i` (prop collider) |
+| `02-props.js` | Containers, cranes, props, relay node | `G_` relay with `userData.setState("live"\|"cutting"\|"cut")` |
+| `03-level.js` | Port layout, relay placement, spawns, extraction | `Pg` (level build), `objectives`, `relaysAll` |
+| `04-backdrop.js` | Ships, skyline, gulls | |
+| `05-water-weather.js` | Sea, wet ground, rain | `ground.setRain(0..1)` |
+| `06-fx.js` | Particles, tracers, shells, decals | |
+| `07-audio-synth.js` | Procedural sound and music synthesis | |
+| `08-audio.js` | Audio engine and event wiring | `weapon:fire` uses `pitch`/`gain` |
+| `09-input.js` | Keyboard, mouse, touch, gamepad | |
+| `10-combat.js` | Player health, hitscan, explosives | `playerShot(..., {damage, range, falloff})` |
+| `11-weapon-models.js` | PAC-9/PAC-4 geometry, weapon shader, geometry helpers | `Mt`, `h0`, `Q0`, `b0`, `Tr` |
+| `12-weapons.js` | Viewmodel rigs and weapon system: fire, reload, ADS, burst, pellets | `I5`, `rigs.rifle` / `rigs.pistol` |
+| `13-enemies.js` | Gull drone and Hound rigs, AI, enemy manager | `enemies.TUNE` |
+| `14-hud.js` | HUD, settings storage | `setRelays`, `setTally`, `setMarkers` |
+| `15-menu.js` | Menu screens; tuning constants | `hT` menu; constants below |
+| `16-director.js` | Mission/holdout flow, waves, relay cutting, debrief; binds `SLMissions` | `pT`, `finishObjectives`, `missionFail` |
+| `18-gun-models.js` | Procedural models for the 7 new guns | `SLGeo`, `SLGunModels` |
+| `19-arsenal.js` | Gun table (stats, model, tint, unlock) and equip logic | `SLArsenal.GUNS`, `equip` |
+| `20-operations.js` | 10 operations (tasks, weather, enemy mix, par, time limit), extra relay sites D–H, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
+| `21-campaign.js` | Progress (localStorage `saltline.campaign.v1`), unlocks, home screen, operation select, loadout, debrief | `SLCampaign` |
+| `22-missions.js` | Task runner: relays, fuel, hostage, uplink/defend, charges, boss | `SLMissions` |
+| `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses | `SLBosses` |
+| `24-pickups.js` | Ammo and health drops from kills | `SLPickups` |
+| `99-boot.js` | Boot sequence | `cL` |
+
+The tuning constants in `15-menu.js`:
+
+| Constant | Contents |
+|---|---|
+| `xi` | Base flow |
+| `lb` | Difficulty presets |
+| `cs` | Holdout settings |
+| `Vu` | Radio lines |
+
+## Campaign
+
+- Title: **Campaign** opens the operation select (objectives, threats, conditions, loadout, difficulty, Deploy). **Holdout** starts endless waves. Esc or pad B goes back.
+- Clearing an operation unlocks the next one.
+- A gun unlocks when the number of cleared operations reaches its `unlock` value:
+
+  | Operations cleared | Guns unlocked |
+  |---|---|
+  | 1 | VX-7, Skiff MP |
+  | 2 | Breaker-12 |
+  | 3 | LR-3 |
+  | 4 | Harbor .44 |
+  | 5 | TR-3 |
+  | 6 | B-90 |
+
+- The director calls into the campaign at these points:
+
+  | Director step | Calls |
+  |---|---|
+  | Run reset (`Q`) | `SLOperations.beforeReset` (relay subset, weather, radio) and `SLArsenal.equip` |
+  | `h` | `applyTuning` (waves, patrol, enemy HP/damage) |
+  | Every frame | `SLOperations.update` (thunder, time limit) |
+  | Debrief (`P`) | `SLCampaign.complete` |
+  | Menu actions | `nextop`, `totitle` |
+
+### Add an operation
+
+Append an entry to `OPS` in `20-operations.js` with these fields:
+
+| Field | Value |
+|---|---|
+| `id`, `name`, `clock` | Identity and in-game time |
+| `tasks` | Ordered list of task specs (see below) |
+| `premise`, `card`, `brief` | Briefing text |
+| `par` | `[fastSeconds, okSeconds]` |
+| `debrief` | Debrief title |
+| `atmos` (optional) | `{rain, exposure, saturation, sun, thunder}` |
+| `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound", gullShare, maxAliveAdd, pursuitAdd, hpMul, dmgMul}` |
+| `timeLimit` (optional) | Seconds |
+| `radio` (optional) | `{intro, all, done}` |
+
+### Task types
+
+Tasks run in order. The op finishes when the last task is done and any freed hostage is aboard.
+
+| Type | Spec |
+|---|---|
+| `relays` | `{type: "relays", relays: ["relay_a", ...]}` |
+| `fuel` | `{type: "fuel", cans: [[x, z], ...]}`: carry each can (sidearm only, slower) and pour it at the boat |
+| `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; enemies with line of sight and explosions hurt them |
+| `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio}`: hold the zone |
+| `charges` | `{type: "charges", targets: [[x, z, rot], ...], fuse}` |
+| `boss` | `{type: "boss", kind: "mastiff" | "albatross", pos: [x, z], yaw}` |
+
+## Controls
+
+Keyboard: Q/E lean, F interact (hold), X or Tab swap, V melee. Pad: D-pad left/right lean, X interact.
+
+### Add a gun
+
+Append an entry to `GUNS` in `19-arsenal.js`. Use `def` to override the base rifle or pistol stats. It supports `pellets`, `falloff`, `burst`, `burstGap`, `auto`, `rpm`, `damage`, `magSize`, `reserve` and `spread`.
+
+For a new model, add a builder to `SLGunModels` that returns `{B: buckets, muzzle}`. Keep every part below the sight line (rifle y 0.069, pistol y 0.0165) so ADS stays clear.

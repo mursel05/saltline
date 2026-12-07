@@ -1,0 +1,99 @@
+const path = require("path");
+const { pathToFileURL } = require("url");
+const { chromium } = require("playwright-core");
+
+const root = path.resolve(__dirname, "..", "..");
+const defaultChannel = process.platform === "win32" ? "msedge" : "chrome";
+const GPU_ARGS = ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-angle=swiftshader"];
+const BOOT_TIMEOUT = +(process.env.SALTLINE_BOOT_TIMEOUT || 300000);
+
+async function launch() {
+  const channel = process.env.SALTLINE_BROWSER || defaultChannel;
+  const opts = { headless: true, args: GPU_ARGS };
+  if (channel !== "chromium") opts.channel = channel;
+  return chromium.launch(opts);
+}
+
+function gameUrl({ dist = false, params = {} } = {}) {
+  const file = path.join(root, dist ? "dist/Saltline.html" : "index.html");
+  const q = new URLSearchParams({ noaudio: "1", q: "low", ...params });
+  return `${pathToFileURL(file).href}?${q}`;
+}
+
+async function openGame(browser, { dist = false, params = {}, viewport = { width: 960, height: 540 }, storage = null } = {}) {
+  const page = await browser.newPage({ viewport });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text().slice(0, 300)}`));
+  const url = gameUrl({ dist, params });
+  if (storage) {
+    await page.addInitScript((s) => {
+      if (!sessionStorage.getItem("__seeded")) {
+        for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v));
+        sessionStorage.setItem("__seeded", "1");
+      }
+    }, storage);
+  }
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: BOOT_TIMEOUT });
+  await page.waitForSelector("#boot.done", { timeout: BOOT_TIMEOUT });
+  await page.waitForTimeout(600);
+  await installHelpers(page);
+  return { page, errors };
+}
+
+async function installHelpers(page) {
+  await page.evaluate(() => {
+    const G = window.__G;
+    const inp = G.input;
+    const down = inp.down.bind(inp);
+    window.__hold = false;
+    inp.down = (k) => (k === "interact" ? window.__hold : down(k));
+    const T = {
+      start(id) {
+        SLCampaign.state.op = id;
+        G.game.start({ skipIntro: true, mode: "mission" });
+      },
+      god() {
+        G.player.invulnerable = true;
+        G.player.health = G.player.maxHealth;
+      },
+      tp(x, z) {
+        const P = G.player.pos;
+        P.x = x;
+        P.z = z;
+        P.y = G.physics.groundHeight(x, z, 6);
+        G.player.hitPos && G.player.hitPos.copy(P);
+      },
+      tick(n, dt = 0.1) {
+        for (let i = 0; i < n; i++) {
+          SLMissions.update(dt);
+          SLBosses.update(dt);
+        }
+      },
+      holdAt(pos, sec) {
+        T.tp(pos.x + 0.6, pos.z + 0.3);
+        window.__hold = true;
+        T.tick(Math.ceil(sec / 0.1));
+        window.__hold = false;
+        T.tick(1);
+      },
+      walkTo(x, z, step = 0.5) {
+        const P = G.player.pos;
+        for (let guard = 0; guard < 400 && Math.hypot(P.x - x, P.z - z) > step; guard++) {
+          const d = Math.hypot(x - P.x, z - P.z);
+          T.tp(P.x + ((x - P.x) / d) * step, P.z + ((z - P.z) / d) * step);
+          T.tick(2);
+        }
+      },
+      marker(prefix) {
+        return SLMissions.markers().find((m) => m.id.startsWith(prefix));
+      },
+      screen() {
+        return document.querySelector(".menu").dataset.screen;
+      },
+    };
+    window.T = T;
+  });
+}
+
+module.exports = { launch, openGame, gameUrl, root };

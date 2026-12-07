@@ -1,0 +1,82 @@
+const assert = require("assert/strict");
+const { openGame } = require("../harness");
+
+function simulate([cuts, px, pz, seconds]) {
+  const G = __G;
+  const P = G.player;
+  let dmg = 0;
+  P.damage = (a) => ((dmg += a), 0);
+  G.enemies.clear();
+  for (let i = 0; i < cuts; i++) G.game.debugCut();
+  const B = SLBosses.list[0];
+  if (!B) return { error: "no boss" };
+  const states = {};
+  const hold = () => {
+    P.pos.set(px, G.physics.groundHeight(px, pz, 6), pz);
+    P.hitPos && P.hitPos.copy(P.pos);
+  };
+  const step = (n) => {
+    for (let i = 0; i < n; i++) {
+      hold();
+      B.active && B._update(0.05);
+      SLBosses.update(0.05);
+      states[B.state] = (states[B.state] || 0) + 1;
+    }
+  };
+  const bar = () => document.querySelector(".sl-bar.boss");
+  const barAtStart = !!bar();
+  step(seconds * 20);
+  const dir = new G.THREE.Vector3(0, 0, -1);
+  let blocked = 0;
+  let landed = 0;
+  for (let k = 0; k < 80 && B.alive; k++) {
+    const h0 = B.hp;
+    B.damage(B.maxHp * 0.06, B.pos.clone(), dir, "weak");
+    B.hp === h0 ? blocked++ : landed++;
+    step(20);
+  }
+  step(20);
+  SLMissions.update(0.1);
+  return {
+    kind: B.kind,
+    states: Object.keys(states),
+    dmg: Math.round(dmg),
+    blocked,
+    landed,
+    alive: B.alive,
+    barAtStart,
+    barAfter: !!bar(),
+    allCut: G.game.run.allCut,
+    listed: G.enemies.list.filter((e) => e.isBoss && e.alive).length,
+  };
+}
+
+module.exports = {
+  name: "bosses",
+  async run(browser) {
+    const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
+    const notes = [];
+    const cases = [
+      { op: "kennel-master", args: [2, 13, -2, 45], expect: ["walk", "mortar-wind"], shield: false },
+      { op: "saltline-zero", args: [3, -32, 6, 45], expect: ["assault", "vent"], shield: true },
+    ];
+    for (const c of cases) {
+      await page.evaluate((id) => T.start(id), c.op);
+      await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 30000 });
+      const r = await page.evaluate(simulate, c.args);
+      assert.ok(!r.error, `${c.op}: ${r.error}`);
+      for (const s of c.expect) assert.ok(r.states.includes(s), `${r.kind} never entered ${s}: ${r.states}`);
+      assert.ok(r.dmg > 0, `${r.kind} dealt no damage in ${c.args[3]}s`);
+      assert.equal(r.barAtStart, true, `${r.kind} bar missing`);
+      assert.equal(r.alive, false, `${r.kind} did not die`);
+      assert.equal(r.barAfter, false, `${r.kind} bar not removed`);
+      assert.equal(r.allCut, true, `${r.kind} death did not finish the op`);
+      assert.equal(r.listed, 0);
+      if (c.shield) assert.ok(r.blocked > 0, "albatross shield never blocked damage");
+      notes.push(`${r.kind}: states ${r.states.join(",")} · dealt ${r.dmg} · hits landed ${r.landed}, blocked ${r.blocked}`);
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
+    return notes;
+  },
+};
