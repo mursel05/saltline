@@ -100,21 +100,6 @@ module.exports = {
     assert.deepEqual(errors, []);
     await page.close();
 
-    const mobile = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: 800, height: 400 }, touch: true });
-    const mp = mobile.page;
-    await mp.tap("body", { position: { x: 400, y: 200 } });
-    await startOp(mp, "first-light");
-    await mp.evaluate(() => T.god());
-    await mp.waitForFunction(() => document.querySelector(".t-leanR") && document.querySelector(".t-leanR").offsetParent, null, { timeout: 30000 });
-    await mp.tap(".t-leanR");
-    await mp.waitForFunction(() => __G.player.lean > 0.5, null, { timeout: 60000 });
-    await mp.tap(".t-leanL");
-    await mp.waitForFunction(() => __G.player.lean < -0.5, null, { timeout: 60000 });
-    await mp.tap(".t-leanL");
-    await mp.waitForFunction(() => Math.abs(__G.player.lean) < 0.1, null, { timeout: 60000 });
-    assert.deepEqual(mobile.errors, []);
-    await mp.close();
-    notes.push("touch lean buttons toggle left/right/off");
     return notes;
   },
 };

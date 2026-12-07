@@ -16,11 +16,11 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 6 headless specs (ui, missions, bosses, failures, systems, regressions) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 7 headless specs (ui, missions, bosses, failures, systems, regressions, mobile) + `npm test -- dist` |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only) |
 | Human playtest | ❌ none since the mission/boss update |
-| Mobile | 🟡 touch controls + lean work in a simulated viewport; custom layout and mobile fullscreen planned in M7 |
+| Mobile | 🟡 M7.1–7.5 built and tested in a simulated phone; needs a real-phone pass (7.6) |
 
 ---
 
@@ -48,6 +48,13 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Fixed root cause of dead home buttons (invisible `.loc-card` captured clicks)
 - ✅ HUD: top bars (boss, hostage, uplink), colored markers per task type, op name in tally
 - ✅ README documents files, task specs, controls
+
+### Phase 3: Mobile (M7)
+- ✅ Touch lean is hold-to-peek (was a toggle)
+- ✅ Touch layout editor `25-mobile.js`: drag, size, opacity per button, presets Default / Left-handed / Claw, saved per orientation
+- ✅ Fullscreen on Deploy + landscape lock on touch devices, rotate-to-landscape pause overlay
+- ✅ Installable app: `manifest.webmanifest`, icons, iOS home-screen meta
+- ✅ Short landscape screens: SWAP and JUMP no longer overlap the ammo HUD
 
 ---
 
@@ -153,20 +160,20 @@ Pick after M3, based on what playtesting shows is missing.
 
 ---
 
-### M7: Mobile
+### M7: Mobile 🟡 (7.1–7.5 built; 7.3, 7.5, 7.6 need a real phone)
 
-**Today:** touch buttons sit at fixed CSS positions (`css/ui.css`, built in `09-input.js`). Settings has an "Enter fullscreen" row (`15-menu.js`) that is hidden where the Fullscreen API is missing. There is no orientation lock, no web app manifest and no iOS home-screen support.
+Built in `js/game/25-mobile.js`, covered by `tools/test/specs/08-mobile.js`. The move stick stays floating (it appears where the thumb lands); Left-handed moves its zone to the right half.
 
 | Step | Done when |
 |---|---|
-| 7.1 Custom button layout: "Edit touch layout" in Settings. Drag fire, aim, reload, swap, jump, use, lean ◂ ▸, pause and the move stick. Per-button size and opacity. Snap to a grid, keep buttons inside the safe area, Reset to default | Layout saved in localStorage per orientation and restored after reload; mobile-viewport test drags a button, reloads, and finds it at the saved position |
-| 7.2 Layout presets: Default, Left-handed (mirrored), Claw (4-finger) | Picking a preset moves every button; test checks one position per preset |
-| 7.3 Fullscreen on mobile: show the Settings row on touch devices and request fullscreen on the first Deploy tap (Android Chrome); exit cleanly on pause / title | Galaxy S25 Ultra enters fullscreen on Deploy, no browser bars during play |
-| 7.4 Landscape: `screen.orientation.lock("landscape")` while fullscreen; "Rotate your phone" overlay in portrait that pauses the game | Rotating to portrait pauses and shows the overlay; back to landscape resumes |
-| 7.5 iOS / installable app: `manifest.webmanifest` (`display: "fullscreen"`, `orientation: "landscape"`, icons 192/512), `apple-mobile-web-app-capable`, status-bar style, apple-touch-icon; `tools/site.js` copies them | Added to Home Screen on iPhone it opens fullscreen in landscape; Android shows "Install app" |
+| ✅ 7.1 Custom button layout: "Edit touch layout" in Settings. Drag fire, aim, reload, swap, jump, use, lean ◂ ▸ and pause. Per-button size and opacity. Snap to a grid, keep buttons inside the safe area, Reset to default | Layout saved in localStorage per orientation and restored after reload; mobile-viewport test drags a button, reloads, and finds it at the saved position |
+| ✅ 7.2 Layout presets: Default, Left-handed (mirrored), Claw (4-finger) | Picking a preset moves every button; test checks one position per preset |
+| 🟡 7.3 Fullscreen on mobile: show the Settings row on touch devices and request fullscreen on the first Deploy tap (Android Chrome); leaving fullscreen during play pauses the game. Verified with a stubbed API; real phone pending | Galaxy S25 Ultra enters fullscreen on Deploy, no browser bars during play |
+| ✅ 7.4 Landscape: `screen.orientation.lock("landscape")` while fullscreen; "Rotate your phone" overlay in portrait that pauses the game | Rotating to portrait pauses and shows the overlay; back to landscape resumes |
+| 🟡 7.5 iOS / installable app: `manifest.webmanifest` (`display: "fullscreen"`, `orientation: "landscape"`, icons 192/512), `apple-mobile-web-app-capable`, status-bar style, apple-touch-icon; `tools/site.js` copies them and checks the icon files. Real iPhone / Android install pending | Added to Home Screen on iPhone it opens fullscreen in landscape; Android shows "Install app" |
 | 7.6 Real-device pass: safe-area insets (notch / punch-hole), button hit sizes, no accidental zoom or text selection, frame rate | Notes in §6 from a play session on the S25 Ultra |
 
-**Order:** can start any time; independent of M4–M6. 7.1 and 7.3 first, they give the biggest win on phones.
+**Next:** Mursal tests on the S25 Ultra (part of M3.3), then fixes from those notes.
 
 ## 5. Working rules
 - One step at a time from §4; no side features without adding them here first.

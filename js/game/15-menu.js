@@ -38,6 +38,8 @@ var sL = `
     <div><dt>Jump</dt><dd>JUMP</dd></div>
     <div><dt>Interact</dt><dd>Hold USE at an objective</dd></div>
     <div><dt>Sprint</dt><dd>Push the stick fully forward</dd></div>
+    <div><dt>Lean</dt><dd>Hold ◂ or ▸ to peek</dd></div>
+    <div><dt>Layout</dt><dd>Settings › Touch buttons › Edit layout</dd></div>
   </dl>`;
 function hT(n, e) {
   let t = document.getElementById("ui"),
@@ -135,6 +137,8 @@ function hT(n, e) {
         <div class="row"><label for="s-vol">Master volume</label><div class="slider"><input id="s-vol" type="range" min="0" max="100" step="1"><output data-o="vol"></output></div></div>
         <div class="row"><label for="s-fov">Field of view</label><div class="slider"><input id="s-fov" type="range" min="60" max="95" step="1"><output data-o="fov"></output></div></div>
         <div class="row" data-row="fs"><label id="l-fs">Display</label><button class="btn small" data-act="fullscreen" aria-labelledby="l-fs fs-t"><span id="fs-t">Enter fullscreen</span></button></div>
+        <div class="row" data-row="tlayout" hidden><label id="l-tl">Touch buttons</label><button class="btn small" data-act="touch-layout" aria-labelledby="l-tl">Edit layout</button></div>
+        <div class="row" data-row="autofs" hidden><label id="l-afs">Fullscreen on deploy</label><button class="toggle" data-act="auto-fs" aria-labelledby="l-afs" aria-pressed="true"><i></i><span>On</span></button></div>
         <p class="panel-note" data-f="qnote"></p>
       </div>
       <div class="panel-b" data-pane="controls" hidden>

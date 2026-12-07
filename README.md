@@ -4,7 +4,7 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 ## Run
 
-- Live: https://saltline.mursal.dev (Vercel project `saltline`; every push to `main` deploys, PRs get preview URLs). `npm run build:site` copies `index.html`, `css/`, `js/` into `site/`, which is all that gets published.
+- Live: https://saltline.mursal.dev (Vercel project `saltline`; every push to `main` deploys, PRs get preview URLs). `npm run build:site` copies `index.html`, `manifest.webmanifest`, `icons/`, `css/`, `js/` into `site/`, which is all that gets published.
 
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
@@ -56,6 +56,7 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `22-missions.js` | Task runner: relays, fuel, hostage, uplink/defend, charges, boss | `SLMissions` |
 | `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses | `SLBosses` |
 | `24-pickups.js` | Ammo and health drops from kills | `SLPickups` |
+| `25-mobile.js` | Touch layout editor and presets, fullscreen on deploy, landscape lock, rotate-to-landscape pause | `SLMobile` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 The tuning constants in `15-menu.js`:
@@ -124,7 +125,9 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 
 ## Controls
 
-Keyboard: Q/E lean, F interact (hold), X or Tab swap, V melee. Pad: D-pad left/right lean, X reload / hold to interact, Y swap. Touch: ◂ ▸ toggle lean, USE interacts.
+Keyboard: Q/E lean, F interact (hold), X or Tab swap, V melee. Pad: D-pad left/right lean, X reload / hold to interact, Y swap. Touch: hold ◂ ▸ to lean, USE interacts. Settings › Touch buttons › Edit layout moves and resizes every button (presets: Default, Left-handed, Claw; saved per orientation).
+
+Mobile: on touch devices Deploy enters fullscreen and locks landscape (Android Chrome; toggle in Settings). Turning the phone upright pauses the game. iPhone Safari has no fullscreen API for pages: use Share › Add to Home Screen, which launches it fullscreen via `manifest.webmanifest`. Icons are rendered by `node tools/icons.js`.
 
 ### Add a gun
 

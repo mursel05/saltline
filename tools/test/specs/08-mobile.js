@@ -1,0 +1,129 @@
+const assert = require("assert/strict");
+const { openGame, reloadGame } = require("../harness");
+
+const W = 800;
+const H = 400;
+
+async function center(page, sel) {
+  return page.evaluate((sel) => {
+    const r = document.querySelector(sel).getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width };
+  }, sel);
+}
+
+async function touch(cdp, type, x, y) {
+  await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+}
+
+async function drag(cdp, from, to) {
+  await touch(cdp, "touchStart", from.x, from.y);
+  for (let i = 1; i <= 6; i++) await touch(cdp, "touchMove", from.x + ((to.x - from.x) * i) / 6, from.y + ((to.y - from.y) * i) / 6);
+  await touch(cdp, "touchEnd");
+}
+
+async function playing(page) {
+  await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
+}
+
+module.exports = {
+  name: "mobile",
+  async run(browser) {
+    const notes = [];
+    const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: W, height: H }, touch: true });
+    const cdp = await page.context().newCDPSession(page);
+    await page.evaluate(() => {
+      window.__fs = 0;
+      const el = document.getElementById("app");
+      el.requestFullscreen = () => {
+        window.__fs++;
+        return Promise.resolve();
+      };
+    });
+    await page.tap("body", { position: { x: W / 2, y: H / 2 } });
+
+    await page.tap('[data-act="settings"]');
+    await page.waitForSelector('[data-row="tlayout"]:not([hidden])', { timeout: 30000 });
+    assert.ok(await page.isVisible('[data-row="autofs"]'), "auto fullscreen row hidden on touch");
+    await page.tap('[data-act="touch-layout"]');
+    await page.waitForSelector(".sl-tedit", { timeout: 30000 });
+
+    const fire0 = await center(page, ".sl-tedit .t-fire");
+    await drag(cdp, fire0, { x: 300, y: 150 });
+    const saved = await page.evaluate(() => SLMobile.state.custom.landscape.fire);
+    assert.ok(Math.abs(saved.x * 800 - 300) <= 4 && Math.abs(saved.y * 400 - 150) <= 4, `drag saved ${JSON.stringify(saved)}`);
+    await page.evaluate(() => {
+      const r = document.querySelector("#te-size");
+      r.value = "130";
+      r.dispatchEvent(new Event("input", { bubbles: true }));
+      const o = document.querySelector("#te-op");
+      o.value = "60";
+      o.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.tap('.sl-tedit [data-te="done"]');
+    assert.equal(await page.$(".sl-tedit"), null, "editor did not close");
+    notes.push(`editor drag saved fire at (${Math.round(saved.x * W)}, ${Math.round(saved.y * H)})`);
+
+    await reloadGame(page);
+    await page.evaluate(() => {
+      window.__fs = 0;
+      document.getElementById("app").requestFullscreen = () => {
+        window.__fs++;
+        return Promise.resolve();
+      };
+    });
+    await page.tap("body", { position: { x: W / 2, y: H / 2 } });
+    await page.tap('[data-sl="campaign"]');
+    await page.tap('[data-sl="deploy"]');
+    await page.waitForFunction(() => ["intro", "playing"].includes(__G.game.state), null, { timeout: 90000 });
+    assert.equal(await page.evaluate(() => window.__fs), 1, "Deploy tap did not request fullscreen");
+    notes.push("Deploy tap requests fullscreen on touch");
+
+    await page.evaluate(() => T.start("first-light"));
+    await playing(page);
+    await page.evaluate(() => T.god());
+    await page.waitForFunction(() => document.querySelector(".touch.on .t-fire"), null, { timeout: 30000 });
+    const fire = await center(page, ".touch.on .t-fire");
+    const style = await page.evaluate(() => getComputedStyle(document.querySelector(".touch.on .t-fire")).opacity);
+    assert.ok(Math.abs(fire.x - 300) <= 5 && Math.abs(fire.y - 150) <= 5, `fire after reload at ${fire.x},${fire.y}`);
+    assert.ok(fire.w > 86 * 1.25, `fire size ${fire.w}`);
+    assert.equal(style, "0.6");
+    notes.push(`layout persists after reload (fire ${Math.round(fire.w)} px, opacity ${style})`);
+
+    const lean = await center(page, ".t-leanR");
+    await touch(cdp, "touchStart", lean.x, lean.y);
+    await page.waitForFunction(() => __G.player.lean > 0.5, null, { timeout: 60000 });
+    await page.waitForTimeout(500);
+    assert.ok(await page.evaluate(() => __G.input.lean === 1), "lean released while still held");
+    await touch(cdp, "touchEnd");
+    await page.waitForFunction(() => Math.abs(__G.player.lean) < 0.1, null, { timeout: 60000 });
+    notes.push("touch lean is hold-to-peek");
+
+    const presets = await page.evaluate(() => {
+      const r = (sel) => {
+        const b = document.querySelector(sel).getBoundingClientRect();
+        return [(b.left + b.width / 2) / innerWidth, (b.top + b.height / 2) / innerHeight];
+      };
+      SLMobile.setPreset("left");
+      const left = { fire: r(".touch.on .t-fire"), stick: __G.input.stickRight, custom: Object.keys(SLMobile.state.custom.landscape).length };
+      SLMobile.setPreset("claw");
+      const claw = { fire: r(".touch.on .t-fire"), ads: r(".touch.on .t-ads"), stick: __G.input.stickRight };
+      SLMobile.setPreset("default");
+      const def = r(".touch.on .t-fire");
+      return { left, claw, def };
+    });
+    assert.ok(presets.left.fire[0] < 0.5 && presets.left.stick === true && presets.left.custom === 0, JSON.stringify(presets.left));
+    assert.ok(Math.abs(presets.claw.fire[0] - 0.86) < 0.01 && presets.claw.ads[0] < 0.5 && presets.claw.stick === false, JSON.stringify(presets.claw));
+    assert.ok(presets.def[0] > 0.5);
+    notes.push("presets: left-handed mirrors + moves stick, claw, default");
+
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.waitForFunction(() => __G.game.state === "paused" && !document.querySelector(".sl-rotate").hidden, null, { timeout: 30000 });
+    await page.setViewportSize({ width: W, height: H });
+    await page.waitForFunction(() => __G.game.state === "playing" && document.querySelector(".sl-rotate").hidden, null, { timeout: 30000 });
+    notes.push("portrait pauses with rotate overlay, landscape resumes");
+
+    assert.deepEqual(errors, []);
+    await page.close();
+    return notes;
+  },
+};

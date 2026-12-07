@@ -96,4 +96,11 @@ async function installHelpers(page) {
   });
 }
 
-module.exports = { launch, openGame, gameUrl, root };
+async function reloadGame(page) {
+  await page.reload({ waitUntil: "domcontentloaded", timeout: BOOT_TIMEOUT });
+  await page.waitForSelector("#boot.done", { timeout: BOOT_TIMEOUT });
+  await page.waitForTimeout(600);
+  await installHelpers(page);
+}
+
+module.exports = { launch, openGame, reloadGame, gameUrl, root };

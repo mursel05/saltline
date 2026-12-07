@@ -7,7 +7,7 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const isLocal = (ref) => !/^[a-z]+:\/\//i.test(ref);
 const safe = (code) => code.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
 
-let html = read("index.html");
+let html = read("index.html").replace(/<link rel="(?:manifest|apple-touch-icon)" href="[^"]+">\n?/g, "");
 html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (tag, href) =>
   isLocal(href) ? `<style>\n${read(href)}\n</style>` : tag,
 );

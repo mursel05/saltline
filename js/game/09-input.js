@@ -29,6 +29,7 @@ function gE(n) {
     sprint: !1,
     crouch: !1,
     lean: 0,
+    stickRight: !1,
     locked: !1,
     touch: !1,
     gamepad: !1,
@@ -247,13 +248,6 @@ function gE(n) {
             ((W = !W), Ue.classList.toggle("active", W));
             return;
           }
-          if (Re === "leanL" || Re === "leanR") {
-            let on = !Ue.classList.contains("active"),
-              other = Te.btn[Re === "leanL" ? "leanR" : "leanL"];
-            (other.classList.remove("active"), v("touch", other.dataset.a, !1));
-            (Ue.classList.toggle("active", on), v("touch", Re, on));
-            return;
-          }
           (Re === "fire" && ((N = Ge.identifier), (Z = Ge.clientX), (Q = Ge.clientY)),
             Ue.classList.add("active"),
             v("touch", Re, !0));
@@ -261,7 +255,7 @@ function gE(n) {
         { passive: !1 },
       );
       let Ve = (ze) => {
-        if ((ze.preventDefault(), ze.stopPropagation(), Re !== "ads" && Re !== "leanL" && Re !== "leanR")) {
+        if ((ze.preventDefault(), ze.stopPropagation(), Re !== "ads")) {
           if (Re === "fire") {
             let Ge = !1;
             for (let _e of ze.changedTouches) _e.identifier === N && (Ge = !0);
@@ -284,6 +278,7 @@ function gE(n) {
         ),
         Ue.addEventListener("contextmenu", (ze) => ze.preventDefault()));
     }
+    n.events.emit("input:touchui", { root: ne });
     return Te;
   }
   function G(ne, ye) {
@@ -314,7 +309,7 @@ function gE(n) {
       (ne) => {
         if ((ne.preventDefault(), !!r))
           for (let ye of ne.changedTouches)
-            ye.clientX < innerWidth * 0.45 && I < 0
+            (m.stickRight ? ye.clientX > innerWidth * 0.55 : ye.clientX < innerWidth * 0.45) && I < 0
               ? ((I = ye.identifier),
                 (L = ye.clientX),
                 (U = ye.clientY),

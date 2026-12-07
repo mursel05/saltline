@@ -786,6 +786,7 @@ function pT(n) {
   }
   SLBosses.init(n);
   SLPickups.init(n);
+  SLMobile.init(n);
   SLMissions.bind(n, {
     relayText: () => {
       let Y = g.relays.length - g.cut;
