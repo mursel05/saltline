@@ -18,6 +18,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
 | Automated tests | ✅ `npm test`: 6 headless specs (ui, missions, bosses, failures, systems, regressions) + `npm test -- dist` |
 | CI | ✅ GitHub Actions on every push / PR |
+| Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only) |
 | Human playtest | ❌ none since the mission/boss update |
 
 ---

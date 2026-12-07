@@ -9,7 +9,7 @@ fs.rmSync(out, { recursive: true, force: true });
 for (const entry of include) fs.cpSync(path.join(root, entry), path.join(out, entry), { recursive: true });
 
 const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
-const missing = [...html.matchAll(/(?:src|href)="((?!https?:)[^"#?]+)"/g)]
+const missing = [...html.matchAll(/(?:src|href)="((?!https?:|data:)[^"#?]+)"/g)]
   .map((m) => m[1])
   .filter((ref) => !fs.existsSync(path.join(out, ref)));
 if (missing.length) throw new Error("Missing site files: " + missing.join(", "));

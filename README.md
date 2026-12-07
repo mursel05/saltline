@@ -4,6 +4,8 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 ## Run
 
+- Live: https://saltline.mursal.dev (Vercel project `saltline`; every push to `main` deploys, PRs get preview URLs). `npm run build:site` copies `index.html`, `css/`, `js/` into `site/`, which is all that gets published.
+
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
 - Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`); `npm run test:dist` builds and checks the single file.
