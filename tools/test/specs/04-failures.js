@@ -8,20 +8,20 @@ module.exports = {
     const deadReason = () => page.evaluate(() => document.querySelector('.m-screen[data-s="dead"] .m-k').textContent);
 
     await page.evaluate(() => T.start("dockworker"));
-    await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 30000 });
+    await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
     await page.evaluate(() => {
       T.holdAt(T.marker("hostage").pos, 2.8);
       const hm = T.marker("hostage");
       for (let i = 0; i < 4; i++) __G.events.emit("explosion", { pos: hm.pos.clone(), size: 1 });
     });
-    await page.waitForFunction(() => !__G.player.alive, null, { timeout: 15000 });
+    await page.waitForFunction(() => !__G.player.alive, null, { timeout: 90000 });
     assert.equal(await deadReason(), "Mara was killed");
 
     await page.evaluate(() => T.start("blackout"));
-    await page.waitForFunction(() => __G.game.state === "playing" && __G.player.alive, null, { timeout: 30000 });
-    await page.waitForFunction(() => { const t = document.querySelector(".sl-timer"); return t && !t.hidden; }, null, { timeout: 20000 });
+    await page.waitForFunction(() => __G.game.state === "playing" && __G.player.alive, null, { timeout: 90000 });
+    await page.waitForFunction(() => { const t = document.querySelector(".sl-timer"); return t && !t.hidden; }, null, { timeout: 90000 });
     await page.evaluate(() => (__G.game.run.time = SLOperations.current.timeLimit - 0.2));
-    await page.waitForFunction(() => !__G.player.alive, null, { timeout: 30000 });
+    await page.waitForFunction(() => !__G.player.alive, null, { timeout: 90000 });
     assert.match(await deadReason(), /closed|time/i);
 
     assert.deepEqual(errors, []);

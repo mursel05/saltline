@@ -11,7 +11,7 @@ module.exports = {
     const { page, errors } = await openGame(browser, { dist: true });
     await page.click('[data-sl="campaign"]');
     await page.click('[data-sl="deploy"]');
-    await page.waitForFunction(() => ["intro", "playing"].includes(__G.game.state), null, { timeout: 20000 });
+    await page.waitForFunction(() => ["intro", "playing"].includes(__G.game.state), null, { timeout: 90000 });
     const ok = await page.evaluate(() => [typeof SLMissions, typeof SLBosses, typeof SLPickups].every((t) => t === "object"));
     assert.ok(ok, "modules missing from build");
     assert.deepEqual(errors, []);

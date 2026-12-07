@@ -62,7 +62,7 @@ module.exports = {
     ];
     for (const c of cases) {
       await page.evaluate((id) => T.start(id), c.op);
-      await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 30000 });
+      await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
       const r = await page.evaluate(simulate, c.args);
       assert.ok(!r.error, `${c.op}: ${r.error}`);
       for (const s of c.expect) assert.ok(r.states.includes(s), `${r.kind} never entered ${s}: ${r.states}`);

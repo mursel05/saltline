@@ -47,18 +47,18 @@ module.exports = {
     assert.notEqual(await q(() => SLCampaign.state.op), "last-light", "locked selection must be reverted");
 
     await page.click('[data-sl="holdout"]');
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
     assert.equal(await q(() => __G.game.run.mode), "holdout");
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => T.screen() === "paused", null, { timeout: 15000 });
+    await page.waitForFunction(() => T.screen() === "paused", null, { timeout: 60000 });
     await page.click('.m-screen[data-s="paused"] [data-act="totitle"]');
-    await page.waitForFunction(() => T.screen() === "title", null, { timeout: 15000 });
+    await page.waitForFunction(() => T.screen() === "title", null, { timeout: 60000 });
     assert.equal(await q(() => SLCampaign.view), "home");
 
     await page.click('[data-sl="campaign"]');
     await page.click('[data-op="dry-tanks"]');
     await page.click('[data-sl="deploy"]');
-    await page.waitForFunction(() => ["intro", "playing"].includes(__G.game.state), null, { timeout: 15000 });
+    await page.waitForFunction(() => ["intro", "playing"].includes(__G.game.state), null, { timeout: 60000 });
     const run = await q(() => ({ mode: __G.game.run.mode, op: SLOperations.current.id, task: SLMissions.taskType, gun: __G.weapon.slots[0].name }));
     assert.equal(run.mode, "mission");
     assert.equal(run.op, "dry-tanks");

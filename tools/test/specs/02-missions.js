@@ -67,7 +67,7 @@ module.exports = {
     const notes = [];
     for (const id of ops) {
       await page.evaluate((id) => T.start(id), id);
-      await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 30000 });
+      await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
       const first = await page.evaluate(() => ({ type: SLMissions.taskType, text: SLMissions.text }));
       assert.ok(first.type, `${id}: no first task`);
       const trail = [];

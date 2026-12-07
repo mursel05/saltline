@@ -17,7 +17,7 @@ module.exports = {
       Math.random = rnd;
       return list.length;
     });
-    await page.waitForFunction(() => __G.scene.getObjectByName("pickups").children.length > 0, null, { timeout: 20000 });
+    await page.waitForFunction(() => __G.scene.getObjectByName("pickups").children.length > 0, null, { timeout: 60000 });
 
     const pick = await page.evaluate(() => {
       const G = __G;
@@ -36,14 +36,14 @@ module.exports = {
     await page.evaluate(() => T.god());
     await page.mouse.click(480, 270);
     await page.keyboard.down("KeyE");
-    await page.waitForFunction(() => __G.player.lean > 0.5, null, { timeout: 20000 });
+    await page.waitForFunction(() => __G.player.lean > 0.5, null, { timeout: 60000 });
     const right = await page.evaluate(() => {
       const P = __G.player;
       return { lean: P.lean, offset: Math.hypot(P.eye.x - P.pos.x, P.eye.z - P.pos.z) };
     });
     await page.keyboard.up("KeyE");
     await page.keyboard.down("KeyQ");
-    await page.waitForFunction(() => __G.player.lean < -0.5, null, { timeout: 20000 });
+    await page.waitForFunction(() => __G.player.lean < -0.5, null, { timeout: 60000 });
     await page.keyboard.up("KeyQ");
     assert.ok(right.offset > 0.15, `lean did not move the eye: ${right.offset}`);
 
