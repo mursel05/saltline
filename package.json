@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node tools/build.js",
     "test": "node tools/test/run.js",
-    "test:dist": "node tools/build.js && node tools/test/run.js dist"
+    "test:dist": "node tools/build.js && node tools/test/run.js dist",
+    "build:site": "node tools/site.js"
   },
   "engines": {
     "node": ">=20"
