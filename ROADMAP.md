@@ -10,13 +10,13 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 | Area | State |
 |---|---|
-| Codebase | 29 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
+| Codebase | 30 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
 | Campaign | 10 operations, 3 acts + finale, unlock by progress |
 | Mission types | relays, fuel, hostage, demolition, boss, clear area, hunt, destroy docks, timed defuse, scope recon, Mule escort (hold zone still exists, no op uses it) |
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 10 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 11 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables) + `npm test -- dist` |
 | Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only). A production build is promoted only after the CI `test` job passes (Vercel Deployment Check `Vercel - saltline: test`) |
@@ -85,6 +85,9 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Melee (🐞16): V / middle mouse / RB / MELEE touch button. Rifle-butt strike, takedown on an unaware Hound from behind
 - ✅ Floating hazard sign in the warehouse doorway moved onto the wall (🐞18)
 
+### Phase 6: Depth (M4)
+- ✅ Throwables (4.1, `29-throwables.js`): frag and smoke grenades on every input, cooking, bounces, smoke that blocks enemy sight, refills from ammo pickups, kills logged as `frag` in the run log and the Stats screen. Pad crouch moved to B only and swap to Y / D-pad up, to free LB and D-pad down
+
 ---
 
 ## 3. Known issues
@@ -110,6 +113,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞16 | (Mursal) No way to melee; the Controls screen listed V / RB but nothing used them | ✅ Fixed: melee implemented on all inputs, MELEE touch button, legends updated |
 | 🐞17 | (Mursal) B-90 too strong; several guns felt the same and weak (no one-shots, small mags) | ✅ Tuned (§6). Needs a playtest with the run log on |
 | 🐞18 | (Mursal, screenshot) Electric hazard sign floating in the warehouse doorway | ✅ Fixed: it was placed inside the door opening, 26 cm off the wall; now flush on the cladding left of the door |
+| 🐞19 | (found by CI) Destroying the Mule could soft-lock the game: the player died but the death screen never came | ✅ Fixed: the Mule's own blast re-entered its explosion handler about 840 times until the stack overflowed inside the death handler. A destroyed Mule now ignores further damage. The flaky `mission-types` CI failure was this bug |
 
 Open issues: none known.
 ---
@@ -149,7 +153,7 @@ Order chosen for impact per effort: give the player new tools first, then enemie
 
 | Step | Done when |
 |---|---|
-| 🟡 4.1 Throwables: frag (cooks, bounces, 3 s fuse, damage falls off with distance) and smoke (blocks enemy sight for 12 s). 2 of each per op, refilled at ammo pickups. G to throw a frag, H for smoke, LB / D-pad down on a pad, GRENADE + SMOKE touch buttons in the layout editor | Spec: a frag kills a Gull group and damages a Hound through the fall-off; smoke stops a Hound's sight line; counts refill at a pickup; run log counts kills by `frag` |
+| ✅ 4.1 Throwables: frag (cooks, bounces, 3 s fuse, damage falls off with distance) and smoke (blocks enemy sight for 12 s). 2 of each per op, refilled at ammo pickups. G to throw a frag, H for smoke, LB / D-pad down on a pad, GRENADE + SMOKE touch buttons in the layout editor | Spec: a frag kills a Gull group and damages a Hound through the fall-off; smoke stops a Hound's sight line; counts refill at a pickup; run log counts kills by `frag` |
 | 4.2 New enemies: shield Hound (front-immune, weak back), sniper drone (laser telegraph, then a heavy shot), mine-layer (drops proximity mines on its route) | Each appears in at least two ops and Holdout; spec per enemy covers its rule |
 | 4.3 Stealth opener: patrols start unaware, an alarm wakes the yard (shots without a silencer, a body found, a drone sighting) | Op can be started quietly; takedowns and melee matter; spec covers alarm triggers |
 | 4.4 Optional objectives per op → stars (no hostage damage, under par time, no alarm) | Three stars per op shown on the op card and in the debrief; saved |

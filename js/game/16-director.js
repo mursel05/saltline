@@ -309,6 +309,7 @@ function pT(n) {
       g.relays = [];
     }
     (SLPickups.clear(),
+      SLThrow.reset(),
       SLMissions.reset(SLOperations.tasksOf(), p()),
       J(),
       o.setRelays && o.setRelays(0, g.relays.length),
@@ -687,6 +688,7 @@ function pT(n) {
       (F.t = 0),
       SLMissions.reset([], !0),
       SLPickups.clear(),
+      SLThrow.clear(),
       SLCampaign.home(),
       SLStats.finish("quit"),
       A("title"),
@@ -753,7 +755,7 @@ function pT(n) {
       case "playing": {
         if (((g.time += Y), SLStats.tick(Y), (e.fade = j0(e.fade || 0, 0, 6, Y)), w > 0 && (w -= Y), r.pressed("pause")))
           return (le(), !1);
-        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), ge(Y), C.state !== "playing")) return !0;
+        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), ge(Y), C.state !== "playing")) return !0;
         ($(Y), p() && y(Y), (g.alertT = Math.max(0, g.alertT - Y)), (g.waveHot = Math.max(0, g.waveHot - Y)));
         let he = se();
         g.waveHot > 0 && he === 0 && !g.queue.length && g.waveHot < 24 && (g.waveHot = 0);
@@ -792,6 +794,7 @@ function pT(n) {
   SLPickups.init(n);
   SLMobile.init(n);
   SLStats.init(n);
+  SLThrow.init(n);
   SLMissions.bind(n, {
     relayText: () => {
       let Y = g.relays.length - g.cut;

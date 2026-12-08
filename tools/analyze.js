@@ -102,6 +102,12 @@ function report(runs, { diff = null } = {}) {
   }, {});
   melee.swings && out.push(`\nMelee: ${melee.swings} swings, ${pct(melee.hits, melee.swings)} landed, ${melee.kills} kills, ${melee.takedowns} takedowns`);
 
+  const nades = sel.reduce((a, r) => {
+    for (const k in r.grenades || {}) a[k] = (a[k] || 0) + r.grenades[k];
+    return a;
+  }, {});
+  (nades.frag || nades.smoke) && out.push(`Grenades: ${nades.frag || 0} frags (${nades.kills || 0} kills, ${nades.hits || 0} enemies hit), ${nades.smoke || 0} smokes`);
+
   const dmg = {};
   for (const r of sel) for (const k in r.dmg || {}) dmg[k] = (dmg[k] || 0) + r.dmg[k];
   const total = Object.values(dmg).reduce((a, b) => a + b, 0);

@@ -1974,7 +1974,7 @@ async function W5(n) {
             if (J < Bi.sightRange) {
               let G = Math.hypot(Z, W) || 1e-4,
                 te = (Z * k.fwd.x + W * k.fwd.z) / G;
-              (k.mode === "engage" || te > $D || J < 3.5) && (H = n.physics.lineOfSight(k.sensor, N));
+              (k.mode === "engage" || te > $D || J < 3.5) && (H = n.physics.lineOfSight(k.sensor, N) && !SLThrow.blocks(k.sensor, N));
             }
           }
           k.los = H;

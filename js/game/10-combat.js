@@ -491,12 +491,13 @@ function ey(n) {
         );
       },
       explode(i, s = 5, o = 80, r = "player") {
+        let hits = [];
         for (let l of n.enemies.list) {
           if (!l.alive || (r === "boss" && l.isBoss)) continue;
           let c = l.pos.distanceTo(i);
           c < s &&
             n.physics.lineOfSight(i, a5.copy(l.pos).setY(l.pos.y + 0.5)) &&
-            l.damage(o * (1 - c / s), l.pos, v1.copy(l.pos).sub(i).normalize(), "body");
+            (l.damage(o * (1 - c / s), l.pos, v1.copy(l.pos).sub(i).normalize(), "body"), hits.push({ enemy: l, killed: !l.alive }));
         }
         let a = n.player;
         if (a && a.alive) {
@@ -506,9 +507,10 @@ function ey(n) {
             .distanceTo(i);
           l < s &&
             n.physics.lineOfSight(i, a5.copy(a.pos).setY(a.pos.y + 1)) &&
-            a.damage(o * 0.5 * (1 - l / s), i, r === "enemy" ? "gull" : r === "boss" ? "boss" : "explosion");
+            a.damage(o * 0.5 * (1 - l / s), i, r === "enemy" ? "gull" : r === "boss" ? "boss" : r === "frag" ? "frag" : "explosion");
         }
         r === "explosive" && (e.blasts = (e.blasts || 0) + 1);
+        return hits;
       },
     }
   );

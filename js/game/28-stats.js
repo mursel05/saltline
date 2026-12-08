@@ -65,6 +65,7 @@ const SLStats = (() => {
       hitsTaken: 0,
       guns: {},
       melee: { swings: 0, hits: 0, kills: 0, takedowns: 0 },
+      grenades: { frag: 0, smoke: 0, hits: 0, kills: 0 },
     };
     shot = null;
     lastSrc = null;
@@ -103,6 +104,7 @@ const SLStats = (() => {
   function credit(t, type) {
     bump(cur.killsBy, t.gun);
     if (t.gun === "melee") return cur.melee.kills++;
+    if (t.gun === "frag") return cur.grenades.kills++;
     if (t.gun === "other") return;
     const g = gun(t.gun);
     g.kills++;
@@ -116,15 +118,16 @@ const SLStats = (() => {
     if (ev.melee) {
       cur.melee.hits++;
       ev.takedown && cur.melee.takedowns++;
-    } else if (shot) {
+    } else if (ev.grenade) cur.grenades.hits++;
+    else if (shot) {
       const g = gun(shot.gun);
       shot.hit || ((shot.hit = !0), g.hits++);
       ev.weak && g.weak++;
     }
-    const key = ev.melee ? "melee" : shot ? shot.gun : "other";
+    const key = ev.melee ? "melee" : ev.grenade ? ev.grenade : shot ? shot.gun : "other";
     let t = tracked.get(ev.enemy);
     (!t || t.gun !== key) && tracked.set(ev.enemy, (t = { gun: key, k: 0, last: null, t0: now }));
-    const sid = ev.melee ? "m" + now : shot ? shot.id : null;
+    const sid = ev.melee ? "m" + now : ev.grenade ? "g" + now : shot ? shot.id : null;
     sid !== t.last && ((t.last = sid), t.k++);
     if (ev.killed) {
       const type = pending.get(ev.enemy) || ev.enemy.type || ev.enemy.kind || "enemy";
@@ -160,6 +163,7 @@ const SLStats = (() => {
       gun(id).shots++;
     });
     on("weapon:melee", () => cur && cur.melee.swings++);
+    on("weapon:throw", (ev) => cur && ev && cur.grenades[ev.kind] != null && cur.grenades[ev.kind]++);
     on("player:hitEnemy", onHitEnemy);
     on("enemy:killed", onKilled);
     on("enemy:spawn", (ev) => ev && tracked.delete(ev.enemy));
@@ -198,6 +202,7 @@ const SLStats = (() => {
     const deaths = {};
     const ops = {};
     const melee = { swings: 0, hits: 0, kills: 0, takedowns: 0 };
+    const grenades = { frag: 0, smoke: 0, hits: 0, kills: 0 };
     let time = 0;
     for (const r of runs) {
       time += r.time || 0;
@@ -207,6 +212,7 @@ const SLStats = (() => {
       (r.result === "died" || r.result === "failed") && bump(deaths, r.reason || r.result);
       for (const k in r.dmg || {}) bump(dmg, k, r.dmg[k]);
       for (const k in melee) melee[k] += (r.melee && r.melee[k]) || 0;
+      for (const k in grenades) grenades[k] += (r.grenades && r.grenades[k]) || 0;
       for (const id in r.guns || {}) {
         const s = r.guns[id];
         const g = guns[id] || (guns[id] = { shots: 0, hits: 0, weak: 0, kills: 0, stk: {} });
@@ -217,7 +223,7 @@ const SLStats = (() => {
         for (const t in s.stk || {}) (g.stk[t] || (g.stk[t] = [])).push(...s.stk[t]);
       }
     }
-    return { guns, dmg, deaths, ops, melee, time };
+    return { guns, dmg, deaths, ops, melee, grenades, time };
   }
 
   function build() {
@@ -293,6 +299,9 @@ const SLStats = (() => {
       .join("");
     const m = s.melee;
     const meleeRow = m.swings ? `<tr><th>Melee</th><td>${m.swings}</td><td>${pct(m.hits, m.swings)}</td><td>—</td><td>${m.kills}</td><td colspan="2">${m.takedowns} takedowns</td></tr>` : "";
+    const gr = s.grenades;
+    const fragRow = gr.frag ? `<tr><th>Frag</th><td>${gr.frag}</td><td>—</td><td>—</td><td>${gr.kills}</td><td colspan="2">${gr.hits} enemies hit</td></tr>` : "";
+    const smokeRow = gr.smoke ? `<tr><th>Smoke</th><td>${gr.smoke}</td><td>—</td><td>—</td><td>—</td><td colspan="2">thrown</td></tr>` : "";
     const dmgTotal = Object.values(s.dmg).reduce((a, b) => a + b, 0);
     const dmgRows = Object.entries(s.dmg)
       .sort((a, b) => b[1] - a[1])
@@ -324,7 +333,7 @@ const SLStats = (() => {
       <h3>Weapons</h3>
       <div class="sl-stats-scroll"><table class="sl-stats-t">
         <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Median trigger pulls per Gull kill">Gull</th><th title="Median trigger pulls per Hound kill">Hound</th></tr></thead>
-        <tbody>${gunRows}${meleeRow}</tbody>
+        <tbody>${gunRows}${meleeRow}${fragRow}${smokeRow}</tbody>
       </table></div>
       <p class="sl-stats-note">Gull and Hound columns: median trigger pulls to kill one.</p>
       <div class="sl-stats-cols">

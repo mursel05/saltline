@@ -77,12 +77,16 @@ var SLPickups = (() => {
       return !0;
     }
     const s = w && w.slots && w.slots[0];
-    if (!s || !Number.isFinite(s.reserve)) return !1;
-    const cap = Math.round((s.magSize || 30) * 8);
-    if (s.reserve >= cap) return !1;
-    const add = Math.max(4, Math.round((s.magSize || 30) * 0.8));
-    s.reserve = Math.min(cap, s.reserve + add);
-    n.hud && n.hud.message && n.hud.message(`+${add} ${s.name || "ammo"}`, 1.2);
+    const got = [];
+    if (s && Number.isFinite(s.reserve)) {
+      const cap = Math.round((s.magSize || 30) * 8);
+      const add = Math.max(4, Math.round((s.magSize || 30) * 0.8));
+      s.reserve < cap && ((s.reserve = Math.min(cap, s.reserve + add)), got.push(`+${add} ${s.name || "ammo"}`));
+    }
+    const nade = typeof SLThrow !== "undefined" && SLThrow.refill();
+    nade && got.push(`+1 ${SLThrow.SPEC[nade].name.toLowerCase()}`);
+    if (!got.length) return !1;
+    n.hud && n.hud.message && n.hud.message(got.join("  "), 1.2);
     return !0;
   }
 

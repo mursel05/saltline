@@ -1277,6 +1277,8 @@ var fE = {
     KeyE: "leanR",
     KeyF: "interact",
     KeyV: "melee",
+    KeyG: "frag",
+    KeyH: "smoke",
     Escape: "pause",
     KeyP: "pause",
     KeyQ: "leanL",
