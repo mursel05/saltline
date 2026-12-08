@@ -19,7 +19,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | Automated tests | ✅ `npm test`: 10 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats) + `npm test -- dist` |
 | Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
-| Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only) |
+| Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only). A production build is promoted only after the CI `test` job passes (Vercel Deployment Check `Vercel - saltline: test`) |
 | Human playtest | 🟡 Mursal finished the campaign on 2026-12-07 (notes in §6); fixes from it need a second run |
 | Mobile | 🟡 M7.1–7.5 built and tested in a simulated phone; needs a real-phone pass (7.6) |
 
@@ -124,6 +124,7 @@ Work top to bottom. A milestone is finished only when every item's **Done when**
 | ✅ 1.1 `git init`, `.gitignore` (`node_modules`, `dist/`), first commit, private GitHub repo `saltline` | Repo on GitHub, history starts here |
 | ✅ 1.2 Move headless test scripts into `tools/test/` with a `package.json` (`playwright-core`) and one command `npm test` | `npm test` runs all ops + boss + UI checks and exits non-zero on failure |
 | ✅ 1.3 GitHub Actions: run `npm test` and the build on every push | Green check on `main` |
+| ✅ 1.4 Vercel waits for CI: the `test` job reports `Vercel - saltline: test` through `vercel/repository-dispatch/actions/status`, set as a required Deployment Check | A red CI run leaves the previous version live |
 
 ### M2: Stabilize ✅
 Every fix is covered by `tools/test/specs/07-regressions.js`. The hostage test was confirmed to fail on the old code.
