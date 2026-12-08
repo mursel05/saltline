@@ -77,15 +77,6 @@ function hT(n, e) {
         <div class="lg-pad"><em>Controller</em><span>Sticks move and look</span><span><kbd>RT</kbd> Fire</span><span><kbd>LT</kbd> Aim</span><span><kbd>X</kbd> Reload · hold to interact</span><span><kbd>Y</kbd> Swap</span><span><kbd>D-pad</kbd> Lean</span><span><kbd>A</kbd> Jump</span><span><kbd>RB</kbd> Melee</span></div>
         <div class="lg-touch"><em>Touch</em><span>Left thumb moves</span><span>Right thumb looks</span><span>Fire \xB7 Aim \xB7 Reload \xB7 Jump on screen</span></div>
       </aside>
-      <aside class="m-callout" aria-label="A note from Felix" hidden>
-        <button class="m-callout-tab" data-act="note" aria-expanded="false">A note from Felix</button>
-        <div class="m-callout-body">
-          <button class="m-callout-x" data-act="note" aria-label="Dismiss this note">&times;</button>
-          <p>Hi, Felix here. People online were impressed with the one-shotted version of this game - Claude Fable 5.2 built something pretty good without any human feedback. However, I really wanted to fix the weapon models, sounds, and some gameplay work. I spent an additional two hours to improve this game.</p>
-          <p>If you'd rather see the first version that didn't receive any human feedback, click here:</p>
-          <a class="btn small" href="https://claude.ai/artifact/2UXyB49DrVHFfhTMdNDFTA" style="display:flex;align-items:center;justify-content:center;text-align:center;padding-left:18px;padding-right:18px;text-decoration:none">See the one-shotted version</a>
-        </div>
-      </aside>
     </section>
 
     <section class="m-screen m-card" data-s="paused" aria-label="Paused">
@@ -282,28 +273,6 @@ function hT(n, e) {
         W.focus({ preventScroll: !0 });
       } catch {}
   }
-  let I = s.querySelector(".m-callout"),
-    L = I.querySelector(".m-callout-tab"),
-    U = "saltline.note";
-  function k(W, J) {
-    if ((I.classList.toggle("open", W), L.setAttribute("aria-expanded", String(W)), J))
-      try {
-        localStorage.setItem(U, W ? "1" : "0");
-      } catch {}
-  }
-  {
-    let W = null;
-    try {
-      W = localStorage.getItem(U);
-    } catch {}
-    (k(
-      W
-        ? W === "1"
-        : typeof matchMedia == "function" && matchMedia("(min-width: 1100px) and (min-height: 600px)").matches,
-      !1,
-    ),
-      (I.hidden = !rT()));
-  }
   (s.addEventListener("click", (W) => {
     let J = W.target.closest("button");
     if (!J || !s.contains(J)) return;
@@ -338,10 +307,7 @@ function hT(n, e) {
             ? ((i.invertY = !i.invertY), m("invertY"), x(), cc(i))
             : G === "fullscreen"
               ? _()
-              : G === "note"
-                ? (k(!I.classList.contains("open"), !0),
-                  (I.classList.contains("open") ? I.querySelector(".m-callout-x") : L).focus())
-                : G === "legacy"
+              : G === "legacy"
                   ? ((J.disabled = !0),
                     (J.textContent = "Loading version 8"),
                     requestAnimationFrame(() => setTimeout(() => aT(n), 30)))

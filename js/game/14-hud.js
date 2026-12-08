@@ -465,9 +465,6 @@ function sT(n) {
   return (B(), X);
 }
 var oT = "legacy-v8";
-function rT() {
-  return !!document.getElementById(oT);
-}
 function aT(n) {
   let e = document.getElementById(oT);
   if (!e) return !1;
