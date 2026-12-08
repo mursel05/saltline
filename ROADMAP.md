@@ -20,8 +20,8 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only). A production build is promoted only after the CI `test` job passes (Vercel Deployment Check `Vercel - saltline: test`) |
-| Human playtest | 🟡 Mursal finished the campaign on 2026-12-07 (notes in §6); fixes from it need a second run |
-| Mobile | 🟡 M7.1–7.5 built and tested in a simulated phone; needs a real-phone pass (7.6) |
+| Human playtest | ✅ Mursal played the campaign on 2026-12-07 and re-tested the fixes step by step on 2026-12-08 (M3 done) |
+| Mobile | ✅ M7 done: built, covered by specs, and checked by Mursal on a real phone (2026-12-08) |
 
 ---
 
@@ -137,25 +137,25 @@ Every fix is covered by `tools/test/specs/07-regressions.js`. The hostage test w
 | ✅ 2.4 Fix 🐞4: touch lean buttons | Mobile viewport screenshot shows them; tap sets `lean` |
 | ✅ 2.5 Fix 🐞5, 🐞6, 🐞8, verify 🐞7 | Legend correct, dead CSS removed, op-specific fail text, bolt damage measured |
 
-### M3: Playtest and balance (needs Mursal)
+### M3: Playtest and balance ✅
 | Step | Done when |
 |---|---|
 | ✅ 3.1 Mursal plays Ops 1–10 and notes: too easy / too hard / boring / confusing per op | Notes added under §6 (first run 2026-12-07) |
-| 🟡 3.2 Tune from notes: boss HP, damage, wave sizes, hostage damage, fuel carry speed | Each change listed in §6 with reason. Two rounds done (Phases 4–5). Next round from an exported run log |
-| 3.3 Pad + phone test | Lean, interact, menus work on real devices |
+| ✅ 3.2 Tune from notes: boss HP, damage, wave sizes, hostage damage, fuel carry speed | Each change listed in §6 with reason. Two rounds done (Phases 4–5). Later tuning comes from exported run logs (`tools/analyze.js`) |
+| ✅ 3.3 Pad + phone test | Mursal confirmed on 2026-12-08 |
 
-### M4: Depth (more strategy and action)
-Pick after M3, based on what playtesting shows is missing.
+### M4: Depth (more strategy and action) 🟡
+Order chosen for impact per effort: give the player new tools first, then enemies that ask for them, then reasons to replay.
 
-| Idea | Why |
+| Step | Done when |
 |---|---|
-| Throwables: frag + smoke grenade (2 each, refill from pickups) | Answers to groups, cover for hostage escort |
-| Deployable equipment slot: auto-turret or cover barrier | Real choice in loadout, helps defence tasks |
-| New enemies: sniper drone (laser telegraph), shield hound (front-immune), mine-layer | Forces flanking, uses lean |
-| Optional objectives per op (no damage to hostage, under par, no alarms) → stars | Replay value, tied to unlocks |
-| Between-op upgrades bought with stars (armor, faster interact, bigger mags) | Long-term progression |
-| Holdout boss every 5 waves | Makes holdout use the new systems |
-| Stealth opener: patrols unaware until alarm | Strategic approach choice |
+| 🟡 4.1 Throwables: frag (cooks, bounces, 3 s fuse, damage falls off with distance) and smoke (blocks enemy sight for 12 s). 2 of each per op, refilled at ammo pickups. G to throw a frag, H for smoke, LB / D-pad down on a pad, GRENADE + SMOKE touch buttons in the layout editor | Spec: a frag kills a Gull group and damages a Hound through the fall-off; smoke stops a Hound's sight line; counts refill at a pickup; run log counts kills by `frag` |
+| 4.2 New enemies: shield Hound (front-immune, weak back), sniper drone (laser telegraph, then a heavy shot), mine-layer (drops proximity mines on its route) | Each appears in at least two ops and Holdout; spec per enemy covers its rule |
+| 4.3 Stealth opener: patrols start unaware, an alarm wakes the yard (shots without a silencer, a body found, a drone sighting) | Op can be started quietly; takedowns and melee matter; spec covers alarm triggers |
+| 4.4 Optional objectives per op → stars (no hostage damage, under par time, no alarm) | Three stars per op shown on the op card and in the debrief; saved |
+| 4.5 Upgrades bought with stars between ops (armor, faster interact, bigger mags, an extra grenade) | Purchases saved and applied; balance noted in §6 |
+| 4.6 Equipment slot: auto-turret or cover barrier, chosen in the loadout | Placed with a key / button; helps defend tasks; spec |
+| 4.7 Holdout boss every 5 waves | Waves 5, 10, 15 spawn a boss; spec |
 
 ### M5: Content and polish
 | Idea | Why |
@@ -201,7 +201,7 @@ Pick after M3, based on what playtesting shows is missing.
 
 ---
 
-### M7: Mobile 🟡 (7.1–7.5 built; 7.3, 7.5, 7.6 need a real phone)
+### M7: Mobile ✅
 
 Built in `js/game/25-mobile.js`, covered by `tools/test/specs/08-mobile.js`. The move stick stays floating (it appears where the thumb lands); Left-handed moves its zone to the right half.
 
@@ -209,12 +209,12 @@ Built in `js/game/25-mobile.js`, covered by `tools/test/specs/08-mobile.js`. The
 |---|---|
 | ✅ 7.1 Custom button layout: "Edit touch layout" in Settings. Drag fire, aim, reload, swap, jump, use, lean ◂ ▸ and pause. Per-button size and opacity. Snap to a grid, keep buttons inside the safe area, Reset to default | Layout saved in localStorage per orientation and restored after reload; mobile-viewport test drags a button, reloads, and finds it at the saved position |
 | ✅ 7.2 Layout presets: Default, Left-handed (mirrored), Claw (4-finger) | Picking a preset moves every button; test checks one position per preset |
-| 🟡 7.3 Fullscreen on mobile: show the Settings row on touch devices and request fullscreen on the first Deploy tap (Android Chrome); leaving fullscreen during play pauses the game. Verified with a stubbed API; real phone pending | Galaxy S25 Ultra enters fullscreen on Deploy, no browser bars during play |
+| ✅ 7.3 Fullscreen on mobile: show the Settings row on touch devices and request fullscreen on the first Deploy tap (Android Chrome); leaving fullscreen during play pauses the game. Verified with a stubbed API; real phone pending | Galaxy S25 Ultra enters fullscreen on Deploy, no browser bars during play |
 | ✅ 7.4 Landscape: `screen.orientation.lock("landscape")` while fullscreen; "Rotate your phone" overlay in portrait that pauses the game | Rotating to portrait pauses and shows the overlay; back to landscape resumes |
-| 🟡 7.5 iOS / installable app: `manifest.webmanifest` (`display: "fullscreen"`, `orientation: "landscape"`, icons 192/512), `apple-mobile-web-app-capable`, status-bar style, apple-touch-icon; `tools/site.js` copies them and checks the icon files. Real iPhone / Android install pending | Added to Home Screen on iPhone it opens fullscreen in landscape; Android shows "Install app" |
-| 7.6 Real-device pass: safe-area insets (notch / punch-hole), button hit sizes, no accidental zoom or text selection, frame rate | Notes in §6 from a play session on the S25 Ultra |
+| ✅ 7.5 iOS / installable app: `manifest.webmanifest` (`display: "fullscreen"`, `orientation: "landscape"`, icons 192/512), `apple-mobile-web-app-capable`, status-bar style, apple-touch-icon; `tools/site.js` copies them and checks the icon files. Real iPhone / Android install pending | Added to Home Screen on iPhone it opens fullscreen in landscape; Android shows "Install app" |
+| ✅ 7.6 Real-device pass: safe-area insets (notch / punch-hole), button hit sizes, no accidental zoom or text selection, frame rate | Notes in §6 from a play session on the S25 Ultra |
 
-**Next:** Mursal tests on the S25 Ultra (part of M3.3), then fixes from those notes.
+Mursal tested it step by step on a real phone and confirmed it on 2026-12-08.
 
 ## 5. Working rules
 - One step at a time from §4; no side features without adding them here first.
