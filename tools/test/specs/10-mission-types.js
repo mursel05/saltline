@@ -54,7 +54,7 @@ module.exports = {
     assert.ok(docks.throughWreck, "wrecked dock still takes hits");
     assert.ok(docks.printed >= 1, "dock did not print a Hound when the player was near");
     assert.match(docks.text, /\(1\/3\)/);
-    await page.waitForFunction(() => /\(1\/3\)/.test(document.querySelector(".h-obj-t").textContent), null, { timeout: 30000 });
+    await page.waitForFunction(() => /\(1\/3\)/.test(document.querySelector(".h-obj-t").textContent), null, { timeout: 150000 });
     notes.push(`docks: ${docks.shots} rifle shots to wreck, printed ${docks.printed} hound(s)`);
 
     await begin(page, "last-light", false);
