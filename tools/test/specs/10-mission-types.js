@@ -154,8 +154,10 @@ module.exports = {
       T.tick(10);
       const resumed = M.st.s > s0 + 0.5;
       M.st.hp = 1;
+      const before = { game: G.game.state, mule: M.st.state, arrivedT: M.st.arrivedT, alive: G.player.alive, current: SLMissions.current === task };
       G.events.emit("explosion", { pos: M.pos.clone(), size: 1 });
-      return { idle, moved, blocked, state, resumed, spawned: !!h, length: M.length };
+      const after = { game: G.game.state, hp: M.st.hp, alive: G.player.alive };
+      return { idle, moved, blocked, state, resumed, spawned: !!h, length: M.length, why: JSON.stringify({ before, after }) };
     });
     await page.waitForFunction(() => __G.game.state === "dead", null, { timeout: 30000 }).catch(() => {});
     const muleDead = await page.evaluate(() => ({ state: __G.game.state, reason: document.querySelector('.m-screen[data-s="dead"] .m-k').textContent }));
@@ -164,7 +166,7 @@ module.exports = {
     assert.ok(mule.spawned, "test hound did not spawn");
     assert.ok(mule.blocked < 0.01 && mule.state === "contested", `mule kept moving with a hostile on it (${mule.blocked}, ${mule.state})`);
     assert.ok(mule.resumed, "mule did not resume after the hostile died");
-    assert.equal(muleDead.state, "dead", "destroyed mule did not fail the mission");
+    assert.equal(muleDead.state, "dead", `destroyed mule did not fail the mission: ${mule.why}, then ${muleDead.state}`);
     assert.match(muleDead.reason, /Mule/);
     notes.push(`payload: route ${mule.length.toFixed(0)} m, stops when contested, fails when destroyed`);
 
