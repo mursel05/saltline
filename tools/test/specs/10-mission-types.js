@@ -166,7 +166,7 @@ module.exports = {
     assert.ok(mule.spawned, "test hound did not spawn");
     assert.ok(mule.blocked < 0.01 && mule.state === "contested", `mule kept moving with a hostile on it (${mule.blocked}, ${mule.state})`);
     assert.ok(mule.resumed, "mule did not resume after the hostile died");
-    assert.equal(muleDead.state, "dead", `destroyed mule did not fail the mission: ${mule.why}, then ${muleDead.state}`);
+    assert.equal(muleDead.state, "dead", `destroyed mule did not fail the mission: ${mule.why}, then ${muleDead.state}; page errors: ${errors.join(" | ") || "none"}`);
     assert.match(muleDead.reason, /Mule/);
     notes.push(`payload: route ${mule.length.toFixed(0)} m, stops when contested, fails when destroyed`);
 

@@ -936,7 +936,7 @@ var SLMissionTypes = (() => {
       api().message(`${label} patched up`, 2);
     }
     function hurt(v) {
-      if (st.arrivedT >= 0 || k.failed()) return;
+      if (st.arrivedT >= 0 || st.hp <= 0 || k.failed()) return;
       st.hp -= v;
       if (st.hp <= 0) {
         st.hp = 0;
