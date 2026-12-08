@@ -1630,6 +1630,7 @@ function zS(n) {
   };
   return me;
 }
+var MELEE = { damage: 75, range: 2.3, cooldown: 0.75, hitAt: 0.11, length: 0.5 };
 var Js = K,
   UD = ["kZ", "kP", "kY", "kR", "kX", "kU"],
   DS = [
@@ -1718,6 +1719,8 @@ async function I5(n) {
       spreadS: 0.0125,
       idleT: 0,
       inspect: -1,
+      mel: -1,
+      melCd: 0,
       hol: 0,
       adsWant: !1,
       spWant: !1,
@@ -1964,6 +1967,8 @@ async function I5(n) {
         exert: 0,
         wallK: 0,
         wasGround: !0,
+        mel: -1,
+        melCd: 0,
       }));
     for (let B of DS) Xn(a[B]);
     (Xn(a.spV), Xn(a.stance), Xn(a.stance2), Xn(a.gOff), Xn(a.stride, NS.walk), _(m));
@@ -2049,6 +2054,24 @@ async function I5(n) {
     H = new Js(),
     N = new Js(),
     Z = new Js();
+  function strike() {
+    if (a.melCd > 0 || a.reload || u.active || !g || l.noFire) return;
+    ((a.mel = 0), (a.melCd = MELEE.cooldown), (a.inspect = -1), (a.idleT = 0), (a.fireQ = 0), (a.burstLeft = 0));
+    n.events.emit("weapon:melee", { weapon: b.id });
+  }
+  function meleeTick(B) {
+    if ((a.melCd > 0 && (a.melCd -= B), a.mel < 0)) return;
+    let X = a.mel;
+    ((a.mel += B), X < MELEE.hitAt && a.mel >= MELEE.hitAt && meleeHit(), a.mel > MELEE.length && (a.mel = -1));
+  }
+  function meleeHit() {
+    let B = n.player,
+      X = n.camera;
+    if (!B || !B.alive || !n.combat || !n.combat.playerMelee) return;
+    (C.set(0, 0, -1).applyQuaternion(X.quaternion), Z.copy(B.eye || X.position));
+    let re = n.combat.playerMelee(Z, C, { damage: MELEE.damage, range: MELEE.range });
+    re && ((a.bump.v -= 0.1), B.addShake && B.addShake(re.takedown ? 0.3 : 0.18));
+  }
   function Q() {
     let B = n.player,
       X = n.camera,
@@ -2068,7 +2091,7 @@ async function I5(n) {
         Z.copy(B.eye || X.position));
       let ye = null;
       try {
-        ye = n.combat.playerShot(Z, C, { damage: Y.damage, range: Y.range, falloff: Y.falloff });
+        ye = n.combat.playerShot(Z, C, { damage: Y.damage, range: Y.range, falloff: Y.falloff, weak: Y.weak });
       } catch {}
       (ye && ye.point ? F.copy(ye.point) : F.copy(Z).addScaledVector(C, Y.range),
         Te && Te.tracer && (k === 0 || k % 3 === 0) && Te.tracer(A, F));
@@ -2254,7 +2277,9 @@ async function I5(n) {
     ((a.t += B),
       re.pressed &&
         (re.pressed("swap") ? E.swap() : re.pressed("weapon1") ? U("rifle") : re.pressed("weapon2") && U("pistol")),
-      u.active && k(B));
+      u.active && k(B),
+      re.pressed && re.pressed("melee") && strike(),
+      meleeTick(B));
     let Y = b,
       he = Y.def,
       V = Y.slot,
@@ -2262,7 +2287,7 @@ async function I5(n) {
       ye = !!re.fire && g && !l.noFire,
       Te = ye && !a.prevFire;
     ((a.prevFire = ye), ye || (a.dryDone = !1));
-    let Re = (!!X.sprinting || l.sprint) && !ye && !re.ads && !a.reload;
+    let Re = (!!X.sprinting || l.sprint) && !ye && !re.ads && !a.reload && a.mel < 0;
     if (
       ((a.sprintT = j0(a.sprintT, Re ? 1 : 0, 9, B)),
       (a.spWant = Re),
@@ -2286,7 +2311,7 @@ async function I5(n) {
           n.events.emit("weapon:reload", { phase: "done", empty: $e.empty, weapon: Y.id })));
     } else ((a.reloadW = 0), (a.rackW = 0), (a.antYT = 0), (a.antRT = 0));
     a.cooldown -= B;
-    let Ue = !a.reload && !ne && a.sprintT < 0.45;
+    let Ue = !a.reload && !ne && a.sprintT < 0.45 && a.mel < 0;
     if (he.auto) {
       if (ye && Ue)
         if (V.ammo > 0) {
@@ -2342,7 +2367,7 @@ async function I5(n) {
           S(A),
           n.fx.smoke(A, { size: 0.1 + a.smoke * 0.06, life: 1.3, rise: 0.5, count: 1, alpha: 0.22 }))),
       (a.heat = Math.max(0, a.heat - B * 0.2)));
-    let Ve = (!!re.ads || l.ads) && !a.reload && !ne && a.sprintT < 0.35;
+    let Ve = (!!re.ads || l.ads) && !a.reload && !ne && a.sprintT < 0.35 && a.mel < 0;
     ((a.adsLin = Hn(a.adsLin + (Ve ? B : -B) / he.adsTime, 0, 1)),
       (a.adsE = Ot(a.adsLin)),
       (E.ads = a.adsE),
@@ -2382,7 +2407,9 @@ async function I5(n) {
       ? "switching"
       : a.reload
         ? "reloading"
-        : a.inspect >= 0
+        : a.mel >= 0
+          ? "melee"
+          : a.inspect >= 0
           ? "inspect"
           : a.sprintT > 0.5
             ? "sprinting"
@@ -2420,7 +2447,8 @@ async function I5(n) {
       Math.abs(B.x - X) < 1e-5 && Math.abs(B.v) < 1e-4 && Xn(B, X);
     };
   function D(B, X, re, Y, he, V, ne) {
-    let ye = X.motion,
+    let mk = a.mel >= 0 ? (a.mel < MELEE.hitAt ? Ot(a.mel / MELEE.hitAt) : 1 - Ot((a.mel - 0.17) / 0.3)) : 0,
+      ye = X.motion,
       Te = X.pose,
       Re = Te.HIP,
       Ue = Te.ADS,
@@ -2680,13 +2708,13 @@ async function I5(n) {
       (we += a.kY.x),
       (Ae += a.kR.x + a.antR.x),
       (He += a.bump.x * 0.6 + a.antY.x),
-      q.setFromEuler(de.set(Kt, be, Le, "YXZ")),
+      q.setFromEuler(de.set(Kt - 0.22 * mk, be + 0.62 * mk, Le + 0.55 * mk, "YXZ")),
       ue.setFromEuler(de.set(ve, we, Ae, "YXZ")),
       $.fromArray(ye.pivot),
       se.copy($).applyQuaternion(ue),
       $.sub(se),
       fe.set($.x + a.kX.x, $.y + a.kU.x, $.z + a.kZ.x - Bt).applyQuaternion(q),
-      X.root.position.set(ws + Fe + fe.x, cl + He + fe.y, I0 + De + fe.z),
+      X.root.position.set(ws + Fe + fe.x - 0.09 * mk, cl + He + fe.y + 0.035 * mk, I0 + De + fe.z - 0.2 * mk),
       X.root.quaternion.copy(q).multiply(ue));
   }
   if (

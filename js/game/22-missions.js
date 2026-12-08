@@ -659,6 +659,7 @@ var SLMissions = (() => {
   }
 
   function next() {
+    task && n.events.emit("mission:task", { type: task.spec.type, index });
     task && task.dispose && task.spec.type !== "relays" && task.spec.type !== "hostage" && task.dispose();
     index++;
     task = tasks[index] || null;

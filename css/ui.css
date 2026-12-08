@@ -180,6 +180,7 @@ body { background: var(--ink); color: var(--bone); overflow: hidden; font-family
 .t-interact { width: 68px; height: 68px; right: calc(186px + var(--sar)); bottom: calc(96px + var(--sab)); border-color: var(--signal); color: var(--signal); display: none; }
 .t-interact.on { display: block; }
 .t-crouch { width: 54px; height: 54px; right: calc(196px + var(--sar)); bottom: calc(24px + var(--sab)); font-size: 9px; letter-spacing: .08em; }
+.t-melee { width: 54px; height: 54px; right: calc(160px + var(--sar)); bottom: calc(196px + var(--sab)); font-size: 9px; letter-spacing: .08em; }
 .t-pause { width: 42px; height: 42px; border-radius: 0; right: calc(12px + var(--sar)); top: calc(12px + var(--sat)); letter-spacing: .2em; }
 /* touch layout: keep the thumbs' corners clear */
 .is-touch .h-ammo { bottom: auto; top: calc(64px + var(--sat)); }
@@ -519,4 +520,36 @@ html, body { overscroll-behavior: none; }
 @media (max-height: 460px) {
   .t-swap { right: calc(170px + var(--sar)); bottom: calc(172px + var(--sab)); }
   .t-jump { bottom: calc(154px + var(--sab)); }
+  .t-melee { right: calc(236px + var(--sar)); bottom: calc(172px + var(--sab)); }
 }
+
+.sl-stats { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; background: rgba(11, 13, 15, .97); color: var(--bone); pointer-events: auto; padding: max(14px, var(--sat)) max(20px, var(--sar)) max(14px, var(--sab)) max(20px, var(--sal)); }
+.sl-stats[hidden] { display: none; }
+.sl-stats-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.sl-stats-h h2 { font: 800 30px/1 var(--f-display); letter-spacing: .1em; text-transform: uppercase; margin: 4px 0 0; }
+.sl-stats-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.sl-stats-msg { min-height: 18px; margin: 6px 0 0; font: 400 11px/1.5 var(--f-mono); color: var(--signal); }
+.sl-stats-b { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 16px; }
+.sl-stats-b h3 { font: 600 11px/1 var(--f-label); letter-spacing: .26em; text-transform: uppercase; color: var(--steel); margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.sl-stats-empty, .sl-stats-note { font: 400 11px/1.6 var(--f-mono); color: var(--steel); margin: 6px 0 0; }
+.sl-stats-empty { margin-top: 24px; max-width: 52ch; color: var(--bone-dim); }
+.sl-stats-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; }
+.sl-stats-sum div { border: 1px solid var(--line); padding: 8px 10px; }
+.sl-stats-sum dt { font: 600 10px/1 var(--f-label); letter-spacing: .2em; text-transform: uppercase; color: var(--steel); }
+.sl-stats-sum dd { margin: 6px 0 0; font: 700 22px/1 var(--f-display); letter-spacing: .06em; }
+.sl-stats-scroll { overflow-x: auto; }
+.sl-stats-t { width: 100%; border-collapse: collapse; font: 400 12px/1.4 var(--f-mono); }
+.sl-stats-t th, .sl-stats-t td { text-align: left; padding: 5px 10px 5px 0; white-space: nowrap; border-bottom: 1px solid rgba(232, 228, 218, .08); }
+.sl-stats-t thead th { font: 600 10px/1 var(--f-label); letter-spacing: .18em; text-transform: uppercase; color: var(--steel); }
+.sl-stats-t tbody th { font-weight: 600; color: var(--bone); }
+.sl-stats-t td { color: var(--bone-dim); }
+.sl-stats-t tr.r-complete td:nth-child(3) { color: var(--signal); }
+.sl-stats-t tr.r-died td:nth-child(3), .sl-stats-t tr.r-failed td:nth-child(3) { color: var(--alarm); }
+.sl-stats-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+.sl-stats-bars, .sl-stats-list { list-style: none; margin: 0; padding: 0; font: 400 12px/1.4 var(--f-mono); }
+.sl-stats-bars li, .sl-stats-list li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.sl-stats-bars span { width: 9ch; color: var(--bone-dim); text-transform: capitalize; }
+.sl-stats-bars i { height: 6px; background: var(--rust); flex: 0 0 auto; max-width: calc(100% - 18ch); }
+.sl-stats-bars b, .sl-stats-list b { margin-left: auto; font-weight: 600; }
+.sl-stats-list span { color: var(--bone-dim); }
+@media (max-width: 640px) { .sl-stats-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sl-stats-cols { grid-template-columns: 1fr; } }

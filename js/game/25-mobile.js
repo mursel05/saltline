@@ -1,7 +1,7 @@
 const SLMobile = (() => {
   const KEY = "saltline.touch";
-  const IDS = ["fire", "ads", "jump", "reload", "swap", "interact", "crouch", "pause", "leanL", "leanR"];
-  const LABELS = { fire: "FIRE", ads: "AIM", reload: "RLD", swap: "SWAP", jump: "JUMP", interact: "USE", crouch: "CROUCH", pause: "II", leanL: "◂", leanR: "▸" };
+  const IDS = ["fire", "ads", "jump", "reload", "swap", "interact", "crouch", "melee", "pause", "leanL", "leanR"];
+  const LABELS = { fire: "FIRE", ads: "AIM", reload: "RLD", swap: "SWAP", jump: "JUMP", interact: "USE", crouch: "CROUCH", melee: "MELEE", pause: "II", leanL: "◂", leanR: "▸" };
   const CLASSES = { leanL: "t-lean t-leanL", leanR: "t-lean t-leanR" };
   const PRESETS = [
     ["default", "Default"],
@@ -18,8 +18,9 @@ const SLMobile = (() => {
     swap: [0.64, 0.9],
     interact: [0.72, 0.6],
     crouch: [0.53, 0.9],
+    melee: [0.62, 0.7],
   };
-  const NAMES = { leanL: "Lean left", leanR: "Lean right", ads: "Aim", reload: "Reload", interact: "Use", pause: "Pause" };
+  const NAMES = { leanL: "Lean left", leanR: "Lean right", ads: "Aim", reload: "Reload", interact: "Use", melee: "Melee", pause: "Pause" };
   const MODES = { ads: "tap", lean: "hold", crouch: "tap" };
   const START_ACTS = new Set(["deploy", "retry", "redeploy", "restart", "resume"]);
   const SIZE = [0.6, 1.6];

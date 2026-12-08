@@ -1506,7 +1506,7 @@ function jS(n, e, t, i) {
             (g.speed = c0.lungeSpeed),
             Q < 1.35 &&
               C.alive &&
-              (C.damage(c0.lungeDamage, g.pos),
+              (C.damage(c0.lungeDamage, g.pos, "hound"),
               s.events.emit("enemy:melee", { enemy: g, pos: g.pos }),
               (g.esT = 0),
               (g.sP.v -= 4)),
@@ -1626,7 +1626,7 @@ function jS(n, e, t, i) {
     let F = (c0.spreadFar + (c0.spreadNear - c0.spreadFar) * g.exposure) * (1 + n.playerSpeed * 0.3);
     ((Ho.x += (o() - 0.5) * 2 * F), (Ho.y += (o() - 0.5) * 2 * F), (Ho.z += (o() - 0.5) * 2 * F), Ho.normalize());
     let H = s.physics.raycast(g.muzzle, Ho, 200),
-      Z = s.combat.enemyShot(g.muzzle, Ho, { damage: c0.shotDamage, range: 200 })
+      Z = s.combat.enemyShot(g.muzzle, Ho, { damage: c0.shotDamage, range: 200, src: "hound" })
         ? g.muzzle.distanceTo(G1)
         : H
           ? H.dist
@@ -2092,7 +2092,7 @@ async function W5(n) {
           jD(H.pos, JS, nT, iT) < 0.36 * 0.36 && (W = !0)),
         W)
       ) {
-        (C.damage(Bi.gull.boltDamage, H.from), (H.on = !1));
+        (C.damage(Bi.gull.boltDamage, H.from, "gull"), (H.on = !1));
         continue;
       }
       if (Z) {

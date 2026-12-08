@@ -344,6 +344,7 @@ function pT(n) {
     if (
       ((g.mode = ne || (V || he ? g.mode : l.settings.mode) || "mission"),
       V || (g.retries = 0),
+      SLStats.begin({ mode: g.mode, attempt: g.retries + 1 }),
       l.show("none"),
       l.locationCard(!1),
       a(n.audio, "setPaused", !1),
@@ -636,7 +637,7 @@ function pT(n) {
   function missionFail(Y) {
     C.state === "playing" &&
       i.alive &&
-      (SLMissions.markFailed(), SLCampaign.setDeadReason(Y), (i.invulnerable = !1), i.damage(1e4, null));
+      (SLMissions.markFailed(), SLCampaign.setDeadReason(Y), (i.invulnerable = !1), i.damage(1e4, null, "fail"));
   }
   n.events.on("player:dead", () => {
     (C.state !== "playing" && C.state !== "paused") ||
@@ -646,6 +647,7 @@ function pT(n) {
       o.show(!1),
       o.clearRadio && o.clearRadio(),
       l.setDead({ time: g.time, ...(g.relays.length ? { relays: g.cut, total: g.relays.length } : SLMissions.progress()), holdout: p() ? b() : null }),
+      SLStats.finish("dead", { time: g.time, holdout: p() ? b() : null }),
       A("dead"));
   });
   function P() {
@@ -664,6 +666,7 @@ function pT(n) {
       ne = ["Messy", "Loud", "Steady", "Clean", "Sharp", "Surgical"][V];
     (l.setDebrief({ time: g.time, accuracy: he, kills: Y.kills || 0, retries: g.retries, rating: ne }),
       SLCampaign.complete(g.time, ne),
+      SLStats.finish("complete", { rating: ne, accuracy: he, time: g.time }),
       A("complete"));
   }
   function ve() {
@@ -685,6 +688,7 @@ function pT(n) {
       SLMissions.reset([], !0),
       SLPickups.clear(),
       SLCampaign.home(),
+      SLStats.finish("quit"),
       A("title"),
       l.show("title"),
       SLCampaign.render());
@@ -735,7 +739,7 @@ function pT(n) {
   function re(Y) {
     SLOperations.update(n, Y, C.state, g) === "expired" &&
       i.alive &&
-      (SLCampaign.setDeadReason(SLOperations.current.failText || "Time ran out"), (i.invulnerable = !1), i.damage(1e4, null));
+      (SLCampaign.setDeadReason(SLOperations.current.failText || "Time ran out"), (i.invulnerable = !1), i.damage(1e4, null, "fail"));
     switch (((E += Y), X(), C.state)) {
       case "title":
         return (Z(Y), !1);
@@ -747,7 +751,7 @@ function pT(n) {
           r.pressed("pause") ? (le(), !1) : (E >= M && (l.locationCard(!1), (e.fade = 0), te()), !0)
         );
       case "playing": {
-        if (((g.time += Y), (e.fade = j0(e.fade || 0, 0, 6, Y)), w > 0 && (w -= Y), r.pressed("pause")))
+        if (((g.time += Y), SLStats.tick(Y), (e.fade = j0(e.fade || 0, 0, 6, Y)), w > 0 && (w -= Y), r.pressed("pause")))
           return (le(), !1);
         if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), ge(Y), C.state !== "playing")) return !0;
         ($(Y), p() && y(Y), (g.alertT = Math.max(0, g.alertT - Y)), (g.waveHot = Math.max(0, g.waveHot - Y)));
@@ -787,6 +791,7 @@ function pT(n) {
   SLBosses.init(n);
   SLPickups.init(n);
   SLMobile.init(n);
+  SLStats.init(n);
   SLMissions.bind(n, {
     relayText: () => {
       let Y = g.relays.length - g.cut;

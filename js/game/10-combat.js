@@ -98,7 +98,7 @@ function xE(n) {
         let te = t();
         ((te.damage = 0), (te.lowHealth = 0), (te.ads = 0), Q(0));
       },
-      damage(J, G) {
+      damage(J, G, src) {
         !A.alive ||
           A.invulnerable ||
           !(J > 0) ||
@@ -106,7 +106,7 @@ function xE(n) {
           (T = 0),
           (w = Math.min(1, w + 0.35 + J / 40)),
           A.addShake(0.22 + J / 70),
-          n.events.emit("player:hit", { amount: J, fromPos: G }),
+          n.events.emit("player:hit", { amount: J, fromPos: G, src: src || "other" }),
           A.health <= 0 && ((A.alive = !1), (R = 0), (A.sprinting = !1), n.events.emit("player:dead", {})));
       },
       heal(J) {
@@ -240,7 +240,7 @@ function xE(n) {
         ((x.v -= Math.min(Y * Nt.landDip, 3.2)),
           Y > 7.5 && A.addShake(Math.min(0.5, (Y - 7.5) * 0.06)),
           n.events.emit("player:land", { speed: Y, surface: H(), pos: A.pos }),
-          Y > 13 && A.damage((Y - 13) * 7, null),
+          Y > 13 && A.damage((Y - 13) * 7, null, "fall"),
           (f = 0.35));
       }
       ((c = 0), (u = 0), A.pos.x <= Kn.quayX - 1.2 && A.pos.y > -0.5 && C.copy(A.pos));
@@ -253,7 +253,7 @@ function xE(n) {
         (l = !0),
         (M = 0.6),
         (A.yaw += Math.PI),
-        A.damage(12, null),
+        A.damage(12, null, "water"),
         n.events.emit("player:rescued", {})),
       (A.speed = Math.hypot(A.vel.x, A.vel.z)));
     let B = A.crouching ? Nt.stride.crouch : A.sprinting ? Nt.stride.sprint : Nt.stride.walk;
@@ -370,14 +370,14 @@ function ey(n) {
       reset() {
         e.shots = e.hits = e.kills = 0;
       },
-      playerShot(i, s, { damage: o = 28, range: r = 300, impulse: a = 1, falloff: fo = null } = {}) {
+      playerShot(i, s, { damage: o = 28, range: r = 300, impulse: a = 1, falloff: fo = null, weak: wk = 2.2 } = {}) {
         e.shots++;
         let l = n.physics.raycast(i, s, r),
           c = n.enemies.raycast(i, s, l ? l.dist : r);
         if (c) {
           (e.hits++,
             fo && c.dist > fo[0] && (o *= Math.max(fo[2], 1 - ((1 - fo[2]) * (c.dist - fo[0])) / (fo[1] - fo[0]))));
-          let u = c.part === "weak" ? 2.2 : 1,
+          let u = c.part === "weak" ? wk || 2.2 : 1,
             f = c.enemy.damage(o * u, c.point, s, c.part) === !0,
             h = {
               point: c.point,
@@ -411,7 +411,57 @@ function ey(n) {
         }
         return null;
       },
-      enemyShot(i, s, { damage: o = 6, range: r = 200 } = {}) {
+      playerMelee(i, s, { damage: o = 75, range: r = 2.3, arc: ar = 0.85 } = {}) {
+        let fl = Math.hypot(s.x, s.z) || 1,
+          fx = s.x / fl,
+          fz = s.z / fl,
+          best = null,
+          bs = -1 / 0;
+        for (let l of n.enemies.list) {
+          if (!l.alive) continue;
+          let rad = l.isBoss ? 1.7 : l.type === "hound" ? 0.65 : 0.45,
+            dx = l.pos.x - i.x,
+            dz = l.pos.z - i.z,
+            d = Math.hypot(dx, dz),
+            ay = l.pos.y + (l.type === "gull" ? 0 : l.isBoss ? 1 : 0.55);
+          if (d - rad > r || ay < i.y - 2 || ay > i.y + 0.9) continue;
+          let dot = d > 1e-3 ? (dx * fx + dz * fz) / d : 1;
+          if (dot < Math.cos(ar) && d > rad + 0.2) continue;
+          let tp = new K(l.pos.x, ay, l.pos.z);
+          if (!n.physics.lineOfSight(i, tp)) continue;
+          let sc = dot * 2 - d;
+          sc > bs && ((bs = sc), (best = { e: l, d, dx, dz, tp }));
+        }
+        if (!best) return null;
+        let l = best.e,
+          dir = new K(best.dx, 0, best.dz),
+          bk = !1;
+        if ((dir.lengthSq() < 1e-6 ? dir.set(fx, 0, fz) : dir.normalize(), l.type === "hound" && !l.isBoss && l.mode !== "engage" && l.fwd)) {
+          let px = -dir.x,
+            pz = -dir.z;
+          bk = l.fwd.x * px + l.fwd.z * pz < -0.25;
+        }
+        let dm = bk ? Math.max(o, l.hp + 1) : o,
+          f = l.damage(dm, best.tp, dir, "body") === !0,
+          h = {
+            point: best.tp,
+            normal: dir.clone().negate(),
+            dist: best.d,
+            surface: "enemy",
+            enemy: l,
+            part: "body",
+            dir,
+            from: "player",
+            melee: !0,
+            killed: f,
+          };
+        return (
+          n.events.emit("impact", h),
+          n.events.emit("player:hitEnemy", { enemy: l, part: "body", killed: f, weak: !1, melee: !0, takedown: bk }),
+          { ...h, takedown: bk }
+        );
+      },
+      enemyShot(i, s, { damage: o = 6, range: r = 200, src: sr = "enemy" } = {}) {
         let a = n.physics.raycast(i, s, r),
           l = a ? a.dist : r,
           c = n.player;
@@ -422,7 +472,7 @@ function ey(n) {
           if (f > 0 && f < l) {
             v1.copy(i).addScaledVector(s, f);
             let h = Math.abs(v1.y - (c.pos.y + 0.95));
-            if (Math.hypot(v1.x - hp.x, v1.z - hp.z) < 0.38 && h < 0.95) return (c.damage(o, i), !0);
+            if (Math.hypot(v1.x - hp.x, v1.z - hp.z) < 0.38 && h < 0.95) return (c.damage(o, i, sr), !0);
           }
         }
         return (
@@ -454,7 +504,9 @@ function ey(n) {
             .copy(a.pos)
             .setY(a.pos.y + 1)
             .distanceTo(i);
-          l < s && n.physics.lineOfSight(i, a5.copy(a.pos).setY(a.pos.y + 1)) && a.damage(o * 0.5 * (1 - l / s), i);
+          l < s &&
+            n.physics.lineOfSight(i, a5.copy(a.pos).setY(a.pos.y + 1)) &&
+            a.damage(o * 0.5 * (1 - l / s), i, r === "enemy" ? "gull" : r === "boss" ? "boss" : "explosion");
         }
         r === "explosive" && (e.blasts = (e.blasts || 0) + 1);
       },

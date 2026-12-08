@@ -39,6 +39,7 @@ var sL = `
     <div><dt>Interact</dt><dd>Hold USE at an objective</dd></div>
     <div><dt>Sprint</dt><dd>Push the stick fully forward</dd></div>
     <div><dt>Crouch</dt><dd>CROUCH</dd></div>
+    <div><dt>Melee</dt><dd>MELEE (instant takedown on a Hound from behind)</dd></div>
     <div><dt>Lean</dt><dd>◂ or ▸ to peek</dd></div>
     <div><dt>Hold or tap</dt><dd>Settings sets aim, peek and crouch to hold or tap</dd></div>
     <div><dt>Layout</dt><dd>Settings › Touch buttons › Edit layout</dd></div>
@@ -72,8 +73,8 @@ function hT(n, e) {
       </div>
       <aside class="m-legend" aria-label="Controls at a glance">
         <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>LMB</kbd> Fire</span><span><kbd>RMB</kbd> Aim</span><span><kbd>R</kbd> Reload</span></div>
-        <div><span><kbd>Q</kbd><kbd>E</kbd> Lean</span><span><kbd>F</kbd> Interact</span><span><kbd>X</kbd> Swap</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>C</kbd> Crouch</span><span><kbd>Esc</kbd> Pause</span></div>
-        <div class="lg-pad"><em>Controller</em><span>Sticks move and look</span><span><kbd>RT</kbd> Fire</span><span><kbd>LT</kbd> Aim</span><span><kbd>X</kbd> Reload · hold to interact</span><span><kbd>Y</kbd> Swap</span><span><kbd>D-pad</kbd> Lean</span><span><kbd>A</kbd> Jump</span></div>
+        <div><span><kbd>Q</kbd><kbd>E</kbd> Lean</span><span><kbd>F</kbd> Interact</span><span><kbd>X</kbd> Swap</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>C</kbd> Crouch</span><span><kbd>V</kbd> Melee</span><span><kbd>Esc</kbd> Pause</span></div>
+        <div class="lg-pad"><em>Controller</em><span>Sticks move and look</span><span><kbd>RT</kbd> Fire</span><span><kbd>LT</kbd> Aim</span><span><kbd>X</kbd> Reload · hold to interact</span><span><kbd>Y</kbd> Swap</span><span><kbd>D-pad</kbd> Lean</span><span><kbd>A</kbd> Jump</span><span><kbd>RB</kbd> Melee</span></div>
         <div class="lg-touch"><em>Touch</em><span>Left thumb moves</span><span>Right thumb looks</span><span>Fire \xB7 Aim \xB7 Reload \xB7 Jump on screen</span></div>
       </aside>
       <aside class="m-callout" aria-label="A note from Felix" hidden>

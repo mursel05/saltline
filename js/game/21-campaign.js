@@ -10,6 +10,7 @@ var SLCampaign = (() => {
   let els = null;
   let view = "home";
   let lastUnlocks = [];
+  let deadReason = null;
 
   function load() {
     try {
@@ -157,6 +158,7 @@ var SLCampaign = (() => {
       <button class="btn" data-sl="holdout">Holdout</button>
       <button class="btn" data-act="settings">Settings</button>
       <button class="btn" data-act="controls">Controls</button>
+      <button class="btn" data-sl="stats">Stats</button>
       <button class="sl-hidden-deploy" data-act="deploy" tabindex="-1" aria-hidden="true"></button>`;
     const hint = document.createElement("p");
     hint.className = "sl-home-hint";
@@ -264,8 +266,10 @@ var SLCampaign = (() => {
         ? openOps()
         : a === "holdout"
           ? (setMode("holdout"), els.hiddenDeploy.click())
-          : a === "back"
-            ? back()
+          : a === "stats"
+            ? SLStats.open()
+            : a === "back"
+              ? back()
             : a === "deploy" && !els.deployBtn.disabled && (setMode("mission"), els.hiddenDeploy.click());
     });
     addEventListener(
@@ -422,6 +426,7 @@ var SLCampaign = (() => {
   }
 
   function setDeadReason(text) {
+    deadReason = text || null;
     els && (els.deadK.textContent = text || els.deadDefault);
   }
 
@@ -437,6 +442,9 @@ var SLCampaign = (() => {
     next,
     beginRun,
     setDeadReason,
+    get deadReason() {
+      return deadReason;
+    },
     render,
     back,
     home: () => setView("home"),

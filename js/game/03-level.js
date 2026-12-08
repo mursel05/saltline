@@ -1872,7 +1872,7 @@ function dw(n) {
     s(U, 7.2, y, -14.6, 8.4, y + 0.04, -13.6),
     n.decal("oil_stain", 2.2, 7.6, y + 0.004, -15.2, "y+", 0.6),
     n.decal("oil_stain", 1.6, -3.8, y + 0.004, -13.6, "y+", 2.1),
-    n.decal("hazard_voltage", 0.5, -1.25, 1.9, d - k - 0.142, "z-"),
+    n.decal("hazard_voltage", 0.5, 0.4, 1.75, d - 0.137, "z-"),
     n.decal("caution_stripes", 2.4, -3.5, y + 0.004, -11.9, "y+", 0),
     {
       fan: le,

@@ -17,7 +17,7 @@ module.exports = {
     const q = (fn, arg) => page.evaluate(fn, arg);
 
     const home = await q(() => [...document.querySelectorAll(".sl-home-actions .btn")].filter((e) => e.offsetParent).map((e) => e.textContent));
-    assert.deepEqual(home, ["Campaign", "Holdout", "Settings", "Controls"]);
+    assert.deepEqual(home, ["Campaign", "Holdout", "Settings", "Controls", "Stats"]);
     assert.equal(await q(() => document.querySelector("#l-tm").offsetParent), null, "mode selector should be hidden");
 
     await page.click('[data-sl="campaign"]');

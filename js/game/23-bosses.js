@@ -430,7 +430,7 @@ var SLBosses = (() => {
           const dir = aimAt(m, tgt, 0.035, tmpA());
           let hitP = null;
           try {
-            n.combat.enemyShot(m, dir, { damage: 7 * b.dmgMul, range: 120 });
+            n.combat.enemyShot(m, dir, { damage: 7 * b.dmgMul, range: 120, src: b.kind });
             const h = n.physics.raycast(m, dir, 120);
             hitP = h ? h.point : m.clone().addScaledVector(dir, 60);
             n.fx.muzzleFlash && n.fx.muzzleFlash(m, dir, { scale: 1.3 });
@@ -460,7 +460,7 @@ var SLBosses = (() => {
         const r = walkMove(b, b.chargeDir.x, b.chargeDir.z, 12.5, dt);
         if (!b.chargeHit && p && p.alive && Math.hypot(p.pos.x - b.pos.x, p.pos.z - b.pos.z) < 2.3) {
           b.chargeHit = !0;
-          p.damage(30 * b.dmgMul, b.pos);
+          p.damage(30 * b.dmgMul, b.pos, b.kind);
           p.vel.x += b.chargeDir.x * 10;
           p.vel.z += b.chargeDir.z * 10;
           p.vel.y = 4;
@@ -526,7 +526,7 @@ var SLBosses = (() => {
           root.add(rg);
           marks.push({ ring: rg, shell: new T.Object3D(), from: b.pos.clone(), to: b.pos.clone(), t: 0, dur: 0.01, dmg: 0, wave: !0 });
           if (p && p.alive && p.onGround && Math.hypot(p.pos.x - b.pos.x, p.pos.z - b.pos.z) < 5.5) {
-            p.damage(26 * b.dmgMul, b.pos);
+            p.damage(26 * b.dmgMul, b.pos, b.kind);
             p.vel.y = 5;
             p.onGround = !1;
           }

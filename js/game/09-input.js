@@ -218,7 +218,7 @@ function gE(n) {
     let ne = document.createElement("div");
     ((ne.className = "touch"),
       (ne.innerHTML =
-        '<div class="t-stick"><i class="t-ring"></i><i class="t-nub"></i></div><button class="t-btn t-fire" data-a="fire" aria-label="Fire"><span>FIRE</span></button><button class="t-btn t-ads" data-a="ads" aria-label="Aim"><span>AIM</span></button><button class="t-btn t-reload" data-a="reload" aria-label="Reload"><span>RLD</span></button><button class="t-btn t-swap" data-a="swap" aria-label="Swap weapon"><span>SWAP</span></button><button class="t-btn t-jump" data-a="jump" aria-label="Jump"><span>JUMP</span></button><button class="t-btn t-interact" data-a="interact" aria-label="Interact"><span>USE</span></button><button class="t-btn t-pause" data-a="pause" aria-label="Pause"><span>II</span></button><button class="t-btn t-crouch" data-a="crouch" aria-label="Crouch"><span>CROUCH</span></button><button class="t-btn t-lean t-leanL" data-a="leanL" aria-label="Lean left"><span>◂</span></button><button class="t-btn t-lean t-leanR" data-a="leanR" aria-label="Lean right"><span>▸</span></button>'),
+        '<div class="t-stick"><i class="t-ring"></i><i class="t-nub"></i></div><button class="t-btn t-fire" data-a="fire" aria-label="Fire"><span>FIRE</span></button><button class="t-btn t-ads" data-a="ads" aria-label="Aim"><span>AIM</span></button><button class="t-btn t-reload" data-a="reload" aria-label="Reload"><span>RLD</span></button><button class="t-btn t-swap" data-a="swap" aria-label="Swap weapon"><span>SWAP</span></button><button class="t-btn t-jump" data-a="jump" aria-label="Jump"><span>JUMP</span></button><button class="t-btn t-interact" data-a="interact" aria-label="Interact"><span>USE</span></button><button class="t-btn t-pause" data-a="pause" aria-label="Pause"><span>II</span></button><button class="t-btn t-crouch" data-a="crouch" aria-label="Crouch"><span>CROUCH</span></button><button class="t-btn t-melee" data-a="melee" aria-label="Melee"><span>MELEE</span></button><button class="t-btn t-lean t-leanL" data-a="leanL" aria-label="Lean left"><span>◂</span></button><button class="t-btn t-lean t-leanR" data-a="leanR" aria-label="Lean right"><span>▸</span></button>'),
       t.appendChild(ne));
     let ye = (Re) => ne.querySelector(Re),
       Te = {
@@ -234,6 +234,7 @@ function gE(n) {
           interact: ye(".t-interact"),
           pause: ye(".t-pause"),
           crouch: ye(".t-crouch"),
+          melee: ye(".t-melee"),
           leanL: ye(".t-leanL"),
           leanR: ye(".t-leanR"),
         },

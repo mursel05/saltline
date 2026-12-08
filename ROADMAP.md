@@ -6,17 +6,18 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 ---
 
-## 1. Snapshot (2026-12-07)
+## 1. Snapshot (2026-12-08)
 
 | Area | State |
 |---|---|
-| Codebase | 28 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
+| Codebase | 29 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
 | Campaign | 10 operations, 3 acts + finale, unlock by progress |
 | Mission types | relays, fuel, hostage, demolition, boss, clear area, hunt, destroy docks, timed defuse, scope recon, Mule escort (hold zone still exists, no op uses it) |
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 9 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 10 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats) + `npm test -- dist` |
+| Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only) |
 | Human playtest | 🟡 Mursal finished the campaign on 2026-12-07 (notes in §6); fixes from it need a second run |
@@ -78,6 +79,12 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ HUD: objectives with live counters (timers, %) no longer restart the typewriter every second (🐞15)
 - ✅ Death screen shows objective progress (was "Relays cut 0/0" in ops without relays)
 
+### Phase 5: Balance, melee, run log (M3.2, second round)
+- ✅ Run log (`28-stats.js`): every deploy saves op, difficulty, device, loadout, result and what ended it, task times, kills by type and by weapon, damage taken by source, per-gun shots / hit % / weak-point hits / trigger pulls and seconds to kill. Stats screen on the home menu; Export shares or downloads the JSON, Copy puts it on the clipboard. `tools/analyze.js` turns an export into a balance report
+- ✅ Gun balance (🐞17): B-90 nerfed, Breaker-12 / LR-3 / Harbor .44 / Skiff buffed (table in §6). Guns can now have their own weak-point multiplier (`def.weak`)
+- ✅ Melee (🐞16): V / middle mouse / RB / MELEE touch button. Rifle-butt strike, takedown on an unaware Hound from behind
+- ✅ Floating hazard sign in the warehouse doorway moved onto the wall (🐞18)
+
 ---
 
 ## 3. Known issues
@@ -99,6 +106,10 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞13 | (Mursal, campaign) Bosses looked like scaled-up regular enemies | ✅ Fixed: new Mastiff and Albatross models (Phase 4) |
 | 🐞14 | (Mursal, campaign) Too many ops felt the same (cut relays, hold area) | ✅ Fixed: campaign redesign with six new task types (Phase 4) |
 | 🐞15 | (found while working) Objective text with a live timer re-typed itself every second | ✅ Fixed in `14-hud.js` |
+
+| 🐞16 | (Mursal) No way to melee; the Controls screen listed V / RB but nothing used them | ✅ Fixed: melee implemented on all inputs, MELEE touch button, legends updated |
+| 🐞17 | (Mursal) B-90 too strong; several guns felt the same and weak (no one-shots, small mags) | ✅ Tuned (§6). Needs a playtest with the run log on |
+| 🐞18 | (Mursal, screenshot) Electric hazard sign floating in the warehouse doorway | ✅ Fixed: it was placed inside the door opening, 26 cm off the wall; now flush on the cladding left of the door |
 
 Open issues: none known.
 ---
@@ -129,7 +140,7 @@ Every fix is covered by `tools/test/specs/07-regressions.js`. The hostage test w
 | Step | Done when |
 |---|---|
 | ✅ 3.1 Mursal plays Ops 1–10 and notes: too easy / too hard / boring / confusing per op | Notes added under §6 (first run 2026-12-07) |
-| 🟡 3.2 Tune from notes: boss HP, damage, wave sizes, hostage damage, fuel carry speed | Each change listed in §6 with reason. First round done (Phase 4); second playtest of the new ops pending |
+| 🟡 3.2 Tune from notes: boss HP, damage, wave sizes, hostage damage, fuel carry speed | Each change listed in §6 with reason. Two rounds done (Phases 4–5). Next round from an exported run log |
 | 3.3 Pad + phone test | Lean, interact, menus work on real devices |
 
 ### M4: Depth (more strategy and action)
@@ -215,6 +226,19 @@ Built in `js/game/25-mobile.js`, covered by `tools/test/specs/08-mobile.js`. The
 - Bosses are just bigger versions of regular enemies, not custom-made → 🐞13, fixed (new models)
 - Too many levels play the same: cut relays, hold area → 🐞14, fixed (6 new task types, 7 of 10 ops reworked)
 - Second run needed on the new ops: Last Light alpha HP (442), Kennel Master dock HP (380, about 15 rifle hits), Storm Surge timers (95 / 165 / 235 s), Iron Gulls painting time (1.3 s), Saltline Zero Mule HP (420) and speed (1.5 m/s)
+
+**2026-12-08, Mursal: balance and controls**
+- B-90 feels too powerful → nerfed. Several guns feel the same and weak (no one-shot kills, small mags) → buffed with per-gun weak-point multipliers so each has a job
+- No melee on mobile or desktop → implemented
+- Wants a way to read scores and logs to analyse the game → run log + Stats screen + `tools/analyze.js`
+
+| Gun | Before | Now | Why (Hard: Gull 55, Hound 170 HP) |
+|---|---|---|---|
+| B-90 | 30 dmg, 90 rd, 270 reserve, aim 0.32 s, moving hip spread 0.011 | 26 dmg, 60 rd, 180 reserve, aim 0.38 s, 0.016 | 2,700 damage per drum (3.5× the PAC-9); now 1,560 and it pays for the reload and the slow aim |
+| Breaker-12 | 9 × 15 | 9 × 20 | Could not one-shot a Hound even point-blank; now 180 at point-blank |
+| LR-3 | 64 dmg, ×2.2 weak | 75 dmg, ×3 weak | One shot drops a Gull; a weak-point hit drops a Hound on every difficulty |
+| Harbor .44 | 88 dmg, ×2.2 weak | 88 dmg, ×2.6 weak | A weak-point hit (229) drops a Hound on every difficulty |
+| Skiff | 15 dmg | 17 dmg | Hound in 10 body hits instead of 12 |
 
 **2026-12-07, Mursal, Galaxy S25 Ultra (mobile build)**
 - Editor panel covered buttons so they could not be moved → 🐞9, fixed

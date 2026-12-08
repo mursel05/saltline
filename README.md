@@ -8,9 +8,9 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
-- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`); `npm run test:dist` builds and checks the single file.
+- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`); `npm run test:dist` builds and checks the single file.
 - Plan and status: [ROADMAP.md](ROADMAP.md).
-- Tools: `node tools/accuracy.js [gunId...]` prints hit % and camera climb per gun while holding fire (standing, walking, hip, aimed); `node tools/boss-shots.js <outDir> [names...]` renders boss screenshots with the AI frozen.
+- Tools: `node tools/accuracy.js [gunId...]` prints hit % and camera climb per gun while holding fire (standing, walking, hip, aimed); `node tools/boss-shots.js <outDir> [names...]` renders boss screenshots with the AI frozen; `node tools/analyze.js <saltline-log.json> [--diff=hard]` turns a log exported from the in-game Stats screen into a balance report (win rate and losses per op, task durations, per-gun hit %, trigger pulls and seconds to kill each enemy type, damage taken by source, flags).
 - URL params:
 
   | Param | Effect |
@@ -60,6 +60,7 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `25-mobile.js` | Touch layout editor and presets, fullscreen on deploy, landscape lock, rotate-to-landscape pause | `SLMobile` |
 | `26-boss-models.js` | Custom Mastiff and Albatross models, hit zones, shared model helpers (`parts`) | `SLBossModels` |
 | `27-mission-types.js` | Task types elim, hunt, nests, defuse, recon, payload and their models (kennel dock, surge charge, roost mast, Mule, grid core) | `SLMissionTypes` |
+| `28-stats.js` | Run log (localStorage `saltline.runs`, last 200 runs), Stats screen, Export/Copy | `SLStats` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 The tuning constants in `15-menu.js`:
@@ -134,7 +135,9 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 
 ## Controls
 
-Keyboard: Q/E lean, F interact (hold), X or Tab swap, V melee. Pad: D-pad left/right lean, X reload / hold to interact, Y swap. Touch: ◂ ▸ lean, CROUCH crouches, USE interacts. Settings › Touch aim / Touch peek / Touch crouch choose Hold or Tap to toggle. Settings › Touch buttons › Edit layout moves and resizes every button (presets: Default, Left-handed, Claw; saved per orientation); drag the editor panel by its title or minimize it to reach buttons under it.
+Keyboard: Q/E lean, F interact (hold), X or Tab swap, V or middle mouse melee. Pad: D-pad left/right lean, X reload / hold to interact, Y swap, RB or right stick click melee. Touch: ◂ ▸ lean, CROUCH crouches, MELEE strikes, USE interacts.
+
+Melee (`MELEE` in `12-weapons.js`, hit test `combat.playerMelee`): rifle-butt strike, 75 damage, 2.3 m reach in a cone, 0.75 s cooldown, blocks fire and aim while it plays. An unaware Hound (not engaging) struck from behind dies in one hit. Bosses take normal melee damage. Settings › Touch aim / Touch peek / Touch crouch choose Hold or Tap to toggle. Settings › Touch buttons › Edit layout moves and resizes every button (presets: Default, Left-handed, Claw; saved per orientation); drag the editor panel by its title or minimize it to reach buttons under it.
 
 Mobile: on touch devices Deploy enters fullscreen and locks landscape (Android Chrome; toggle in Settings). Turning the phone upright pauses the game. iPhone Safari has no fullscreen API for pages: use Share › Add to Home Screen, which launches it fullscreen via `manifest.webmanifest`. Icons are rendered by `node tools/icons.js`.
 

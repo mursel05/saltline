@@ -53,7 +53,7 @@ var SLArsenal = (() => {
         magSize: 8,
         reserve: 48,
         rpm: 140,
-        damage: 15,
+        damage: 20,
         range: 60,
         auto: !1,
         adsTime: 0.2,
@@ -80,14 +80,15 @@ var SLArsenal = (() => {
       rig: "rifle",
       name: "LR-3 Longreach",
       kind: "Marksman Rifle",
-      blurb: "Semi-auto 7.62. Two body shots drop a Gull, any range.",
+      blurb: "Semi-auto 7.62. One shot drops a Gull. A weak-point hit drops a Hound.",
       unlock: 3,
       model: "dmr",
       def: {
         magSize: 12,
         reserve: 72,
         rpm: 300,
-        damage: 64,
+        damage: 75,
+        weak: 3,
         range: 450,
         auto: !1,
         adsTime: 0.24,
@@ -143,20 +144,20 @@ var SLArsenal = (() => {
       rig: "rifle",
       name: "B-90 Bulwark",
       kind: "Light Machine Gun",
-      blurb: "90-round drum. Slow to aim, impossible to out-shoot.",
+      blurb: "60-round drum. Hard to out-shoot, slow to aim, wild on the move.",
       unlock: 6,
       model: "lmg",
       def: {
-        magSize: 90,
-        reserve: 270,
+        magSize: 60,
+        reserve: 180,
         rpm: 640,
-        damage: 30,
+        damage: 26,
         range: 320,
         auto: !0,
-        adsTime: 0.32,
+        adsTime: 0.38,
         flashLight: 50,
         flashScale: 1.15,
-        spread: { hip: 0.017, ads: 0.0028, moveHip: 0.011, moveAds: 0.006, bloomHip: 0.007, bloomAds: 0.003, shot: 0.16, decay: 1.2 },
+        spread: { hip: 0.017, ads: 0.0028, moveHip: 0.016, moveAds: 0.006, bloomHip: 0.007, bloomAds: 0.003, shot: 0.16, decay: 1.2 },
       },
       recoilMul: 1.12,
       pitch: 0.9,
@@ -189,7 +190,7 @@ var SLArsenal = (() => {
         magSize: 30,
         reserve: 1 / 0,
         rpm: 1000,
-        damage: 15,
+        damage: 17,
         range: 90,
         auto: !0,
         adsTime: 0.13,
@@ -212,7 +213,7 @@ var SLArsenal = (() => {
       rig: "pistol",
       name: "Harbor .44",
       kind: "Hand Cannon",
-      blurb: "Seven rounds of .44. Each one counts.",
+      blurb: "Seven rounds of .44. A weak-point hit drops a Hound.",
       unlock: 4,
       model: "magnum",
       def: {
@@ -220,6 +221,7 @@ var SLArsenal = (() => {
         reserve: 1 / 0,
         rpm: 170,
         damage: 88,
+        weak: 2.6,
         range: 180,
         auto: !1,
         adsTime: 0.17,
@@ -461,7 +463,7 @@ var SLArsenal = (() => {
     const d = { ...(g.rig === "rifle" ? { rpm: 720, damage: 26, magSize: 30, auto: !0 } : { rpm: 420, damage: 34, magSize: 15 }), ...(g.def || {}) };
     const mode = d.burst ? d.burst + "-round burst" : d.auto ? "Full auto" : "Semi auto";
     const dmg = d.pellets ? `${d.pellets}\xD7${d.damage}` : String(d.damage);
-    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
+    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak ? ` \xB7 ${d.weak}\xD7 weak point` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
   }
 
   return { GUNS, byId, equip, init, statLine };
