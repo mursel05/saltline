@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+  statuses: write
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -17,6 +21,10 @@ jobs:
       SALTLINE_BROWSER: chrome
       SALTLINE_BOOT_TIMEOUT: "420000"
     steps:
+      - name: Notify Vercel
+        uses: vercel/repository-dispatch/actions/status@v1
+        with:
+          name: "Vercel - saltline: test"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
