@@ -16,7 +16,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 11 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 12 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants) + `npm test -- dist` |
 | Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only). A production build is promoted only after the CI `test` job passes (Vercel Deployment Check `Vercel - saltline: test`) |
@@ -87,6 +87,10 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 ### Phase 6: Depth (M4)
 - ✅ Throwables (4.1, `29-throwables.js`): frag and smoke grenades on every input, cooking, bounces, smoke that blocks enemy sight, refills from ammo pickups, kills logged as `frag` in the run log and the Stats screen. Pad crouch moved to B only and swap to Y / D-pad up, to free LB and D-pad down
+- ✅ Controls buttons removed from the home, pause and campaign screens; the Controls tab in Settings is the one place for them (🐞20)
+- ✅ Move stick editable in the touch layout editor: Floating or Fixed, drag its position, size and opacity (layout saved per orientation like the buttons) (🐞21)
+- ✅ Gulls no longer fly through the crane's hanging container off the right side of the yard: the container, the crane beams and the boom have colliders now (🐞22)
+- ✅ New enemies (4.2, `30-variants.js`): Shield Hound, sniper drone, mine-layer. Each is in 3–4 ops and Holdout (waves 3 / 4 / 5), listed under Threats on the op card and named in the kill feed
 
 ---
 
@@ -114,6 +118,9 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞17 | (Mursal) B-90 too strong; several guns felt the same and weak (no one-shots, small mags) | ✅ Tuned (§6). Needs a playtest with the run log on |
 | 🐞18 | (Mursal, screenshot) Electric hazard sign floating in the warehouse doorway | ✅ Fixed: it was placed inside the door opening, 26 cm off the wall; now flush on the cladding left of the door |
 | 🐞19 | (found by CI) Destroying the Mule could soft-lock the game: the player died but the death screen never came | ✅ Fixed: the Mule's own blast re-entered its explosion handler about 840 times until the stack overflowed inside the death handler. A destroyed Mule now ignores further damage. The flaky `mission-types` CI failure was this bug |
+| 🐞20 | (Mursal) Controls button shown next to Settings everywhere, though Settings already has a Controls tab | ✅ Fixed: the separate buttons are gone |
+| 🐞21 | (Mursal, phone) Move stick could not be placed or resized | ✅ Fixed: stick is in the layout editor (Floating / Fixed, position, size, opacity); `08-mobile.js` covers a fixed stick |
+| 🐞22 | (Mursal) Gulls flew through the containers outside the map on the right | ✅ Fixed: root cause was the crane's hanging container (and its beams and boom) having no physics boxes, and Gulls avoid only physics boxes. `07-regressions.js` flies a Gull patrol straight through it |
 
 Open issues: none known.
 ---
@@ -154,7 +161,7 @@ Order chosen for impact per effort: give the player new tools first, then enemie
 | Step | Done when |
 |---|---|
 | ✅ 4.1 Throwables: frag (cooks, bounces, 3 s fuse, damage falls off with distance) and smoke (blocks enemy sight for 12 s). 2 of each per op, refilled at ammo pickups. G to throw a frag, H for smoke, LB / D-pad down on a pad, GRENADE + SMOKE touch buttons in the layout editor | Spec: a frag kills a Gull group and damages a Hound through the fall-off; smoke stops a Hound's sight line; counts refill at a pickup; run log counts kills by `frag` |
-| 4.2 New enemies: shield Hound (front-immune, weak back), sniper drone (laser telegraph, then a heavy shot), mine-layer (drops proximity mines on its route) | Each appears in at least two ops and Holdout; spec per enemy covers its rule |
+| ✅ 4.2 New enemies: shield Hound (front-immune, weak back), sniper drone (laser telegraph, then a heavy shot), mine-layer (drops proximity mines on its route) | Each appears in at least two ops and Holdout; spec per enemy covers its rule (`13-variants.js`) |
 | 4.3 Stealth opener: patrols start unaware, an alarm wakes the yard (shots without a silencer, a body found, a drone sighting) | Op can be started quietly; takedowns and melee matter; spec covers alarm triggers |
 | 4.4 Optional objectives per op → stars (no hostage damage, under par time, no alarm) | Three stars per op shown on the op card and in the debrief; saved |
 | 4.5 Upgrades bought with stars between ops (armor, faster interact, bigger mags, an extra grenade) | Purchases saved and applied; balance noted in §6 |
@@ -244,6 +251,13 @@ Mursal tested it step by step on a real phone and confirmed it on 2026-12-08.
 | LR-3 | 64 dmg, ×2.2 weak | 75 dmg, ×3 weak | One shot drops a Gull; a weak-point hit drops a Hound on every difficulty |
 | Harbor .44 | 88 dmg, ×2.2 weak | 88 dmg, ×2.6 weak | A weak-point hit (229) drops a Hound on every difficulty |
 | Skiff | 15 dmg | 17 dmg | Hound in 10 body hits instead of 12 |
+
+**2026-12-08, M4.2 enemy variants (first numbers, need a playtest)**
+| Enemy | Numbers | Why |
+|---|---|---|
+| Shield Hound | Hound HP, front ±63° immune to bullets and melee, back ×1.6 | Forces a flank, a frag, or the takedown; the back bonus pays off the flank |
+| Sniper drone | 36 HP, 30 m orbit, 1.35 s tracking laser + 0.3 s lock, 34 dmg (×(bolt dmg / 7)^0.6: 42 on Hard), 4.5–6.5 s cooldown | One big readable hit instead of chip damage; standing still is punished, moving or cover is safe |
+| Mine-layer | 120 HP, a mine per 5 m, 4 per layer, 10 total, 2.2 m trigger, 0.55 s fuse, 4.5 m blast, 120 dmg (player takes half, ×(shot dmg / 5)^0.5) | Sprinting through gets you out of the blast; walking in costs about half your health on Hard |
 
 **2026-12-07, Mursal, Galaxy S25 Ultra (mobile build)**
 - Editor panel covered buttons so they could not be moved → 🐞9, fixed

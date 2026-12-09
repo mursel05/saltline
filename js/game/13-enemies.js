@@ -2174,7 +2174,9 @@ async function W5(n) {
           let N = i[0];
           (f.retire(N), (H = N));
         }
-        return H ? ((H.id = I++), t.push(H), H._activate(C, A), n.events.emit("enemy:spawn", { enemy: H }), H) : null;
+        return H
+          ? ((H.id = I++), t.push(H), H._activate(C, A), (H.variant = A.variant || null), n.events.emit("enemy:spawn", { enemy: H }), H)
+          : null;
       },
       raycast(k, C, A = 300) {
         let F = null;

@@ -81,7 +81,7 @@ var SLMissionTypes = (() => {
       } catch {}
     } else p.y = k.ground(x, z) + (opts.alt || 6 + Math.random() * 2);
     try {
-      return n.enemies.spawn(type, p, { state: "patrol", ...opts });
+      return n.enemies.spawn(type, p, SLVariants.assign(type, { state: "patrol", ...opts }));
     } catch {
       return null;
     }
@@ -206,7 +206,7 @@ var SLMissionTypes = (() => {
     const spawnPending = () => {
       for (let j = pending.length - 1; j >= 0; j--) {
         const s = pending[j];
-        const e = spawnAt("hound", s.x, s.z, { patrolRadius: spec.roam || 8 });
+        const e = spawnAt("hound", s.x, s.z, { patrolRadius: spec.roam || 8, variant: null });
         if (!e) continue;
         e.hp = Math.round(e.hp * hpMul);
         e.maxHp = e.hp;

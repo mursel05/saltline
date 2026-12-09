@@ -57,7 +57,7 @@ var SLOperations = (() => {
       card: "Rescue \u2014 keep Mara out of the line of fire",
       tasks: [{ type: "hostage", pos: [-19, -25], rot: 0, name: "Mara", where: "shed annex", freed: "Mara: \u201CI thought nobody was coming. Stay close.\u201D" }],
       atmos: { rain: 0.4, exposure: 0.9, saturation: 0.92, sun: 0.8 },
-      mods: { waveAdd: { gull: 0, hound: 1 } },
+      mods: { waveAdd: { gull: 0, hound: 1 }, variants: { shield: 2 } },
       par: [280, 420],
       debrief: "Mara is safe",
       radio: { intro: "Control. We have a survivor \u2014 Mara Kessel, crane ops, held at the shed annex. Get her to the boat alive." },
@@ -82,7 +82,7 @@ var SLOperations = (() => {
         },
       ],
       atmos: { rain: 0.3, exposure: 0.55, saturation: 0.74, sun: 0.3 },
-      mods: { patrol: { gull: 0, hound: -1 }, waveAdd: { gull: -1, hound: 1 }, gullShare: 0.35 },
+      mods: { patrol: { gull: 0, hound: -1 }, waveAdd: { gull: -1, hound: 1 }, gullShare: 0.35, variants: { mines: 2 } },
       par: [330, 480],
       debrief: "The packs went deaf",
       radio: {
@@ -109,7 +109,7 @@ var SLOperations = (() => {
         { type: "boss", kind: "mastiff", pos: [13, 7], yaw: -1.6 },
       ],
       atmos: { rain: 0.5, exposure: 0.78, saturation: 0.85, sun: 0.5 },
-      mods: { only: "hound", maxAliveAdd: -2 },
+      mods: { only: "hound", maxAliveAdd: -2, variants: { shield: 3 } },
       par: [360, 540],
       debrief: "The Mastiff is scrap",
       radio: {
@@ -135,7 +135,7 @@ var SLOperations = (() => {
         },
       ],
       atmos: { rain: 1, exposure: 0.82, saturation: 0.86, sun: 0.55, thunder: 13 },
-      mods: { waveAdd: { gull: 1, hound: 0 }, maxAliveAdd: 1 },
+      mods: { waveAdd: { gull: 1, hound: 0 }, maxAliveAdd: 1, variants: { sniper: 3 } },
       par: [300, 440],
       debrief: "The berth stayed dry",
       radio: {
@@ -154,7 +154,7 @@ var SLOperations = (() => {
       card: "Seven minutes \u2014 the clock does not stop",
       tasks: [{ type: "charges", targets: [[-35, -7, 0], [-4, -23, 1.57], [19, -17, 0]], fuse: 8 }],
       atmos: { rain: 0.2, exposure: 0.58, saturation: 0.66, sun: 0.2 },
-      mods: { pursuitAdd: -2 },
+      mods: { pursuitAdd: -2, variants: { mines: 3 } },
       par: [300, 380],
       debrief: "Beat the reboot",
       radio: {
@@ -181,7 +181,7 @@ var SLOperations = (() => {
         { type: "elim", pos: [-3, -2], radius: 14, enemies: { gull: 5 }, label: "flock", reveal: 8, radio: "Strike hit the roosts. The rest of the flock is circling the main yard. Bring them down." },
       ],
       atmos: { rain: 0.1, exposure: 1.02, saturation: 1, sun: 1.1 },
-      mods: { only: "gull", maxAliveAdd: 2 },
+      mods: { only: "gull", maxAliveAdd: 2, variants: { sniper: 3 } },
       par: [380, 540],
       debrief: "Grounded the flock",
       radio: {
@@ -201,7 +201,7 @@ var SLOperations = (() => {
         { type: "fuel", cans: [[8, 16], [19, -19]], radio: "Two more cans for the long run. Ilya stays with you \u2014 watch his back." },
       ],
       atmos: { rain: 0.6, exposure: 0.56, saturation: 0.7, sun: 0.25 },
-      mods: { waveAdd: { gull: 0, hound: 1 } },
+      mods: { waveAdd: { gull: 0, hound: 1 }, variants: { shield: 3, mines: 4 } },
       par: [420, 600],
       debrief: "Pilot aboard",
       radio: { intro: "Control. Ilya Brandt is held at the north gate. Free him, then fuel the boat. Keep him breathing." },
@@ -229,7 +229,7 @@ var SLOperations = (() => {
         { type: "boss", kind: "albatross", pos: [-3, 5] },
       ],
       atmos: { rain: 0.9, exposure: 0.6, saturation: 0.72, sun: 0.22, thunder: 10 },
-      mods: { hpMul: 1.1, dmgMul: 1.05, maxAliveAdd: -2, pursuitAdd: 2 },
+      mods: { hpMul: 1.1, dmgMul: 1.05, maxAliveAdd: -2, pursuitAdd: 2, variants: { shield: 3, sniper: 4 } },
       par: [480, 660],
       debrief: "Saltline is free",
       radio: {

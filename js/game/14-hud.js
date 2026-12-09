@@ -147,7 +147,7 @@ function sT(n) {
           ((P.weak = !0), (P.el.innerHTML += "<em>Weak point</em>")));
     }),
     n.events.on("enemy:killed", (he) => {
-      let V = String((he && (he.type || (he.enemy && he.enemy.type))) || "machine").toUpperCase();
+      let V = String(SLVariants.label(he && he.enemy) || (he && (he.type || (he.enemy && he.enemy.type))) || "machine").toUpperCase();
       ((P = X.feed(`<b>${V}</b> destroyed`)), (D = n.time.frame));
     }),
     n.events.on("player:hit", (he) => {

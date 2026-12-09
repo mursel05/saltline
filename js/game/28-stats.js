@@ -141,7 +141,7 @@ const SLStats = (() => {
     if (!cur || !ev || !ev.enemy) return;
     const e = ev.enemy;
     const type = ev.type || e.type || "enemy";
-    bump(cur.kills, type);
+    bump(cur.kills, e.variant || type);
     pending.set(e, type);
     const run = cur;
     Promise.resolve().then(() => {

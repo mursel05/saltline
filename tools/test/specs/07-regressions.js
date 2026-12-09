@@ -52,17 +52,24 @@ module.exports = {
       };
       let dmg = 0;
       P.damage = (a) => ((dmg += inEx ? 0 : a), 0);
+      const states = {};
+      const srcs = {};
+      const d0 = P.damage;
+      P.damage = (a, f, src) => ((srcs[src] = (srcs[src] || 0) + 1), d0(a, f, src));
       for (let i = 0; i < 1200; i++) {
         P.pos.set(10, G.physics.groundHeight(10, -5, 6), -5);
         P.hitPos && P.hitPos.copy(P.pos);
         G.enemies.update(0.05);
         SLBosses.update(0.05);
+        const B = SLBosses.list[0];
+        B && (states[B.state] = (states[B.state] || 0) + 1);
       }
       G.combat.explode = ex;
-      return Math.round(dmg);
+      const B = SLBosses.list[0];
+      return { dmg: Math.round(dmg), states, srcs, task: SLMissions.taskType, boss: B ? { kind: B.kind, alive: B.alive, pos: B.pos.toArray().map((v) => +v.toFixed(1)) } : null };
     });
-    assert.ok(bolts > 0, "albatross bolt sweeps never hit the player");
-    notes.push(`albatross bolts dealt ${bolts} in 60s`);
+    assert.ok(bolts.dmg > 0, `albatross bolt sweeps never hit the player: ${JSON.stringify(bolts)}`);
+    notes.push(`albatross bolts dealt ${bolts.dmg} in 60s`);
 
     await startOp(page, "dockworker");
     const climb = await page.evaluate(() => {
@@ -92,6 +99,34 @@ module.exports = {
     assert.ok(climb.hostageY - climb.floor < 0.6, `hostage climbed: y ${climb.hostageY.toFixed(2)} floor ${climb.floor.toFixed(2)}`);
     assert.ok(climb.under < 1 && climb.toTop > 1.5, `hostage walked into the container (under ${climb.under.toFixed(1)}, ${climb.toTop.toFixed(1)} m from top point)`);
     notes.push(`hostage stays on the ground while player is on a ${climb.top.toFixed(1)} m container`);
+
+    const crane = await page.evaluate(() => {
+      const G = __G;
+      const box = G.physics.boxes.find((b) => b.tag === "backdrop" && b.min.x > 39 && b.max.x < 43 && b.max.z > 6);
+      if (!box) return { error: "no collider on the crane's hanging container" };
+      G.enemies.clear();
+      const g = G.enemies.spawn("gull", new G.THREE.Vector3(41, 10, -9), { passive: true, patrolRadius: 9 });
+      g.orbitA = -Math.PI / 2 - 0.6;
+      g.orbitDir = 1;
+      let minD = 1e9;
+      for (let i = 0; i < 1000; i++) {
+        g._update(0.05);
+        const p = g.pos;
+        const d = Math.hypot(
+          Math.max(box.min.x - p.x, 0, p.x - box.max.x),
+          Math.max(box.min.y - p.y, 0, p.y - box.max.y),
+          Math.max(box.min.z - p.z, 0, p.z - box.max.z),
+        );
+        minD = Math.min(minD, d);
+      }
+      G.enemies.clear();
+      const beam = G.physics.raycast(new G.THREE.Vector3(30, 22, -8), new G.THREE.Vector3(0, 0, 1), 7);
+      return { minD, beam: !!beam };
+    });
+    assert.ok(!crane.error, crane.error);
+    assert.ok(crane.minD > 0.2, `Gull flew into the crane's hanging container (closest ${crane.minD.toFixed(2)} m)`);
+    assert.ok(crane.beam, "crane boom has no collider");
+    notes.push(`Gull patrol through the crane container keeps ${crane.minD.toFixed(2)} m clear`);
 
     const legend = await page.evaluate(() => document.querySelector(".lg-pad").textContent);
     assert.match(legend, /Lean/);

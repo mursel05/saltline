@@ -126,6 +126,7 @@ var SLCampaign = (() => {
     out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : "Gulls and Hounds");
     const boss = (SLOperations.tasksOf(op) || []).find((t) => t.type === "boss");
     boss && out.push(boss.kind === "albatross" ? "Boss: Albatross" : "Boss: Mastiff");
+    for (const k of Object.keys(m.variants || {})) SLVariants.SPEC[k] && out.push(SLVariants.SPEC[k].label + "s");
     (m.maxAliveAdd || 0) > 0 && out.push("Heavier waves");
     return out;
   }
@@ -157,7 +158,6 @@ var SLCampaign = (() => {
       <button class="btn primary" data-sl="campaign">Campaign</button>
       <button class="btn" data-sl="holdout">Holdout</button>
       <button class="btn" data-act="settings">Settings</button>
-      <button class="btn" data-act="controls">Controls</button>
       <button class="btn" data-sl="stats">Stats</button>
       <button class="sl-hidden-deploy" data-act="deploy" tabindex="-1" aria-hidden="true"></button>`;
     const hint = document.createElement("p");
