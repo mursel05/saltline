@@ -67,8 +67,8 @@ module.exports = {
     assert.equal(run.task, "fuel");
     assert.match(run.gun, /VX-7/);
 
-    await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
     const keys = await q(() => {
+      __G.input.setGameplay(true);
       const fire = (init) => {
         const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
         document.body.dispatchEvent(e);

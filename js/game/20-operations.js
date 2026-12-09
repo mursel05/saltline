@@ -422,6 +422,7 @@ var SLOperations = (() => {
     const limit = mission ? current.timeLimit || 0 : 0;
     const el = limit ? timer() : timerEl;
     const live = state === "playing" || state === "intro";
+    topEl && (topEl.hidden = !live);
     if (el) {
       el.hidden = !(limit && live);
       if (limit && live) {

@@ -360,6 +360,7 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
 .m-debrief .sl-unlocks { color: var(--signal); }
 .sl-timer { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; text-shadow: var(--shadow); z-index: 5; }
 .sl-timer[hidden] { display: none; }
+.sl-top[hidden] { display: none; }
 .sl-timer span { font: 500 10px/1 var(--f-label); letter-spacing: .28em; text-transform: uppercase; color: var(--bone-dim); }
 .sl-timer b { font: 700 clamp(20px, 2.4vw, 30px)/1 var(--f-display); letter-spacing: .12em; color: var(--bone); }
 .sl-timer.low b { color: var(--signal); animation: sl-blink 1s steps(2, end) infinite; }
@@ -555,3 +556,30 @@ html, body { overscroll-behavior: none; }
 @media (max-width: 640px) { .sl-stats-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sl-stats-cols { grid-template-columns: 1fr; } }
 .sl-perf { position: absolute; top: calc(8px + var(--sat)); right: max(10px, var(--sar)); z-index: 45; padding: 6px 8px; background: rgba(8, 10, 12, .62); border-left: 2px solid var(--signal); color: var(--bone); font: 500 10px/1.45 var(--f-mono); white-space: pre; pointer-events: none; text-shadow: none; }
 .sl-perf[hidden] { display: none; }
+/* touch: keep the screen readable during fights */
+.is-touch .h-obj .h-k, .is-touch .h-health .h-k { display: none; }
+.is-touch .h-obj-t { font-size: 15px; margin: 0 0 6px; min-height: 0; }
+.is-touch:has(.menu[data-mode="mission"]) .h-relays.tally { display: none; }
+.is-touch .h-tape b.num, .is-touch .h-tape b.ic { display: none; }
+.is-touch .h-alt { display: none; }
+.is-touch .comms-t { font-size: 15px; }
+.is-touch #ui:has(.sl-bar.boss) .comms { display: none; }
+.is-touch .sl-bar.boss { width: min(420px, 56vw); }
+.is-touch .sl-bar.boss span { font-size: 12px; }
+/* wide screens: the title column sits in the middle and grows with the screen */
+@media (min-width: 1280px) and (min-height: 700px) {
+  .menu[data-screen="title"] .m-veil { background: radial-gradient(ellipse 62% 70% at 50% 55%, rgba(6, 8, 10, .78) 0%, rgba(6, 8, 10, .45) 60%, rgba(6, 8, 10, .2) 100%); }
+  .m-title:not(.sl-view-ops) { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: clamp(28px, 4vh, 56px); }
+  .m-title:not(.sl-view-ops) .m-title-main { flex: none; display: flex; flex-direction: column; align-items: center; width: min(1100px, 100%); }
+  .m-title:not(.sl-view-ops) .m-eyebrow { justify-content: center; font-size: clamp(13px, .8vw, 17px); }
+  .m-title:not(.sl-view-ops) .m-word { font-size: clamp(120px, 11vw, 240px) !important; margin-right: -.15em !important; margin-left: 0 !important; }
+  .m-title:not(.sl-view-ops) .m-premise { max-width: 34em; font-size: clamp(19px, 1.25vw, 26px); }
+  .m-title:not(.sl-view-ops) .m-premise::before { left: 50%; transform: translateX(-50%); }
+  .m-title:not(.sl-view-ops) .m-actions { justify-content: center; }
+  .m-title:not(.sl-view-ops) .m-actions .btn { font-size: clamp(15px, .95vw, 19px); min-height: clamp(46px, 5vh, 60px); padding-left: clamp(22px, 1.6vw, 34px); padding-right: clamp(22px, 1.6vw, 34px); }
+  .m-title:not(.sl-view-ops) .m-actions .btn.primary { font-size: clamp(18px, 1.1vw, 22px); min-height: clamp(52px, 5.6vh, 66px); }
+  .m-title:not(.sl-view-ops) .sl-home-hint, .m-title:not(.sl-view-ops) .m-note { margin-left: auto; margin-right: auto; font-size: clamp(11px, .7vw, 14px); }
+  .m-title:not(.sl-view-ops) .m-pick { margin-left: auto; margin-right: auto; width: min(480px, 100%); max-width: none; }
+  .m-title:not(.sl-view-ops) .m-legend { text-align: center; }
+  .m-title:not(.sl-view-ops) .m-legend > div { justify-content: center; flex-wrap: wrap; font-size: clamp(12px, .7vw, 14px); }
+}

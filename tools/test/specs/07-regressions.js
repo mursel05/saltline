@@ -56,8 +56,20 @@ module.exports = {
       const srcs = {};
       const d0 = P.damage;
       P.damage = (a, f, src) => ((srcs[src] = (srcs[src] || 0) + 1), d0(a, f, src));
+      const spots = [[10, -5], [0, 0], [-3, 12], [8, 8], [-12, -6], [4, -14], [-20, 2]];
+      let spot = spots[0];
+      const eye = new G.THREE.Vector3();
+      const pick = (B) => {
+        for (const s of spots) {
+          eye.set(s[0], G.physics.groundHeight(s[0], s[1], 6) + 1.5, s[1]);
+          if (G.physics.lineOfSight(B.pos, eye)) return s;
+        }
+        return spot;
+      };
       for (let i = 0; i < 1200; i++) {
-        P.pos.set(10, G.physics.groundHeight(10, -5, 6), -5);
+        const Bn = SLBosses.list[0];
+        i % 40 === 0 && Bn && (spot = pick(Bn));
+        P.pos.set(spot[0], G.physics.groundHeight(spot[0], spot[1], 6), spot[1]);
         P.hitPos && P.hitPos.copy(P.pos);
         G.enemies.update(0.05);
         SLBosses.update(0.05);

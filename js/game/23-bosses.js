@@ -683,7 +683,7 @@ var SLBosses = (() => {
     }
     const hpFrac = b.hp / b.maxHp;
     const enraged = hpFrac < 0.3;
-    if (bar) bar.set(`${b.title} — ${b.shield ? "SHIELDED" : "VENTING — FIRE!"}`, hpFrac, b.shield);
+    if (bar) bar.set(`${b.title} · ${b.shield ? "SHIELD UP" : "SHOOT NOW"}`, hpFrac, b.shield);
     for (const th of [0.7, 0.4])
       if (hpFrac < th && b.summoned < (th === 0.7 ? 1 : 2)) {
         b.summoned++;

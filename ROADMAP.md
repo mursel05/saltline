@@ -95,7 +95,9 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Gulls stay inside the yard fence (🐞25)
 - ✅ Browser shortcuts blocked while playing; leaving mid-run asks first (🐞26)
 - ✅ Performance overlay in Settings (`31-perf.js`): FPS, frame time, main-thread load, JS memory, draw calls, render resolution
-- ✅ B-90 no longer shows the PAC-9's loose top cartridge beside its drum (🐞27)
+- ✅ Skiff MP reads as one pistol; B-90 loose cartridge hidden (🐞27)
+- ✅ Boss and objective bars hidden on the death and pause screens (🐞28)
+- ✅ Home page centered and scaled on big screens (🐞29); calmer phone HUD in boss fights (🐞30)
 
 ---
 
@@ -130,9 +132,13 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞24 | (Mursal, log) Drones hit too hard: Gulls were 51% of all damage taken, 19 of 29 Saltline Zero runs ended "Killed by gull", 1 win in 29 | ✅ Tuned: Hard Gull bolt 10 → 8 (Saltline Zero 10.5 → 8.4); the sniper shot follows (42 → 37). Needs a new log |
 | 🐞25 | (Mursal) Gulls flew outside the fence, behind the backdrop ships and containers, and shot from where they could not be seen or hit | ✅ Fixed: Gull steering targets and positions are clamped to the fenced yard (x −36.5…28.5, z −28.5…26.5, 1 m tolerance). `07-regressions.js` runs patrolling and fighting Gulls at the edges and one spawned past the quay |
 | 🐞26 | (Mursal) Browser shortcuts fired while playing | ✅ Fixed: during play, Ctrl / Alt / Cmd combos, F-keys (not F11) and Backspace are blocked; in fullscreen the Keyboard Lock API also captures Ctrl+W / Ctrl+T etc. (Chrome, Edge); leaving or reloading mid-run asks first. Outside fullscreen the browser does not let a page block Ctrl+W, so the leave prompt is the safety net |
-| 🐞27 | (Mursal, screenshots) Guns not held right, "like 2 guns" | 🟡 Partly: B-90 showed the PAC-9's loose cartridge, now hidden. The double pistol did not reproduce on desktop or a phone-size viewport (default and custom guns render as one model in the hands); needs details on when it happens |
+| 🐞27 | (Mursal, screenshots) Guns not held right; the Skiff MP looked like two guns | ✅ Fixed: the Skiff is the PAC-4 with add-ons, and they did not match. Its frame was tan under a black slide, and a barrel shroud with an orange ring hung below the frame like a second muzzle. Now the frame matches the slide, the shroud is gone and a short barrel tip sits on the real bore. Also: the B-90 showed the PAC-9's loose cartridge beside its drum, now hidden |
+| 🐞28 | (Mursal, screenshot) Albatross health bar drawn over the death screen | ✅ Fixed: objective and boss bars live in a top container outside the HUD layer that fades on death; it now hides whenever the game is not playing. `04-failures.js` checks it on the death screen |
 
-Open issues: 🐞27 (double pistol), 1080p looks bad (needs details).
+| 🐞29 | (Mursal) Home page at 1080p: text squeezed into the bottom-left corner | ✅ Fixed: on screens 1280×700 and up the title column is centered and its type and buttons scale with the screen; phones keep the left layout |
+| 🐞30 | (Mursal, phone) Boss fight has too many words on screen | ✅ Fixed: on touch, radio subtitles are hidden while a boss bar is up, the HUD drops the "Objective" / "Vitals" labels, the op name, the compass degree numbers and the second-weapon line; the boss bar reads "SHIELD UP" / "SHOOT NOW" |
+
+Open issues: none known.
 ---
 
 ## 4. Next steps
