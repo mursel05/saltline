@@ -1,6 +1,6 @@
 const SLVariants = (() => {
   const SPEC = {
-    shield: { base: "hound", label: "Shield Hound", front: -0.45, back: 0.35, backMul: 1.6 },
+    shield: { base: "hound", label: "Shield Hound", front: -0.45, back: 0.35, backMul: 1.6, plate: 0.6 },
     sniper: {
       base: "gull",
       label: "Sniper drone",
@@ -41,7 +41,7 @@ const SLVariants = (() => {
   const counters = {};
   let rulesKey = "";
   const mines = [];
-  const shots = { sniper: 0, sniperHits: 0, blocked: 0, mines: 0, minesBlown: 0 };
+  const shots = { sniper: 0, sniperHits: 0, blocked: 0, broken: 0, mines: 0, minesBlown: 0 };
 
   function init(game) {
     n = game;
@@ -154,8 +154,9 @@ const SLVariants = (() => {
     const vx = { shield: null, sniper: null, rack: null, laser: null };
     if (bones && e.type === "hound" && bones.turret) {
       const g = new T.Group();
-      const plate = new T.Mesh(geo.plate, mats.plate);
+      const plate = new T.Mesh(geo.plate, mats.plate.clone());
       plate.position.set(0, -0.16, 0.7);
+      vx.plate = plate;
       const top = new T.Mesh(geo.rim, mats.stripe);
       top.position.set(0, 0.16, 0.7);
       const bot = new T.Mesh(geo.rim, mats.stripe);
@@ -230,6 +231,10 @@ const SLVariants = (() => {
       e.hoverFixed || (e.alt = SPEC.sniper.alt + Math.random() * 1.5);
       e.orbitR = SPEC.sniper.range;
       e.vs = { st: "idle", t: 0, cool: 1.5 + Math.random(), lost: 0, ap: new T.Vector3(), flash: 0 };
+    } else if (v === "shield") {
+      const hp = Math.round(SPEC.shield.plate * 140 * scaleOf("hound", "hp", 140));
+      e.vs = { plate: hp, plateMax: hp };
+      vx.plate && vx.plate.material.color.setHex(0x2c3138);
     } else if (v === "mines") {
       e.hp = Math.round(SPEC.mines.hp * scaleOf("hound", "hp", 140));
       e.vs = { last: e.pos.clone(), dist: 0, laid: 0 };
@@ -434,15 +439,22 @@ const SLVariants = (() => {
   }
 
   function shieldHit(e, dir) {
-    if (!e || e.variant !== "shield" || !e.alive) return null;
+    if (!e || e.variant !== "shield" || !e.alive || !e.vs || e.vs.plate <= 0) return null;
     const a = e.yaw + (e.tyaw || 0);
     const l = Math.hypot(dir.x, dir.z) || 1;
     const d = (dir.x * Math.sin(a) + dir.z * Math.cos(a)) / l;
     return d < SPEC.shield.front ? "block" : d > SPEC.shield.back ? "back" : null;
   }
 
-  function blocked(e, point, dir) {
+  function blocked(e, point, dir, dmg = 0) {
     shots.blocked++;
+    const s = e.vs;
+    if (s && dmg > 0) {
+      s.plate = Math.max(0, s.plate - dmg);
+      const f = 1 - s.plate / s.plateMax;
+      e.vx && e.vx.plate && e.vx.plate.material.color.setRGB(0.17 + f * 0.55, 0.19 + f * 0.12, 0.22 - f * 0.12);
+      s.plate <= 0 && breakPlate(e, point);
+    }
     n.events.emit("impact", {
       point: point.clone(),
       normal: dir.clone().negate(),
@@ -455,6 +467,13 @@ const SLVariants = (() => {
     });
     n.events.emit("enemy:shieldBlock", { enemy: e, point });
     n.enemies && n.enemies.debug && n.enemies.debug.ctx && n.enemies.debug.ctx.provoke && n.enemies.debug.ctx.provoke(e);
+  }
+
+  function breakPlate(e, point) {
+    shots.broken++;
+    e.vx && e.vx.shield && (e.vx.shield.visible = !1);
+    play("impact_metal", point, 1, 0.6);
+    n.events.emit("enemy:shieldBreak", { enemy: e, point });
   }
 
   function mineHit(origin, dir, maxDist) {

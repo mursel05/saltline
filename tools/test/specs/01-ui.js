@@ -67,8 +67,34 @@ module.exports = {
     assert.equal(run.task, "fuel");
     assert.match(run.gun, /VX-7/);
 
+    await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
+    const keys = await q(() => {
+      const fire = (init) => {
+        const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+        document.body.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      return { ctrlS: fire({ code: "KeyS", key: "s", ctrlKey: true }), f5: fire({ code: "F5", key: "F5" }), plainW: fire({ code: "KeyW", key: "w" }) };
+    });
+    assert.deepEqual(keys, { ctrlS: true, f5: true, plainW: false }, `browser shortcut guard: ${JSON.stringify(keys)}`);
+
+    assert.ok(await q(() => !!document.querySelector('[data-row="perf"] [data-act="perf"]')), "no performance overlay toggle in Settings");
+    await q(() => document.querySelector('[data-act="perf"]').click());
+    await page.waitForFunction(() => /FPS \d+/.test((document.querySelector(".sl-perf") || {}).textContent || ""), null, { timeout: 60000 });
+    const perf = await q(() => {
+      const el = document.querySelector(".sl-perf");
+      const r = el.getBoundingClientRect();
+      return { text: el.textContent, right: innerWidth - r.right, top: r.top, saved: localStorage.getItem("saltline.perf"), pressed: document.querySelector('[data-act="perf"]').getAttribute("aria-pressed") };
+    });
+    assert.ok(/CPU \d+%/.test(perf.text) && /RAM /.test(perf.text) && /GPU \d+ calls/.test(perf.text), `overlay text: ${perf.text}`);
+    assert.ok(perf.right < 40 && perf.top < 40, `overlay not in the top-right corner: ${JSON.stringify(perf)}`);
+    assert.equal(perf.saved, "1");
+    assert.equal(perf.pressed, "true");
+    await q(() => document.querySelector('[data-act="perf"]').click());
+    assert.equal(await q(() => document.querySelector(".sl-perf").hidden), true, "overlay should hide when toggled off");
+
     assert.deepEqual(errors, []);
     await page.close();
-    return [`home, ops select, locks, loadout, difficulty, back, holdout, quit, deploy`];
+    return [`home, ops select, locks, loadout, difficulty, back, holdout, quit, deploy, shortcut guard, perf overlay`];
   },
 };

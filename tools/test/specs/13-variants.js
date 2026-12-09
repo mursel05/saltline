@@ -120,6 +120,9 @@ module.exports = {
         const r = G.combat.playerMelee(o, mid().sub(o).normalize(), { damage: 75 });
         return { blocked: !!(r && r.blocked), hp: h.hp };
       })();
+      const plateMax = h.vs.plateMax;
+      const plateHit = plateMax - h.vs.plate;
+      h.vs.plate = plateMax;
       T.tp(x, z);
       const head = h.headPos.clone().sub(h.pos);
       const face = (yaw) => {
@@ -136,6 +139,12 @@ module.exports = {
       face(0);
       G.combat.explode(h.pos.clone().add(new V(0, 0.5, 2.2)), 5, 60, "player");
       const afterBlast = h.hp;
+      h.vs.plate = plateMax;
+      let toBreak = 0;
+      while (h.vs.plate > 0 && toBreak < 20) (shoot(eye()), toBreak++);
+      const hpBroken = h.hp;
+      const through = shoot(eye());
+      const broken = { toBreak, visible: h.vx.shield.visible, passed: !(through && through.shield), dealt: hpBroken - h.hp, intact: afterBlast === hpBroken };
       face(Math.PI);
       for (let i = 0; i < 12 && h.alive; i++) shoot(eye());
       const feed = [...document.querySelectorAll(".h-fl")].map((e) => e.textContent).pop() || "";
@@ -146,6 +155,9 @@ module.exports = {
         back: hp0 - afterBack,
         side: afterBack - afterSide,
         blast: afterSide - afterBlast,
+        plateMax,
+        plateHit,
+        broken,
         dead: !h.alive,
         feed,
       };
@@ -156,7 +168,11 @@ module.exports = {
     assert.ok(Math.abs(shield.side - 28) < 0.5, `side shot dealt ${shield.side}`);
     assert.ok(shield.blast > 10, `explosion dealt ${shield.blast}`);
     assert.ok(shield.dead && /SHIELD HOUND/.test(shield.feed), `kill feed: ${shield.feed}`);
-    notes.push(`Shield Hound: front shot and melee blocked, back ${shield.back.toFixed(1)} vs side ${shield.side.toFixed(0)}, blast ${shield.blast.toFixed(0)}`);
+    assert.ok(Math.abs(shield.plateHit - Math.min(shield.plateMax, 28 + 75)) < 0.5, `plate took ${shield.plateHit} of ${shield.plateMax}`);
+    const b = shield.broken;
+    assert.ok(b.intact && b.toBreak === Math.ceil(shield.plateMax / 28), `plate broke after ${b.toBreak} shots: ${JSON.stringify(shield)}`);
+    assert.ok(!b.visible && b.passed && b.dealt > 27.5, `broken plate still blocks: ${JSON.stringify(b)}`);
+    notes.push(`Shield Hound: front shot and melee hit the plate (${shield.plateMax} HP, breaks in ${b.toBreak} rifle hits), back ${shield.back.toFixed(1)} vs side ${shield.side.toFixed(0)}, blast ${shield.blast.toFixed(0)}`);
 
     const sniper = await page.evaluate(({ x, z }) => {
       const G = __G;

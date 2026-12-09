@@ -892,7 +892,9 @@ function XS(n, e, t, i) {
           (T = d.home.x + Math.cos(d.orbitA) * d.patrolR),
           (S = d.home.z + Math.sin(d.orbitA) * d.patrolR),
           (w = d.hoverFixed ? d.alt : d.home.y));
-    (w > d.ceil && (w = d.ceil),
+    ((T = Ou(T, GULL_AREA.x0, GULL_AREA.x1)),
+      (S = Ou(S, GULL_AREA.z0, GULL_AREA.z1)),
+      w > d.ceil && (w = d.ceil),
       !d.hoverFixed && w < 2.2 && (w = 2.2),
       Bo.set(
         (T - d.pos.x) * 2.2 - d.vel.x * 2.4,
@@ -941,7 +943,15 @@ function XS(n, e, t, i) {
         d.avoid.setComponent(q, d.avoid.getComponent(q) - de * 8),
         se.dist < $ && d.pos.setComponent(q, d.pos.getComponent(q) - de * ($ - se.dist)));
     }
-    if ((d.pos.addScaledVector(d.vel, y), !d.hoverFixed)) {
+    d.pos.addScaledVector(d.vel, y);
+    for (let [q, lo, hi] of [
+      ["x", GULL_AREA.x0 - 1, GULL_AREA.x1 + 1],
+      ["z", GULL_AREA.z0 - 1, GULL_AREA.z1 + 1],
+    ])
+      d.pos[q] < lo
+        ? ((d.pos[q] = lo), d.vel[q] < 0 && (d.vel[q] = 0))
+        : d.pos[q] > hi && ((d.pos[q] = hi), d.vel[q] > 0 && (d.vel[q] = 0));
+    if (!d.hoverFixed) {
       let q = s.physics.groundHeight(d.pos.x, d.pos.z, d.pos.y + 0.5) + 1.1;
       d.pos.y < q && ((d.pos.y = q), d.vel.y < 0 && (d.vel.y = 0));
     }
@@ -1850,6 +1860,7 @@ function ZS(n, e, t, i, s, o, r) {
     h = f > 1e-8 ? (c - l * u) / f : 0;
   return ((h = h < 0 ? 0 : h > 1 ? 1 : h), $S.copy(t).addScaledVector(qh, h), KS(n, e, $S, s, o, r));
 }
+var GULL_AREA = { x0: -36.5, x1: 28.5, z0: -28.5, z1: 26.5 };
 var Bi = {
     gull: Jy,
     hound: tb,

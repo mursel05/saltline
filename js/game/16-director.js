@@ -407,6 +407,11 @@ function pT(n) {
     document.addEventListener("visibilitychange", () => {
       document.hidden && (C.state === "playing" || C.state === "intro") && le();
     }),
+    addEventListener("beforeunload", (Y) => {
+      navigator.webdriver ||
+        (C.state !== "playing" && C.state !== "paused" && C.state !== "intro") ||
+        (Y.preventDefault(), (Y.returnValue = ""));
+    }),
     addEventListener("keydown", (Y) => {
       C.state !== "title" ||
         l.panelOpen ||

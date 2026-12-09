@@ -376,13 +376,13 @@ function ey(n) {
           c = n.enemies.raycast(i, s, l ? l.dist : r),
           mh = SLVariants.mineHit(i, s, c ? c.dist : l ? l.dist : r);
         if (mh) return SLVariants.shootMine(mh, s);
+        c && fo && c.dist > fo[0] && (o *= Math.max(fo[2], 1 - ((1 - fo[2]) * (c.dist - fo[0])) / (fo[1] - fo[0])));
         if (c && SLVariants.shieldHit(c.enemy, s) === "block") {
-          SLVariants.blocked(c.enemy, c.point, s);
+          SLVariants.blocked(c.enemy, c.point, s, o);
           return { point: c.point, dist: c.dist, surface: "metal", enemy: null, dir: s, from: "player", shield: !0 };
         }
         if (c) {
-          (e.hits++,
-            fo && c.dist > fo[0] && (o *= Math.max(fo[2], 1 - ((1 - fo[2]) * (c.dist - fo[0])) / (fo[1] - fo[0]))));
+          e.hits++;
           let u = c.part === "weak" ? wk || 2.2 : SLVariants.shieldHit(c.enemy, s) === "back" ? SLVariants.SPEC.shield.backMul : 1,
             f = c.enemy.damage(o * u, c.point, s, c.part) === !0,
             h = {
@@ -447,7 +447,7 @@ function ey(n) {
             pz = -dir.z;
           bk = l.fwd.x * px + l.fwd.z * pz < -0.25;
         }
-        if (!bk && SLVariants.shieldHit(l, dir) === "block") return (SLVariants.blocked(l, best.tp, dir), { point: best.tp, dist: best.d, enemy: null, dir, melee: !0, blocked: !0 });
+        if (!bk && SLVariants.shieldHit(l, dir) === "block") return (SLVariants.blocked(l, best.tp, dir, o), { point: best.tp, dist: best.d, enemy: null, dir, melee: !0, blocked: !0 });
         let dm = bk ? Math.max(o, l.hp + 1) : o,
           f = l.damage(dm, best.tp, dir, "body") === !0,
           h = {

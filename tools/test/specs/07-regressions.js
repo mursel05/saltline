@@ -102,31 +102,42 @@ module.exports = {
 
     const crane = await page.evaluate(() => {
       const G = __G;
+      const V = G.THREE.Vector3;
       const box = G.physics.boxes.find((b) => b.tag === "backdrop" && b.min.x > 39 && b.max.x < 43 && b.max.z > 6);
       if (!box) return { error: "no collider on the crane's hanging container" };
       G.enemies.clear();
-      const g = G.enemies.spawn("gull", new G.THREE.Vector3(41, 10, -9), { passive: true, patrolRadius: 9 });
-      g.orbitA = -Math.PI / 2 - 0.6;
-      g.orbitDir = 1;
-      let minD = 1e9;
-      for (let i = 0; i < 1000; i++) {
-        g._update(0.05);
-        const p = g.pos;
-        const d = Math.hypot(
-          Math.max(box.min.x - p.x, 0, p.x - box.max.x),
-          Math.max(box.min.y - p.y, 0, p.y - box.max.y),
-          Math.max(box.min.z - p.z, 0, p.z - box.max.z),
-        );
-        minD = Math.min(minD, d);
+      T.tp(26, 2);
+      const gulls = [
+        G.enemies.spawn("gull", new V(27, 9, 2), { passive: true, patrolRadius: 12 }),
+        G.enemies.spawn("gull", new V(-35, 8, -26), { passive: true, patrolRadius: 10 }),
+        G.enemies.spawn("gull", new V(41, 10, -9), { passive: true, patrolRadius: 9 }),
+        G.enemies.spawn("gull", new V(22, 8, 6), { state: "alert", target: G.player.pos.clone() }),
+        G.enemies.spawn("gull", new V(24, 8, -6), { state: "alert", target: G.player.pos.clone() }),
+      ].filter(Boolean);
+      for (const g of gulls.slice(3)) g.orbitR = 22;
+      const A = GULL_AREA;
+      let out = 0;
+      let worst = null;
+      for (let i = 0; i < 900; i++) {
+        G.enemies.update(0.05);
+        for (const g of gulls.slice(0, i < 40 ? 2 : gulls.length)) {
+          if (!g.alive) continue;
+          const p = g.pos;
+          const o = Math.max(A.x0 - p.x, p.x - A.x1, A.z0 - p.z, p.z - A.z1, 0);
+          o > out && ((out = o), (worst = { x: +p.x.toFixed(1), z: +p.z.toFixed(1), i }));
+        }
       }
+      const last = gulls[2].pos;
       G.enemies.clear();
-      const beam = G.physics.raycast(new G.THREE.Vector3(30, 22, -8), new G.THREE.Vector3(0, 0, 1), 7);
-      return { minD, beam: !!beam };
+      const beam = G.physics.raycast(new V(30, 22, -8), new V(0, 0, 1), 7);
+      return { out, worst, back: last.x <= A.x1 + 1, beam: !!beam, n: gulls.length };
     });
     assert.ok(!crane.error, crane.error);
-    assert.ok(crane.minD > 0.2, `Gull flew into the crane's hanging container (closest ${crane.minD.toFixed(2)} m)`);
+    assert.ok(crane.n === 5, `spawned ${crane.n} gulls`);
+    assert.ok(crane.out <= 1.01, `Gull left the play area by ${crane.out.toFixed(2)} m: ${JSON.stringify(crane.worst)}`);
+    assert.ok(crane.back, "Gull spawned past the quay was not pulled back into the yard");
     assert.ok(crane.beam, "crane boom has no collider");
-    notes.push(`Gull patrol through the crane container keeps ${crane.minD.toFixed(2)} m clear`);
+    notes.push(`Gulls at the yard edge stay within ${crane.out.toFixed(2)} m of the fence; crane keeps its colliders`);
 
     const legend = await page.evaluate(() => document.querySelector(".lg-pad").textContent);
     assert.match(legend, /Lean/);

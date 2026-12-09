@@ -363,7 +363,7 @@ var SLGunModels = (() => {
     B.magPlain.push(cylX(0.056, 0.033, 0.038, -0.128, -0.016, { seg: 24 }));
     B.magPlain.push(cylX(0.012, 0.037, 0.046, -0.128, -0.016, { seg: 10 }));
     B.magPlain.push(box(0.044, 0.048, -0.132, -0.124, -0.035, 0.003, { bev: 0.001 }));
-    return { B, muzzle: [0, 0, -0.58], magRound: !0 };
+    return { B, muzzle: [0, 0, -0.58], magRound: !1 };
   }
 
   function burst() {

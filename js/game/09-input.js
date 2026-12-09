@@ -59,7 +59,7 @@ function gE(n) {
     requestLock: w,
     exitLock: S,
     setGameplay(ne) {
-      ((ne = !!ne), ne !== r && ((r = ne), ne || y(), R && R.root.classList.toggle("on", ne && m.touch)));
+      ((ne = !!ne), ne !== r && ((r = ne), ne || y(), R && R.root.classList.toggle("on", ne && m.touch), syncKeyboardLock()));
     },
     setPrompt(ne) {
       ((p = !!ne), R && R.btn.interact.classList.toggle("on", !!ne));
@@ -105,6 +105,32 @@ function gE(n) {
     for (let ne in o) o[ne].clear();
     (i.clear(), (u = 0), R && (Object.values(R.btn).forEach((b) => b.classList.remove("active")), oe(), (A = -1), (N = -1)));
   }
+  const guardKeys = ["Tab", "Backspace", "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ContextMenu", "F1", "F3", "F5", "F6", "F7", "F10", "F12"];
+  for (let ch of "QWERTYUIOPASDFGHJKLZXCVBNM") guardKeys.push("Key" + ch);
+  for (let d = 0; d < 10; d++) guardKeys.push("Digit" + d);
+  function syncKeyboardLock() {
+    const kb = navigator.keyboard;
+    if (!kb || !kb.lock) return;
+    const full = document.fullscreenElement || document.webkitFullscreenElement;
+    try {
+      if (r && full && !m.touch) {
+        const p = kb.lock(guardKeys);
+        p && p.catch && p.catch(() => {});
+      } else kb.unlock();
+    } catch {}
+  }
+  (document.addEventListener("fullscreenchange", syncKeyboardLock), document.addEventListener("webkitfullscreenchange", syncKeyboardLock));
+  addEventListener(
+    "keydown",
+    (ne) => {
+      if (!r || m.touch) return;
+      const t = ne.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
+      const fn = /^F\d+$/.test(ne.code) && ne.code !== "F11";
+      (ne.ctrlKey || ne.metaKey || ne.altKey || fn || ne.code === "Backspace") && ne.preventDefault();
+    },
+    !0,
+  );
   (addEventListener("keydown", (ne) => {
     let ye = fE[ne.code];
     if (!ye) return;

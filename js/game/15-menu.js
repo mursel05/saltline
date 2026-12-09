@@ -452,7 +452,7 @@ var xi = {
     standard: { label: "Standard" },
     hard: {
       label: "Hard",
-      gull: { hp: 55, boltDamage: 10, telegraph: 0.46, cooldown: [1.4, 2.5], spreadFar: 0.052, spreadNear: 0.016 },
+      gull: { hp: 55, boltDamage: 8, telegraph: 0.46, cooldown: [1.4, 2.5], spreadFar: 0.052, spreadNear: 0.016 },
       hound: {
         hp: 170,
         shotDamage: 8,

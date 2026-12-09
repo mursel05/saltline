@@ -10,7 +10,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 | Area | State |
 |---|---|
-| Codebase | 30 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
+| Codebase | 31 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
 | Campaign | 10 operations, 3 acts + finale, unlock by progress |
 | Mission types | relays, fuel, hostage, demolition, boss, clear area, hunt, destroy docks, timed defuse, scope recon, Mule escort (hold zone still exists, no op uses it) |
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
@@ -91,6 +91,11 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Move stick editable in the touch layout editor: Floating or Fixed, drag its position, size and opacity (layout saved per orientation like the buttons) (🐞21)
 - ✅ Gulls no longer fly through the crane's hanging container off the right side of the yard: the container, the crane beams and the boom have colliders now (🐞22)
 - ✅ New enemies (4.2, `30-variants.js`): Shield Hound, sniper drone, mine-layer. Each is in 3–4 ops and Holdout (waves 3 / 4 / 5), listed under Threats on the op card and named in the kill feed
+- ✅ First balance pass from the 2026-12-09 log: Shield Hound plate breaks (🐞23), Hard Gull bolt 10 → 8 (🐞24)
+- ✅ Gulls stay inside the yard fence (🐞25)
+- ✅ Browser shortcuts blocked while playing; leaving mid-run asks first (🐞26)
+- ✅ Performance overlay in Settings (`31-perf.js`): FPS, frame time, main-thread load, JS memory, draw calls, render resolution
+- ✅ B-90 no longer shows the PAC-9's loose top cartridge beside its drum (🐞27)
 
 ---
 
@@ -120,9 +125,14 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞19 | (found by CI) Destroying the Mule could soft-lock the game: the player died but the death screen never came | ✅ Fixed: the Mule's own blast re-entered its explosion handler about 840 times until the stack overflowed inside the death handler. A destroyed Mule now ignores further damage. The flaky `mission-types` CI failure was this bug |
 | 🐞20 | (Mursal) Controls button shown next to Settings everywhere, though Settings already has a Controls tab | ✅ Fixed: the separate buttons are gone |
 | 🐞21 | (Mursal, phone) Move stick could not be placed or resized | ✅ Fixed: stick is in the layout editor (Floating / Fixed, position, size, opacity); `08-mobile.js` covers a fixed stick |
-| 🐞22 | (Mursal) Gulls flew through the containers outside the map on the right | ✅ Fixed: root cause was the crane's hanging container (and its beams and boom) having no physics boxes, and Gulls avoid only physics boxes. `07-regressions.js` flies a Gull patrol straight through it |
+| 🐞22 | (Mursal) Gulls flew through the containers outside the map on the right | ✅ Fixed: root cause was the crane's hanging container (and its beams and boom) having no physics boxes, and Gulls avoid only physics boxes |
+| 🐞23 | (Mursal, log) Shield Hounds could not be killed with ammo | ✅ Fixed: the plate sits on the turret, which always faces the player, so it blocked nearly every shot. The plate now has HP (60% of the Hound's, 102 on Hard) and breaks off, heating up as it takes damage |
+| 🐞24 | (Mursal, log) Drones hit too hard: Gulls were 51% of all damage taken, 19 of 29 Saltline Zero runs ended "Killed by gull", 1 win in 29 | ✅ Tuned: Hard Gull bolt 10 → 8 (Saltline Zero 10.5 → 8.4); the sniper shot follows (42 → 37). Needs a new log |
+| 🐞25 | (Mursal) Gulls flew outside the fence, behind the backdrop ships and containers, and shot from where they could not be seen or hit | ✅ Fixed: Gull steering targets and positions are clamped to the fenced yard (x −36.5…28.5, z −28.5…26.5, 1 m tolerance). `07-regressions.js` runs patrolling and fighting Gulls at the edges and one spawned past the quay |
+| 🐞26 | (Mursal) Browser shortcuts fired while playing | ✅ Fixed: during play, Ctrl / Alt / Cmd combos, F-keys (not F11) and Backspace are blocked; in fullscreen the Keyboard Lock API also captures Ctrl+W / Ctrl+T etc. (Chrome, Edge); leaving or reloading mid-run asks first. Outside fullscreen the browser does not let a page block Ctrl+W, so the leave prompt is the safety net |
+| 🐞27 | (Mursal, screenshots) Guns not held right, "like 2 guns" | 🟡 Partly: B-90 showed the PAC-9's loose cartridge, now hidden. The double pistol did not reproduce on desktop or a phone-size viewport (default and custom guns render as one model in the hands); needs details on when it happens |
 
-Open issues: none known.
+Open issues: 🐞27 (double pistol), 1080p looks bad (needs details).
 ---
 
 ## 4. Next steps
@@ -258,6 +268,14 @@ Mursal tested it step by step on a real phone and confirmed it on 2026-12-08.
 | Shield Hound | Hound HP, front ±63° immune to bullets and melee, back ×1.6 | Forces a flank, a frag, or the takedown; the back bonus pays off the flank |
 | Sniper drone | 36 HP, 30 m orbit, 1.35 s tracking laser + 0.3 s lock, 34 dmg (×(bolt dmg / 7)^0.6: 42 on Hard), 4.5–6.5 s cooldown | One big readable hit instead of chip damage; standing still is punished, moving or cover is safe |
 | Mine-layer | 120 HP, a mine per 5 m, 4 per layer, 10 total, 2.2 m trigger, 0.55 s fuse, 4.5 m blast, 120 dmg (player takes half, ×(shot dmg / 5)^0.5) | Sprinting through gets you out of the blast; walking in costs about half your health on Hard |
+
+**2026-12-09, Mursal, run log (36 runs, all Hard, touch)**
+| Finding | Change |
+|---|---|
+| Saltline Zero won 1 of 29; median death about 50 s; Gulls 51% of damage | Hard Gull bolt 10 → 8 |
+| Shield Hound killed only 4 times in 4 runs, "can't kill them with ammo" | Plate breaks after 102 damage (4 B-90 hits) |
+| Sniper hits 43 each, 2 hits in 4 runs | Follows the Gull bolt: 37 |
+| Skiff needs 10 trigger pulls per Hound | Not changed yet; check after the Gull change |
 
 **2026-12-07, Mursal, Galaxy S25 Ultra (mobile build)**
 - Editor panel covered buttons so they could not be moved → 🐞9, fixed

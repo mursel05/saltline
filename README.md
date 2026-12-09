@@ -63,6 +63,7 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `28-stats.js` | Run log (localStorage `saltline.runs`, last 200 runs), Stats screen, Export/Copy | `SLStats` |
 | `29-throwables.js` | Frag and smoke grenades: counts, cooking, flight and bounces, smoke clouds that block enemy sight, HUD counter | `SLThrow` |
 | `30-variants.js` | Enemy variants on the Gull and Hound pools: Shield Hound, sniper drone, mine-layer and its mines; which ops and Holdout waves get them | `SLVariants` |
+| `31-perf.js` | Performance overlay (FPS, frame time, main-thread load, JS heap, draw calls, render resolution), toggled in Settings and saved in `saltline.perf` | `SLPerf` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 The tuning constants in `15-menu.js`:
@@ -142,7 +143,7 @@ Keyboard: Q/E lean, F interact (hold), X or Tab swap, V or middle mouse melee, G
 Grenades (`SPEC` in `29-throwables.js`): two frags and two smokes per op; an ammo pickup gives one back (frag first). Frag: 3 s fuse that starts when you press, so holding cooks it and holding past 3 s sets it off in your hand; 200 damage at the centre falling off to 0 at 7 m, needs line of sight, hurts you at half strength, sets off barrels. Smoke: pops 1.2 s after the throw, grows to a 4.4 m cloud for 12 s; enemies cannot see through or out of it (`SLThrow.blocks` in the perception check of `13-enemies.js`). The gun lowers while you throw, so you cannot fire, aim, sprint, reload or melee until it comes back.
 
 Enemy variants (`SPEC` in `30-variants.js`). They reuse the Gull and Hound pools and AI; `SLVariants.assign` turns every Nth spawn of the base type into a variant, from `mods.variants` in an op (`{ shield: 3 }` = every third Hound) or from `HOLDOUT` by wave.
-- **Shield Hound** (Dockworker, Kennel Master, Black Water, Saltline Zero; Holdout from wave 3): a plate on the turret blocks bullets and melee from the front (about 60° each side of where the turret points); hits from behind do ×1.6. Explosions and the takedown from behind ignore the shield. Flank it or throw a frag.
+- **Shield Hound** (Dockworker, Kennel Master, Black Water, Saltline Zero; Holdout from wave 3): a plate on the turret blocks bullets and melee from the front (about 60° each side of where the turret points); hits from behind do ×1.6. The plate has 60% of a Hound's HP (102 on Hard, 4 B-90 hits) and breaks off; after that it is a plain Hound. Explosions and the takedown from behind ignore the shield.
 - **Sniper drone** (Storm Surge, Iron Gulls, Saltline Zero; Holdout from wave 4): holds 30 m out and high, never fires bolts. When it sees you it shows a red laser for 1.35 s that tracks you with a lag, freezes and flickers for 0.3 s, then fires one 34-damage shot along it (42 on Hard). Breaking line of sight or smoke cancels it; moving during the freeze dodges it. 36 HP.
 - **Mine-layer** (Last Light, Blackout, Black Water; Holdout from wave 5): Hound with a mine rack, drops a mine every 5 m it walks (4 per layer, 10 on the map). Mines arm after 1.2 s, beep for 0.55 s when you come within 2.2 m, then blow (4.5 m radius). Shoot one, or let a blast within 2.6 m chain it. 120 HP.
 

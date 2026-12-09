@@ -553,3 +553,5 @@ html, body { overscroll-behavior: none; }
 .sl-stats-bars b, .sl-stats-list b { margin-left: auto; font-weight: 600; }
 .sl-stats-list span { color: var(--bone-dim); }
 @media (max-width: 640px) { .sl-stats-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sl-stats-cols { grid-template-columns: 1fr; } }
+.sl-perf { position: absolute; top: calc(8px + var(--sat)); right: max(10px, var(--sar)); z-index: 45; padding: 6px 8px; background: rgba(8, 10, 12, .62); border-left: 2px solid var(--signal); color: var(--bone); font: 500 10px/1.45 var(--f-mono); white-space: pre; pointer-events: none; text-shadow: none; }
+.sl-perf[hidden] { display: none; }
