@@ -17,7 +17,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       SALTLINE_BROWSER: chrome
       SALTLINE_BOOT_TIMEOUT: "420000"

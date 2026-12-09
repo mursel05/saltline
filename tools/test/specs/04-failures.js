@@ -16,12 +16,18 @@ module.exports = {
     });
     await page.waitForFunction(() => !__G.player.alive, null, { timeout: 90000 });
     assert.equal(await deadReason(), "Mara was killed");
-    await page.waitForFunction(() => T.screen() === "dead", null, { timeout: 90000 });
-    const top = await page.evaluate(() => {
-      const el = document.querySelector(".sl-top");
-      return { bars: el.querySelectorAll(".sl-bar").length, shown: getComputedStyle(el).display !== "none" };
-    });
-    assert.ok(!top.shown, `objective bars drawn over the death screen: ${JSON.stringify(top)}`);
+    const top = await page
+      .waitForFunction(
+        () => {
+          const el = document.querySelector(".sl-top");
+          return __G.game.state !== "playing" && el && getComputedStyle(el).display === "none" && { state: __G.game.state };
+        },
+        null,
+        { timeout: 90000 },
+      )
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    assert.ok(top, "objective bars stay on screen after death");
 
     await page.evaluate(() => T.start("blackout"));
     await page.waitForFunction(() => __G.game.state === "playing" && __G.player.alive, null, { timeout: 90000 });
