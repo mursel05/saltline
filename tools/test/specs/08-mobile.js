@@ -83,6 +83,19 @@ module.exports = {
     await page.tap('.sl-tedit [data-te="min"]');
     assert.ok(await page.isVisible(".sl-tedit-bar .seg"), "expand did not restore the panel");
     notes.push("panel drags off a covered button; minimize/expand work");
+    await page.tap('.sl-tedit [data-stickmode="fixed"]');
+    assert.ok(await page.isVisible(".sl-tedit .t-stickpad"), "Fixed stick did not show the stick in the editor");
+    assert.equal(await page.isVisible(".sl-tedit-zone"), false, "the floating zone should hide in fixed mode");
+    await page.tap('.sl-tedit [data-te="min"]');
+    const pad = await center(page, ".sl-tedit .t-stickpad");
+    const padFree = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest(".t-stickpad"), pad);
+    assert.ok(padFree, "test setup: the stick is covered in the editor");
+    await drag(cdp, pad, { x: 180, y: 260 });
+    await page.tap('.sl-tedit [data-te="min"]');
+    const stick = await page.evaluate(() => ({ mode: SLMobile.state.stick, pos: SLMobile.state.custom.landscape.stick }));
+    assert.equal(stick.mode, "fixed");
+    assert.ok(stick.pos && Math.abs(stick.pos.x * W - 180) <= 4 && Math.abs(stick.pos.y * H - 260) <= 4, `stick saved at ${JSON.stringify(stick.pos)}`);
+    notes.push("editor: Fixed stick mode, stick dragged and saved");
     await page.tap('.sl-tedit [data-te="done"]');
     assert.equal(await page.$(".sl-tedit"), null, "editor did not close");
     notes.push(`editor drag saved fire at (${Math.round(saved.x * W)}, ${Math.round(saved.y * H)})`);
@@ -112,6 +125,22 @@ module.exports = {
     assert.ok(fire.w > 86 * 1.25, `fire size ${fire.w}`);
     assert.equal(style, "0.6");
     notes.push(`layout persists after reload (fire ${Math.round(fire.w)} px, opacity ${style})`);
+
+    const ring = await page.evaluate(() => {
+      const el = document.querySelector(".touch.on .t-stick");
+      const r = el.querySelector(".t-ring").getBoundingClientRect();
+      return { on: el.classList.contains("on") && el.classList.contains("fixed"), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    assert.ok(ring.on, "fixed stick is not shown during play");
+    assert.ok(Math.abs(ring.x - 180) <= 5 && Math.abs(ring.y - 260) <= 5, `fixed stick at ${ring.x},${ring.y}`);
+    await touch(cdp, "touchStart", 195, 262);
+    await touch(cdp, "touchMove", 240, 262);
+    const moveX = await page.evaluate(() => __G.input.move.x);
+    await touch(cdp, "touchEnd");
+    assert.ok(moveX > 0.6, `pushing the fixed stick right gave move.x ${moveX}`);
+    const after = await page.evaluate(() => document.querySelector(".touch.on .t-stick").classList.contains("on"));
+    assert.ok(after, "fixed stick hid after the thumb lifted");
+    notes.push("fixed stick stays at its saved spot, pushing it moves the player");
 
     const lean = await center(page, ".t-leanR");
     await touch(cdp, "touchStart", lean.x, lean.y);

@@ -30,6 +30,10 @@ function gE(n) {
     crouch: !1,
     lean: 0,
     stickRight: !1,
+    stick: { mode: "float", x: 0.14, y: 0.7, s: 1, o: null },
+    setStick(ne) {
+      ((m.stick = { ...m.stick, ...ne }), I < 0 && oe());
+    },
     touchModes: { ads: "tap", lean: "hold", crouch: "tap" },
     locked: !1,
     touch: !1,
@@ -299,14 +303,26 @@ function gE(n) {
     m.touch ||
       ((m.touch = !0),
       S(),
-      R || (R = J()),
+      R || ((R = J()), oe()),
       R.root.classList.toggle("on", r),
       document.documentElement.classList.add("is-touch"),
       x("touch"),
       d("touch"));
   }
+  function stickAt(ne, ye) {
+    let Te = m.stick;
+    R &&
+      ((R.stick.style.transform = `translate3d(${ne}px,${ye}px,0) scale(${Te.s || 1})`),
+      (R.stick.style.opacity = Te.o != null ? String(Te.o) : ""));
+  }
   function oe() {
-    ((I = -1), (k = C = 0), R && R.stick.classList.remove("on"));
+    ((I = -1), (k = C = 0));
+    if (!R) return;
+    let ne = m.stick.mode === "fixed";
+    (R.nub.style.transform = "translate3d(0,0,0)",
+      R.stick.classList.toggle("on", ne),
+      R.stick.classList.toggle("fixed", ne),
+      ne && stickAt(m.stick.x * innerWidth, m.stick.y * innerHeight));
   }
   (addEventListener(
     "touchstart",
@@ -319,17 +335,20 @@ function gE(n) {
       "touchstart",
       (ne) => {
         if ((ne.preventDefault(), !!r))
-          for (let ye of ne.changedTouches)
-            (m.stickRight ? ye.clientX > innerWidth * 0.55 : ye.clientX < innerWidth * 0.45) && I < 0
+          for (let ye of ne.changedTouches) {
+            let fx = m.stick.mode === "fixed",
+              cx = m.stick.x * innerWidth,
+              cy = m.stick.y * innerHeight,
+              near = fx && Math.hypot(ye.clientX - cx, ye.clientY - cy) < x1 * (m.stick.s || 1) * 1.7;
+            (near || (m.stickRight ? ye.clientX > innerWidth * 0.55 : ye.clientX < innerWidth * 0.45)) && I < 0
               ? ((I = ye.identifier),
-                (L = ye.clientX),
-                (U = ye.clientY),
+                (L = fx ? cx : ye.clientX),
+                (U = fx ? cy : ye.clientY),
                 (k = C = 0),
-                R &&
-                  ((R.stick.style.transform = `translate3d(${L}px,${U}px,0)`),
-                  (R.nub.style.transform = "translate3d(0,0,0)"),
-                  R.stick.classList.add("on")))
+                R && (stickAt(L, U), (R.nub.style.transform = "translate3d(0,0,0)"), R.stick.classList.add("on")),
+                fx && moveStick(ye.clientX, ye.clientY))
               : A < 0 && ((A = ye.identifier), (F = ye.clientX), (H = ye.clientY));
+          }
       },
       { passive: !1 },
     ),
@@ -338,18 +357,22 @@ function gE(n) {
       (ne) => {
         if ((ne.preventDefault(), !!r))
           for (let ye of ne.changedTouches)
-            if (ye.identifier === I) {
-              let Te = ye.clientX - L,
-                Re = ye.clientY - U,
-                Ue = Math.hypot(Te, Re);
-              (Ue > x1 && ((Te *= x1 / Ue), (Re *= x1 / Ue)),
-                (k = Te / x1),
-                (C = -Re / x1),
-                R && (R.nub.style.transform = `translate3d(${Te.toFixed(1)}px,${Re.toFixed(1)}px,0)`));
-            } else ye.identifier === A && (G(ye.clientX - F, ye.clientY - H), (F = ye.clientX), (H = ye.clientY));
+            if (ye.identifier === I) moveStick(ye.clientX, ye.clientY);
+            else ye.identifier === A && (G(ye.clientX - F, ye.clientY - H), (F = ye.clientX), (H = ye.clientY));
       },
       { passive: !1 },
     ));
+  function moveStick(ne, ye) {
+    let sc = m.stick.s || 1,
+      rad = x1 * sc,
+      Te = ne - L,
+      Re = ye - U,
+      Ue = Math.hypot(Te, Re);
+    (Ue > rad && ((Te *= rad / Ue), (Re *= rad / Ue)),
+      (k = Te / rad),
+      (C = -Re / rad),
+      R && (R.nub.style.transform = `translate3d(${(Te / sc).toFixed(1)}px,${(Re / sc).toFixed(1)}px,0)`));
+  }
   let ee = (ne) => {
     for (let ye of ne.changedTouches) ye.identifier === I ? oe() : ye.identifier === A && (A = -1);
   };

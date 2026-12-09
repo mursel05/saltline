@@ -539,6 +539,20 @@ function Dg(n, e, t = {}) {
   for (let P of [-6.095, 6.095])
     for (let D of [-1.22, 1.22]) ue(u, Pe(D - 0.08, me, P - 0.08, D + 0.08, fe, P + 0.08), [0.7, 0.62, 0.6]);
   for (let P of [-0.8, -0.3, 0.3, 0.8]) ue(h, dt([P, me + 0.08, 6.1], [P, fe - 0.08, 6.1], 0.02, 5));
+  v.push({ min: [js - 1.3, 20.7 + me - 0.05, -6.2], max: [js + 1.3, 20.7 - de + 0.1, 6.2], noNav: !0 });
+  for (let P of [r0, rs])
+    for (let [D, B] of [
+      [3.6, 4.6],
+      [12.5, 13.5],
+      [22.8, 23.8],
+    ])
+      v.push({ min: [P - 0.45, D, -Li + 0.6], max: [P + 0.45, B, Li - 0.6], noNav: !0 });
+  for (let P of [-Li, Li])
+    v.push(
+      { min: [r0 + 0.6, 12.5, P - 0.45], max: [rs - 0.6, 13.5, P + 0.45], noNav: !0 },
+      { min: [r0 + 0.6, 22.95, P - 0.35], max: [rs - 0.6, 23.7, P + 0.35], noNav: !0 },
+    );
+  for (let P of [-Cn, Cn]) v.push({ min: [Po, kv, P - 0.45], max: [Zi, Qn, P + 0.45], noNav: !0 });
   let ce = q.build({ cast: !0, recv: !0 });
   return (
     ce.position.set(js, 20.7, 0),

@@ -67,7 +67,6 @@ function hT(n, e) {
         <div class="m-actions">
           <button class="btn primary" data-act="deploy">Deploy</button>
           <button class="btn" data-act="settings">Settings</button>
-          <button class="btn m-only-narrow" data-act="controls">Controls</button>
         </div>
         <div class="m-pick">
           <label id="l-tm">Mode</label><div class="seg" role="group" aria-labelledby="l-tm">${uT.map((W) => `<button data-m="${W[0]}" aria-pressed="false">${W[1]}</button>`).join("")}</div>
@@ -91,7 +90,6 @@ function hT(n, e) {
       <div class="m-actions col">
         <button class="btn primary" data-act="resume">Resume</button>
         <button class="btn" data-act="settings">Settings</button>
-        <button class="btn" data-act="controls">Controls</button>
         <button class="btn" data-act="restart">Restart mission</button>
       </div>
     </section>

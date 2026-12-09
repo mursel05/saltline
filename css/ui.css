@@ -166,6 +166,7 @@ body { background: var(--ink); color: var(--bone); overflow: hidden; font-family
 .touch.on { display: block; }
 .t-stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .12s; }
 .t-stick.on { opacity: 1; }
+.t-stick:not(.on) { visibility: hidden; }
 .t-ring { position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; border: 1.5px solid rgba(232, 228, 218, .5); background: rgba(11, 13, 15, .18); }
 .t-nub { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: rgba(232, 228, 218, .3); border: 1.5px solid rgba(232, 228, 218, .7); }
 .t-btn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; border: 1.5px solid rgba(232, 228, 218, .55); background: rgba(11, 13, 15, .38); color: var(--bone);
@@ -480,6 +481,9 @@ html, body { overscroll-behavior: none; }
 
 .sl-tedit { position: absolute; inset: 0; z-index: 40; pointer-events: auto; background: rgba(8, 10, 12, .94); touch-action: none; }
 .sl-tedit-zone { position: absolute; left: 0; top: 0; bottom: 0; width: 45%; border-right: 1px dashed rgba(232, 228, 218, .25); display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(28px + var(--sab)); pointer-events: none; }
+.sl-tedit .t-stickpad { width: 116px; height: 116px; left: 14%; top: 70%; transform: translate(-50%, -50%); display: none; border-style: dashed; background: rgba(11, 13, 15, .18); font-size: 10px; letter-spacing: .16em; }
+.sl-tedit.stick-fixed .t-stickpad { display: block; }
+.sl-tedit.stick-fixed .sl-tedit-zone { display: none; }
 .sl-tedit.stick-right .sl-tedit-zone { left: auto; right: 0; border-right: 0; border-left: 1px dashed rgba(232, 228, 218, .25); }
 .sl-tedit-zone span { font: 500 10px/1 var(--f-label); letter-spacing: .26em; text-transform: uppercase; color: var(--steel); }
 .sl-tedit-touch { z-index: 1; }

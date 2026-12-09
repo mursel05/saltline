@@ -1,8 +1,13 @@
 const SLMobile = (() => {
   const KEY = "saltline.touch";
   const IDS = ["fire", "ads", "jump", "reload", "swap", "interact", "crouch", "melee", "frag", "smoke", "pause", "leanL", "leanR"];
-  const LABELS = { fire: "FIRE", ads: "AIM", reload: "RLD", swap: "SWAP", jump: "JUMP", interact: "USE", crouch: "CROUCH", melee: "MELEE", frag: "FRAG", smoke: "SMOKE", pause: "II", leanL: "◂", leanR: "▸" };
-  const CLASSES = { leanL: "t-lean t-leanL", leanR: "t-lean t-leanR" };
+  const LABELS = { stick: "MOVE", fire: "FIRE", ads: "AIM", reload: "RLD", swap: "SWAP", jump: "JUMP", interact: "USE", crouch: "CROUCH", melee: "MELEE", frag: "FRAG", smoke: "SMOKE", pause: "II", leanL: "◂", leanR: "▸" };
+  const CLASSES = { leanL: "t-lean t-leanL", leanR: "t-lean t-leanR", stick: "t-stickpad" };
+  const EDIT_IDS = [...IDS, "stick"];
+  const STICK_MODES = [
+    ["float", "Floating stick"],
+    ["fixed", "Fixed stick"],
+  ];
   const PRESETS = [
     ["default", "Default"],
     ["left", "Left-handed"],
@@ -22,7 +27,7 @@ const SLMobile = (() => {
     frag: [0.78, 0.32],
     smoke: [0.88, 0.32],
   };
-  const NAMES = { leanL: "Lean left", leanR: "Lean right", ads: "Aim", reload: "Reload", interact: "Use", melee: "Melee", frag: "Frag grenade", smoke: "Smoke grenade", pause: "Pause" };
+  const NAMES = { stick: "Move stick", leanL: "Lean left", leanR: "Lean right", ads: "Aim", reload: "Reload", interact: "Use", melee: "Melee", frag: "Frag grenade", smoke: "Smoke grenade", pause: "Pause" };
   const MODES = { ads: "tap", lean: "hold", crouch: "tap" };
   const START_ACTS = new Set(["deploy", "retry", "redeploy", "restart", "resume"]);
   const SIZE = [0.6, 1.6];
@@ -39,7 +44,7 @@ const SLMobile = (() => {
   let applyQueued = false;
 
   function fresh() {
-    return { preset: "default", autoFs: true, modes: { ...MODES }, custom: { landscape: {}, portrait: {} } };
+    return { preset: "default", autoFs: true, stick: "float", modes: { ...MODES }, custom: { landscape: {}, portrait: {} } };
   }
 
   function load() {
@@ -49,11 +54,12 @@ const SLMobile = (() => {
       if (raw && typeof raw === "object") {
         if (PRESETS.some((p) => p[0] === raw.preset)) s.preset = raw.preset;
         if (typeof raw.autoFs === "boolean") s.autoFs = raw.autoFs;
+        if (raw.stick === "fixed" || raw.stick === "float") s.stick = raw.stick;
         if (raw.modes && typeof raw.modes === "object")
           for (const k in MODES) if (raw.modes[k] === "hold" || raw.modes[k] === "tap") s.modes[k] = raw.modes[k];
         for (const o of ["landscape", "portrait"]) {
           const c = raw.custom && raw.custom[o];
-          if (c && typeof c === "object") for (const id of IDS) if (c[id]) s.custom[o][id] = clean(c[id]);
+          if (c && typeof c === "object") for (const id of EDIT_IDS) if (c[id]) s.custom[o][id] = clean(c[id]);
         }
       }
     } catch {}
@@ -153,9 +159,10 @@ const SLMobile = (() => {
     const base = basePositions(preset);
     const custom = st.custom[o] || {};
     const out = {};
-    for (const id of IDS) {
+    const stickHome = preset === "left" ? [0.86, 0.7] : [0.14, 0.7];
+    for (const id of EDIT_IDS) {
       const c = custom[id] || {};
-      const pos = c.x != null ? [c.x, c.y] : base[id] || null;
+      const pos = c.x != null ? [c.x, c.y] : base[id] || (id === "stick" ? stickHome : null);
       out[id] = { pos, s: c.s != null ? c.s : 1, o: c.o != null ? c.o : null };
     }
     return out;
@@ -181,9 +188,15 @@ const SLMobile = (() => {
   function applyAll() {
     applyQueued = false;
     const root = document.querySelector("#ui > .touch:not(.sl-tedit-touch)") || document.querySelector(".touch:not(.sl-tedit-touch)");
-    if (root) paint(root, layoutFor(orient()));
-    if (n && n.input) ((n.input.stickRight = st.preset === "left"), (n.input.touchModes = { ...st.modes }));
+    const layout = layoutFor(orient());
+    if (root) paint(root, layout);
+    if (n && n.input) ((n.input.stickRight = st.preset === "left"), (n.input.touchModes = { ...st.modes }), pushStick(layout));
     if (editor) (editor.refresh(), editor.onResize());
+  }
+
+  function pushStick(layout) {
+    const l = layout.stick;
+    n.input.setStick && n.input.setStick({ mode: st.stick, x: l.pos[0], y: l.pos[1], s: l.s, o: l.o });
   }
 
   function queueApply() {
@@ -214,10 +227,11 @@ const SLMobile = (() => {
     wrap.setAttribute("aria-label", "Edit touch layout");
     wrap.innerHTML = `
       <div class="sl-tedit-zone"><span>Move stick</span></div>
-      <div class="touch on sl-tedit-touch">${IDS.map(btnHTML).join("")}</div>
+      <div class="touch on sl-tedit-touch">${EDIT_IDS.map(btnHTML).join("")}</div>
       <div class="sl-tedit-bar">
         <div class="sl-tedit-head" title="Drag to move this panel"><i class="sl-tedit-grip" aria-hidden="true"></i><b>Touch layout</b><span data-f="orient"></span><button type="button" class="sl-tedit-min" data-te="min" aria-label="Minimize panel" aria-expanded="true">–</button></div>
         <div class="seg" role="group" aria-label="Preset">${PRESETS.map((p) => `<button type="button" data-preset="${p[0]}" aria-pressed="false">${p[1]}</button>`).join("")}</div>
+        <div class="seg" role="group" aria-label="Move stick">${STICK_MODES.map((p) => `<button type="button" data-stickmode="${p[0]}" aria-pressed="false">${p[1]}</button>`).join("")}</div>
         <p class="sl-tedit-hint" data-f="hint">${HINT}</p>
         <div class="sl-tedit-sel" hidden>
           <div class="slider"><label for="te-size">Size</label><input id="te-size" type="range" min="${SIZE[0] * 100}" max="${SIZE[1] * 100}" step="5"><output data-o="size"></output></div>
@@ -274,6 +288,9 @@ const SLMobile = (() => {
       q('[data-f="orient"]').textContent = o === "landscape" ? "Landscape" : "Portrait";
       for (const b of wrap.querySelectorAll("[data-preset]")) b.setAttribute("aria-pressed", String(b.dataset.preset === st.preset));
       wrap.classList.toggle("stick-right", st.preset === "left");
+      wrap.classList.toggle("stick-fixed", st.stick === "fixed");
+      for (const b of wrap.querySelectorAll("[data-stickmode]")) b.setAttribute("aria-pressed", String(b.dataset.stickmode === st.stick));
+      selected === "stick" && st.stick !== "fixed" && (selected = null);
       const layout = layoutFor(o);
       paint(stage, layout);
       for (const b of stage.querySelectorAll(".t-btn")) b.classList.toggle("sel", b.dataset.a === selected);
@@ -343,6 +360,12 @@ const SLMobile = (() => {
     wrap.addEventListener("click", (e) => {
       const p = e.target.closest("[data-preset]");
       if (p) return setPreset(p.dataset.preset);
+      const sm = e.target.closest("[data-stickmode]");
+      if (sm) {
+        st.stick = sm.dataset.stickmode === "fixed" ? "fixed" : "float";
+        save();
+        return applyAll();
+      }
       const a = e.target.closest("[data-te]");
       if (!a) return;
       if (a.dataset.te === "min") {
@@ -358,6 +381,7 @@ const SLMobile = (() => {
       }
       if (a.dataset.te === "reset") {
         selected = null;
+        st.stick = "float";
         setPreset("default");
       } else closeEditor();
     });
@@ -532,7 +556,7 @@ const SLMobile = (() => {
 
   function init(ctx) {
     n = ctx;
-    if (n.input) ((n.input.stickRight = st.preset === "left"), (n.input.touchModes = { ...st.modes }));
+    if (n.input) ((n.input.stickRight = st.preset === "left"), (n.input.touchModes = { ...st.modes }), pushStick(layoutFor(orient())));
     n.events.on("input:touchui", () => applyAll());
     n.events.on("game:state", () => {
       if (gameState() !== "paused") pausedByRotate = false;
@@ -569,6 +593,11 @@ const SLMobile = (() => {
     setMode(k, v) {
       if (!(k in MODES) || (v !== "hold" && v !== "tap")) return;
       st.modes[k] = v;
+      save();
+      applyAll();
+    },
+    setStickMode(m) {
+      st.stick = m === "fixed" ? "fixed" : "float";
       save();
       applyAll();
     },
