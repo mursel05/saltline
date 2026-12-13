@@ -19,7 +19,7 @@ Saltline Terminal's security AI has locked down the port and turned its machines
 
 | | |
 |---|---|
-| ![The deck of the cargo ship](docs/screenshots/ship.jpg) | ![A boss fight in the yard](docs/screenshots/boss.jpg) |
+| ![Between the containers on the cargo ship](docs/screenshots/ship.jpg) | ![The Mastiff, a boss, on the ship](docs/screenshots/boss.jpg) |
 
 ## Controls
 
