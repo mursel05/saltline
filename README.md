@@ -1,6 +1,6 @@
 # Saltline
 
-Browser FPS on a procedurally generated container port. There's no build step: open `index.html` directly. The scripts are classic `<script>` tags that share one global scope, loaded in the order `index.html` lists them. `99-boot.js` must stay last.
+Browser FPS on a procedurally generated container port and a cargo ship at sea. There's no build step: open `index.html` directly. The scripts are classic `<script>` tags that share one global scope, loaded in the order `index.html` lists them. `99-boot.js` must stay last.
 
 ## Run
 
@@ -8,7 +8,7 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
-- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`, `throwables`, `variants`, `stealth`, `holdout-bosses`, `player-reports`, `briefing`, `cues`, `weld`, `scope`); `npm run test:dist` builds and checks the single file.
+- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`, `throwables`, `variants`, `stealth`, `holdout-bosses`, `player-reports`, `briefing`, `cues`, `weld`, `scope`, `areas`, `ship`, `ship-ops`); `npm run test:dist` builds and checks the single file.
 - Plan and status: [ROADMAP.md](ROADMAP.md).
 - Tools: `node tools/accuracy.js [gunId...]` prints hit % and camera climb per gun while holding fire (standing, walking, hip, aimed); `node tools/boss-shots.js <outDir> [names...]` renders boss screenshots with the AI frozen; `node tools/analyze.js <saltline-log.json> [--diff=hard]` turns a log exported from the in-game Stats screen into a balance report (win rate and losses per op, task durations, per-gun hit %, trigger pulls and seconds to kill each enemy type, damage taken by source, flags).
 - URL params:
@@ -52,7 +52,7 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `16-director.js` | Mission/holdout flow, waves, relay cutting, debrief; binds `SLMissions` | `pT`, `finishObjectives`, `missionFail` |
 | `18-gun-models.js` | Procedural models for the 7 new guns | `SLGeo`, `SLGunModels` |
 | `19-arsenal.js` | Gun table (stats, model, tint, unlock) and equip logic | `SLArsenal.GUNS`, `equip` |
-| `20-operations.js` | 10 operations (tasks, weather, enemy mix, par, time limit), extra relay sites D–H, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
+| `20-operations.js` | 13 operations (area, tasks, weather, enemy mix, par, time limit), extra relay sites D–H in the yard and 1–3 on the ship, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
 | `21-campaign.js` | Progress (localStorage `saltline.campaign.v1`), unlocks, home screen, operation select, loadout, debrief | `SLCampaign` |
 | `22-missions.js` | Task runner and the original task types: relays, fuel, hostage, uplink/defend, charges, boss | `SLMissions` |
 | `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses | `SLBosses` |
@@ -68,10 +68,13 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `36-install.js` | Install app button and the steps for browsers without a prompt | `SLInstall` |
 | `37-people.js` | Hostage models (head, face texture, body) | `SLPeople.build` |
 | `38-governor.js` | Measures the screen's refresh rate and adjusts resolution and preset to hold it; loads the saved preset at boot | `SLGovernor` |
-| `39-briefing.js` | Map on the op card: yard outline from the level boxes, pins numbered like the objectives | `SLBriefing` |
+| `39-briefing.js` | Map on the op card for both areas: the yard from the level boxes, the ship from `SLShip.outline()`, pins numbered like the objectives | `SLBriefing` |
 | `40-cues.js` | Boss music loop, a cue for the next objective, hostage voices (all synthesised) | `SLCues` |
 | `41-weld.js` | Merges identical vertices after static geometry, enemies and the skyline are built | `SLWeld` |
 | `42-scope.js` | Magnifying scope: view angle, aim speed, scope picture, when the gun model hides | `SLScope` |
+| `43-areas.js` | The two play areas and the swap between them: one is built at a time, the other is disposed. A failed build brings the previous area back | `SLAreas.ensure(id)`, `register`, `current`, `exit` |
+| `44-ship-deck.js` | The Kittiwake: hull, containers, crane, rails, spawns, nav shape, sway | `SLShip`, `SPOTS`, `outline` |
+| `45-ship-interior.js` | Crew block of the ship: rooms, doors, stairs, bridge | `SLShipInterior.build` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 The tuning constants in `15-menu.js`:
@@ -85,8 +88,9 @@ The tuning constants in `15-menu.js`:
 
 ## Campaign
 
-- Title: **Campaign** opens the operation select (objectives, threats, conditions, loadout, difficulty, Deploy). **Holdout** opens its own loadout screen, then starts endless waves with a boss every fifth one. Esc or pad B goes back.
-- Clearing an operation unlocks the next one.
+- Title: **Campaign** opens the operation select (objectives, threats, conditions, loadout, difficulty, Deploy). **Holdout** opens its own loadout screen with a Yard / Ship choice (each keeps its own best score), then starts endless waves with a boss every fifth one. Esc or pad B goes back.
+- Clearing an operation unlocks the next one. Saves from before Act IV that had already reached Saltline Zero keep it unlocked.
+- Operations 10–12 play on the ship. Deploy loads the other area behind the loading screen; if that fails, the game returns to the title with a message.
 - A gun unlocks when the number of cleared operations reaches its `unlock` value:
 
   | Operations cleared | Guns unlocked |
@@ -116,6 +120,7 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 |---|---|
 | `id`, `name`, `clock` | Identity and in-game time |
 | `tasks` | Ordered list of task specs (see below) |
+| `area` (optional) | `"ship"`; the yard when left out |
 | `premise`, `card`, `brief` | Briefing text |
 | `par` | `[fastSeconds, okSeconds]` |
 | `debrief` | Debrief title |
@@ -151,15 +156,15 @@ Keyboard: Q/E lean, F interact (hold), X or Tab swap, V or middle mouse melee, G
 Grenades (`SPEC` in `29-throwables.js`): two frags and two smokes per op; an ammo pickup gives one back (frag first). Frag: 3 s fuse that starts when you press, so holding cooks it and holding past 3 s sets it off in your hand; 200 damage at the centre falling off to 0 at 7 m, needs line of sight, hurts you at half strength, sets off barrels. Smoke: pops 1.2 s after the throw, grows to a 4.4 m cloud for 12 s; enemies cannot see through or out of it (`SLThrow.blocks` in the perception check of `13-enemies.js`). The gun lowers while you throw, so you cannot fire, aim, sprint, reload or melee until it comes back.
 
 Enemy variants (`SPEC` in `30-variants.js`). They reuse the Gull and Hound pools and AI; `SLVariants.assign` turns every Nth spawn of the base type into a variant, from `mods.variants` in an op (`{ shield: 3 }` = every third Hound) or from `HOLDOUT` by wave.
-- **Shield Hound** (Dockworker, Kennel Master, Black Water, Saltline Zero; Holdout from wave 3): a plate on the turret blocks bullets and melee from the front (about 60° each side of where the turret points); hits from behind do ×1.6. The plate has 60% of a Hound's HP (102 on Hard, 4 B-90 hits) and breaks off; after that it is a plain Hound. Explosions and the takedown from behind ignore the shield.
-- **Sniper drone** (Storm Surge, Iron Gulls, Saltline Zero; Holdout from wave 4): holds 30 m out and high, never fires bolts. When it sees you it shows a red laser for 1.35 s that tracks you with a lag, freezes and flickers for 0.3 s, then fires one 34-damage shot along it (42 on Hard). Breaking line of sight or smoke cancels it; moving during the freeze dodges it. 36 HP.
-- **Mine-layer** (Last Light, Blackout, Black Water; Holdout from wave 5): Hound with a mine rack, drops a mine every 5 m it walks (4 per layer, 10 on the map). Mines arm after 1.2 s, beep for 0.55 s when you come within 2.2 m, then blow (4.5 m radius). Shoot one, or let a blast within 2.6 m chain it. 120 HP.
+- **Shield Hound** (Dockworker, Kennel Master, Black Water, Passenger, Sink the Signal, Saltline Zero; Holdout from wave 3): a plate on the turret blocks bullets and melee from the front (about 60° each side of where the turret points); hits from behind do ×1.6. The plate has 60% of a Hound's HP (102 on Hard, 4 B-90 hits) and breaks off; after that it is a plain Hound. Explosions and the takedown from behind ignore the shield.
+- **Sniper drone** (Storm Surge, Iron Gulls, Quiet Boarding, Saltline Zero; Holdout from wave 4): holds 30 m out and high, never fires bolts. When it sees you it shows a red laser for 1.35 s that tracks you with a lag, freezes and flickers for 0.3 s, then fires one 34-damage shot along it (42 on Hard). Breaking line of sight or smoke cancels it; moving during the freeze dodges it. 36 HP.
+- **Mine-layer** (Last Light, Blackout, Black Water, Sink the Signal; Holdout from wave 5): Hound with a mine rack, drops a mine every 5 m it walks (4 per layer, 10 on the map). Mines arm after 1.2 s, beep for 0.55 s when you come within 2.2 m, then blow (4.5 m radius). Shoot one, or let a blast within 2.6 m chain it. 120 HP.
 
 Melee (`MELEE` in `12-weapons.js`, hit test `combat.playerMelee`): rifle-butt strike, 75 damage, 2.3 m reach in a cone, 0.75 s cooldown, blocks fire and aim while it plays. An unaware Hound (not engaging) struck from behind dies in one hit. Bosses take normal melee damage. Settings › Touch aim / Touch peek / Touch crouch choose Hold or Tap to toggle. Settings › Touch buttons › Edit layout moves and resizes every button (presets: Default, Left-handed, Claw; saved per orientation); drag the editor panel by its title or minimize it to reach buttons under it. The move stick is in the editor too: Floating (appears where your thumb lands in the left zone) or Fixed (always shown at the spot you drag it to, with its own size and opacity). Controls live in Settings › Controls; there is no separate Controls button.
 
 Reload: an empty gun reloads by itself; tapping fire during a reload cancels it and shoots when rounds are left.
 
-Stealth (`SPEC` in `32-stealth.js`): most ops start with the yard unaware. Loud shots, explosions, a machine that reports you, or a body found raise the alarm and call in more machines. Suppressed guns, crouching, smoke and takedowns from behind keep it quiet.
+Stealth (`SPEC` in `32-stealth.js`): most ops start with the machines unaware. Loud shots, explosions, a machine that reports you, or a body found raise the alarm and call in more machines. Suppressed guns, crouching, smoke and takedowns from behind keep it quiet.
 
 Graphics: the governor aims at the screen's refresh rate and lowers the render resolution first (down to 65%), then settles for 60 FPS, then drops the preset. Texture size is fixed at start, so Settings offers a restart after a preset change that needs other textures. Settings › Performance overlay shows FPS, refresh rate and resolution.
 
