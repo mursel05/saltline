@@ -1680,6 +1680,21 @@ function I6(n, e, t) {
   }
   return o6(fi(C0(hi(i, n, 22), 2.2), 1.6), n, o);
 }
+function alarmKlaxon(n) {
+  let i = new Float32Array(Math.floor(n * 3)),
+    s = 0,
+    o = 0;
+  for (let r = 0; r < i.length; r++) {
+    let a = r / n,
+      l = a % 1,
+      c = l < 0.62 ? Math.min(1, l / 0.03) * Math.min(1, (0.62 - l) / 0.06) : 0,
+      u = 392 + 130 * Math.min(1, l / 0.4);
+    ((s += (2 * Math.PI * u) / n), (o += (2 * Math.PI * u * 1.005) / n));
+    let f = Math.tanh(2.6 * (Math.sin(s) + 0.5 * Math.sin(2 * o) + 0.25 * Math.sin(3 * s)));
+    i[r] = f * c * (1 - a / 3.6) * 0.8;
+  }
+  return i;
+}
 function* z6(n, e, t) {
   let i = it(n, 4.2),
     s = t ? 0.93 : 1,
@@ -4319,6 +4334,7 @@ var hn = 44100,
     alert: { gen: sz, n: 2, sr: _n, peak: 0.5, bus: "world", max: 3, pri: 6, ref: 8, roll: 0.5 },
     explosion: { gen: I6, n: 2, sr: hn, peak: 0.95, bus: "world", max: 3, pri: 10, ref: 12, roll: 0.5 },
     explosion_big: { gen: z6, n: 2, sr: _n, peak: 0.97, bus: "world", max: 2, pri: 11, ref: 16, roll: 0.45 },
+    alarm: { gen: alarmKlaxon, n: 1, sr: _n, peak: 0.5, bus: "world", max: 1, pri: 9, ref: 6, roll: 0.5 },
     relay_cut: { gen: rz, n: 1, sr: _n, peak: 0.75, bus: "world", max: 2, pri: 8, ref: 6, roll: 0.5 },
     thunder: { gen: az, n: 2, sr: wu, peak: 0.8, bus: "dry", max: 2, pri: 6 },
     foghorn: { gen: lz, n: 1, sr: wu, peak: 0.5, bus: "world", max: 1, pri: 2 },

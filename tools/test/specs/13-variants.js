@@ -67,6 +67,7 @@ module.exports = {
     await page.evaluate(() => {
       SLCampaign.state.op = "first-light";
       __G.game.start({ skipIntro: true, mode: "mission" });
+      SLStealth.settle();
     });
     await frames(page, 3);
 

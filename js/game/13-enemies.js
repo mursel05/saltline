@@ -848,8 +848,9 @@ function XS(n, e, t, i) {
         o() < 0.5 && (rr.set(o() - 0.5, o(), o() - 0.5).normalize(), s.fx.sparks(d.pos, rr, 3))),
       d.loop && (d.loop.setPos(d.pos), d.loop.setPitch(Math.max(0.4, 1.25 - d.dieT * 0.4)), d.loop.setGain(0.5)),
       E &&
-        (s.fx.explosion(d.pos, 1.2),
-        s.combat && s.combat.explode && s.combat.explode(d.pos, gn.explodeRadius, gn.explodeDamage, "enemy"),
+        (SLStealth.crash(d) ||
+          (s.fx.explosion(d.pos, 1.2),
+          s.combat && s.combat.explode && s.combat.explode(d.pos, gn.explodeRadius, gn.explodeDamage, "enemy")),
         n.retire(d)));
   }
   function v(y) {
@@ -1975,20 +1976,23 @@ async function W5(n) {
         }
         if (((k.senseT -= C), k.senseT <= 0)) {
           k.senseT = 0.11 + e() * 0.08;
-          let H = !1;
+          let H = !1,
+            q = null;
           if (F.alive !== !1) {
             let N = F.eye || F.pos,
               Z = N.x - k.sensor.x,
               Q = N.y - k.sensor.y,
               W = N.z - k.sensor.z,
               J = Math.hypot(Z, Q, W);
-            if (J < Bi.sightRange) {
+            q = SLStealth.sense(k, J);
+            if (J < (q ? q.range : Bi.sightRange)) {
               let G = Math.hypot(Z, W) || 1e-4,
                 te = (Z * k.fwd.x + W * k.fwd.z) / G;
-              (k.mode === "engage" || te > $D || J < 3.5) && (H = n.physics.lineOfSight(k.sensor, N) && !SLThrow.blocks(k.sensor, N));
+              (k.mode === "engage" || te > (q ? q.cos : $D) || J < (q ? q.near : 3.5)) && (H = n.physics.lineOfSight(k.sensor, N) && !SLThrow.blocks(k.sensor, N));
             }
           }
           k.los = H;
+          k.needT = q ? q.time : 0;
         }
         (k.los
           ? ((k.seeT += C),
@@ -2001,11 +2005,11 @@ async function W5(n) {
           k.mode === "engage"
             ? (k.noSeeT > Bi.loseSight || F.alive === !1) &&
               ((k.mode = "search"), (k.modeT = Bi.searchTime + e() * 3), f.releaseToken(k))
-            : k.los && k.seeT > (k.mode === "patrol" ? A : A * 0.45)
+            : k.los && k.seeT > (k.needT || (k.mode === "patrol" ? A : A * 0.45))
               ? ((k.mode = "engage"),
                 (k.noSeeT = 0),
                 n.events.emit("enemy:alert", { enemy: k }),
-                f.rally(k.pos, 18, F.pos, k))
+                SLStealth.quiet ? SLStealth.spotted(k) : f.rally(k.pos, 18, F.pos, k))
               : k.mode !== "patrol" &&
                 ((k.modeT -= C), k.modeT <= 0 && ((k.mode = "patrol"), (k.home.x = k.pos.x), (k.home.z = k.pos.z))));
       },
@@ -2024,8 +2028,8 @@ async function W5(n) {
           k.passive ||
           !k.alive ||
           (k.mode !== "engage" &&
-            (k.lastKnown.copy(C.pos), (k.mode = "investigate"), (k.modeT = 10), (k.seeT = 1), (k.senseT = 0)),
-          f.rally(k.pos, 20, C.pos, k));
+            (k.lastKnown.copy(C.pos), (k.mode = "investigate"), (k.modeT = 10), (k.seeT = SLStealth.quiet ? 5 : 1), (k.senseT = 0)),
+          SLStealth.quiet || f.rally(k.pos, 20, C.pos, k));
       },
       fireBolt(k, C, A) {
         let F = null;
@@ -2256,7 +2260,7 @@ async function W5(n) {
       if (L > 0) return;
       L = 0.3;
       let C = (k && (k.origin || k.muzzle)) || (n.player && n.player.pos);
-      C && U.alert(C, Bi.hearRadius);
+      C && U.alert(C, SLStealth.shotRadius(k));
     }),
     n.events.on("explosion", (k) => {
       k && k.pos && U.alert(k.pos, 30);

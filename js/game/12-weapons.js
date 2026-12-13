@@ -1785,6 +1785,7 @@ async function I5(n) {
     }));
   let l = { freeze: !1, pause: !1, reloadT: null, empty: !1, flash: !1, noFire: !1, ads: !1, sprint: !1, noIdle: !1 };
   l.S = a;
+  const AUTO_RELOAD_DELAY = 0.28;
   let c = { t: 0, T: 0, empty: !1, rig: null, seated: !1, fresh: !1, f: null },
     u = { active: !1, phase: "", t: 0, fresh: !1, from: null, to: null };
   function f(B, X, re, Y) {
@@ -2010,6 +2011,15 @@ async function I5(n) {
       ? !1
       : (R(B.ammo <= 0), n.events.emit("weapon:reload", { phase: "start", empty: c.empty, weapon: b.id }), !0);
   }
+  function reloadWhenEmpty(slot, dt) {
+    if (slot.ammo > 0 || slot.reserve <= 0 || a.reload || u.active || a.offOn || a.mel >= 0 || l.noFire) {
+      a.autoReload = -1;
+      return;
+    }
+    if (a.autoReload < 0) a.autoReload = AUTO_RELOAD_DELAY;
+    a.autoReload -= dt;
+    a.autoReload <= 0 && z();
+  }
   function I() {
     if (!a.reload) return;
     let B = a.reload;
@@ -2122,6 +2132,7 @@ async function I5(n) {
         gun: Y.gunId,
         pitch: Y.pitch || 1,
         gain: Y.gain || 1,
+        quiet: !!Y.quiet,
       }),
       re.recoil(a.burst, u0(1, 0.55, a.adsE) * (B.crouching ? 0.85 : 1) * (Y.recoilMul || 1), B),
       (a.bloom = Math.min(1, a.bloom + Y.spread.shot)),
@@ -2304,7 +2315,8 @@ async function I5(n) {
       (a.spWant = Re),
       (a.urgent = !Re && (ye || !!re.ads || !!a.reload)),
       re.pressed && !a.offOn && re.pressed("reload") && z(),
-      a.autoReload >= 0 && ((a.autoReload -= B), a.autoReload < 0 && z()),
+      Te && a.reload && V.ammo > 0 && I(),
+      reloadWhenEmpty(V, B),
       l.reloadT != null && !a.reload && R(l.empty),
       a.reload)
     ) {
@@ -2332,8 +2344,7 @@ async function I5(n) {
           a.dryDone ||
             ((a.dryDone = !0),
             n.events.emit("weapon:dry", { weapon: Y.id }),
-            (a.bump.v -= 0.08),
-            V.reserve > 0 && (a.autoReload = 0.32));
+            (a.bump.v -= 0.08));
     } else if (he.burst) {
       (Te &&
         !(a.burstLeft > 0) &&
@@ -2343,8 +2354,7 @@ async function I5(n) {
           ? (a.burstLeft = he.burst)
           : (n.events.emit("weapon:dry", { weapon: Y.id }),
             (a.bump.v -= 0.08),
-            (a.cooldown = 0.12),
-            V.reserve > 0 && (a.autoReload = 0.28))),
+            (a.cooldown = 0.12))),
         (!Ue || V.ammo <= 0) && (a.burstLeft = 0));
       for (let $e = 0; a.burstLeft > 0 && a.cooldown <= 0 && $e < 3; $e++)
         (Q(), a.burstLeft--, (a.cooldown += a.burstLeft > 0 ? 60 / he.rpm : he.burstGap || 0.3));
@@ -2358,8 +2368,7 @@ async function I5(n) {
             ? (Q(), (a.cooldown = 60 / he.rpm))
             : (n.events.emit("weapon:dry", { weapon: Y.id }),
               (a.bump.v -= 0.08),
-              (a.cooldown = 0.12),
-              V.reserve > 0 && (a.autoReload = 0.28))));
+              (a.cooldown = 0.12))));
     (a.cooldown < 0 && (a.cooldown = Math.max(a.cooldown, -0.001)),
       a.t - a.lastShot > 0.24 && (a.burst > 0 && (a.recPhase = r() * 6.28), (a.burst = 0)),
       (a.bloom = Math.max(0, a.bloom - B * he.spread.decay)),

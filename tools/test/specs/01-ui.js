@@ -47,6 +47,8 @@ module.exports = {
     assert.notEqual(await q(() => SLCampaign.state.op), "last-light", "locked selection must be reverted");
 
     await page.click('[data-sl="holdout"]');
+    assert.equal(await q(() => SLCampaign.view), "holdout");
+    await page.click('[data-sl="deploy"]');
     await page.waitForFunction(() => ["intro", "playing"].includes(__G.game.state), null, { timeout: 60000 });
     assert.equal(await q(() => __G.game.run.mode), "holdout");
     await q(() => __G.game.start({ skipIntro: true, mode: "holdout" }));

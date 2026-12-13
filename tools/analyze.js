@@ -54,6 +54,25 @@ function report(runs, { diff = null } = {}) {
     ),
   );
 
+  const measured = {};
+  for (const r of sel) if (r.perf) (measured[`${r.perf.preset} @ ${r.perf.refresh} Hz`] ||= []).push(r.perf);
+  if (Object.keys(measured).length) {
+    out.push("\nFrame rate");
+    out.push(
+      table(
+        ["Preset", "Runs", "Median FPS", "Worst run", "Slow frames", "Resolution"],
+        Object.entries(measured).map(([name, list]) => [
+          name,
+          list.length,
+          r1(median(list.map((p) => p.fps))),
+          Math.min(...list.map((p) => p.fps)),
+          r1(median(list.map((p) => p.slow))) + "%",
+          list[list.length - 1].res ? `${list[list.length - 1].res.join("x")} (${list[list.length - 1].scale}%)` : "-",
+        ]),
+      ),
+    );
+  }
+
   const tasks = {};
   for (const r of sel)
     (r.tasks || []).forEach((t, i) => {

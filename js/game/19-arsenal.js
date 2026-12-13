@@ -19,6 +19,7 @@ var SLArsenal = (() => {
       blurb: "Very fast, quiet, short range. Shreds Gulls up close.",
       unlock: 1,
       model: "smg",
+      quiet: !0,
       def: {
         magSize: 40,
         reserve: 240,
@@ -173,9 +174,14 @@ var SLArsenal = (() => {
       slot: "sidearm",
       rig: "pistol",
       name: "PAC-4 Bosun",
-      kind: "Pistol",
-      blurb: "Reliable 9 mm. Never runs dry.",
+      kind: "Suppressed Pistol",
+      blurb: "Suppressed 9 mm. Never runs dry. One hit to the head drops an unaware Hound.",
       unlock: 0,
+      quiet: !0,
+      suppressor: !0,
+      pitch: 1.3,
+      gain: 0.42,
+      def: { flashLight: 6, flashScale: 0.22 },
     },
     {
       id: "skiff",
@@ -265,8 +271,11 @@ var SLArsenal = (() => {
     return out;
   }
 
+  const VIEW_LAYER = 1;
+
   function mesh(geo, mat) {
     const m = new ht(geo, mat);
+    m.layers.set(VIEW_LAYER);
     m.castShadow = !1;
     m.receiveShadow = !0;
     m.frustumCulled = !1;
@@ -314,6 +323,16 @@ var SLArsenal = (() => {
         name: pistol.slot.name,
       },
     };
+    const can = SLGeo.merge([
+      SLGeo.cylZ(0.0135, -0.118, -0.262, 0, 0, { seg: 20 }),
+      SLGeo.cylZ(0.0105, -0.104, -0.12, 0, 0, { seg: 16 }),
+      SLGeo.cylZ(0.0142, -0.132, -0.138, 0, 0, { seg: 20 }),
+      SLGeo.cylZ(0.0142, -0.246, -0.252, 0, 0, { seg: 20 }),
+    ]);
+    const suppressor = mesh(can, cloneMat(base.ano || base.steel, { c: [0.012, 0.012, 0.013], r: 0.62, m: 0.35 }));
+    suppressor.visible = !1;
+    rigInfo.pistol.rig.root.add(suppressor);
+    rigInfo.pistol.suppressor = suppressor;
     for (const k of ["rifle", "pistol"]) {
       const ri = rigInfo[k];
       ri.def.reserve = ri.rig.def.reserve;
@@ -389,12 +408,13 @@ var SLArsenal = (() => {
       if (g.rig !== gun.rig || !ready.built[g.id]) continue;
       setVisible(ready.built[g.id].groups, !1);
     }
+    ri.suppressor && (ri.suppressor.visible = !!gun.suppressor);
     if (!gun.model) {
       setVisible(ri.body, !0);
       setVisible(ri.magOrig, !0);
       ri.slideOrig && setVisible(ri.slideOrig, !0);
       ri.barrelOrig && setVisible(ri.barrelOrig, !0);
-      setMuzzle(ri, ri.muzzle);
+      setMuzzle(ri, gun.suppressor ? [ri.muzzle[0], ri.muzzle[1], -0.264] : ri.muzzle);
       return;
     }
     const b = build(gun);
@@ -431,6 +451,8 @@ var SLArsenal = (() => {
     def.recoilMul = gun.recoilMul || 1;
     def.pitch = gun.pitch || 1;
     def.gain = gun.gain || 1;
+    def.magSize = SLUpgrades.magSize(def.magSize);
+    def.quiet = !!gun.quiet;
     def.gunId = gun.id;
     for (const k of Object.keys(rig.def)) delete rig.def[k];
     Object.assign(rig.def, def);

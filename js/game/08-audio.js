@@ -83,6 +83,7 @@ var aE = {
     "gull_rotor",
     "hound_servo",
     "alert",
+    "alarm",
     "telegraph",
     "gull_fire",
     "hound_fire",
@@ -717,7 +718,7 @@ function uE(n, e, t) {
       Me = Q6(pe - re),
       Ie = (Ce, Ye) => {
         if (Ye < 0.05) return;
-        let rt = ae.tail * Ye,
+        let rt = ae.tail * Ye * (ev && ev.quiet ? 0.22 : 1),
           Be = je(Ce, { gain: rt * Me, jitter: 0.02, noDefer: !0 });
         if (Be && Me < 0.999) {
           try {
@@ -1279,6 +1280,7 @@ var fE = {
     KeyV: "melee",
     KeyG: "frag",
     KeyH: "smoke",
+    KeyT: "equip",
     Escape: "pause",
     KeyP: "pause",
     KeyQ: "leanL",

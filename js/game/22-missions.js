@@ -112,53 +112,6 @@ var SLMissions = (() => {
     };
   }
 
-  function hostageModel() {
-    const T = n.THREE;
-    const g = new T.Group();
-    const skin = new T.MeshStandardMaterial({ color: 0xb98a6a, roughness: 0.7 });
-    const vest = new T.MeshStandardMaterial({ color: 0xff7a12, roughness: 0.6, emissive: 0x401800, emissiveIntensity: 0.4 });
-    const cloth = new T.MeshStandardMaterial({ color: 0x2a3340, roughness: 0.9 });
-    const boots = new T.MeshStandardMaterial({ color: 0x15130f, roughness: 0.8 });
-    const helmet = new T.MeshStandardMaterial({ color: 0xf2d21a, roughness: 0.45 });
-    const box = (w, h, d, m, x, y, z) => {
-      const b = new T.Mesh(new T.BoxGeometry(w, h, d), m);
-      b.position.set(x, y, z);
-      b.castShadow = !0;
-      return b;
-    };
-    const legs = [];
-    for (const s of [-1, 1]) {
-      const hip = new T.Group();
-      hip.position.set(s * 0.1, 0.9, 0);
-      hip.add(box(0.15, 0.48, 0.17, cloth, 0, -0.24, 0));
-      const knee = new T.Group();
-      knee.position.set(0, -0.48, 0);
-      knee.add(box(0.13, 0.42, 0.15, cloth, 0, -0.21, 0), box(0.15, 0.1, 0.26, boots, 0, -0.42, 0.05));
-      hip.add(knee);
-      hip.userData.knee = knee;
-      legs.push(hip);
-      g.add(hip);
-    }
-    const torso = new T.Group();
-    torso.position.y = 0.92;
-    torso.add(box(0.42, 0.58, 0.24, cloth, 0, 0.3, 0), box(0.45, 0.42, 0.27, vest, 0, 0.36, 0));
-    const head = new T.Group();
-    head.position.y = 0.72;
-    head.add(box(0.2, 0.24, 0.22, skin, 0, 0.1, 0), box(0.26, 0.1, 0.28, helmet, 0, 0.25, 0));
-    torso.add(head);
-    const arms = [];
-    for (const s of [-1, 1]) {
-      const sh = new T.Group();
-      sh.position.set(s * 0.28, 0.54, 0);
-      sh.add(box(0.11, 0.5, 0.12, cloth, 0, -0.25, 0), box(0.1, 0.1, 0.1, skin, 0, -0.53, 0));
-      arms.push(sh);
-      torso.add(sh);
-    }
-    g.add(torso);
-    g.userData = { legs, arms, torso, head };
-    return g;
-  }
-
   function defaultHostageName(t) {
     return t.name || "Hostage";
   }
@@ -237,7 +190,7 @@ var SLMissions = (() => {
     },
 
     hostage(spec) {
-      const model = hostageModel();
+      const model = SLPeople.build(n.THREE, defaultHostageName(spec));
       const y0 = ground(spec.pos[0], spec.pos[1]);
       model.position.set(spec.pos[0], y0, spec.pos[1]);
       model.rotation.y = spec.rot || 0;
@@ -255,6 +208,7 @@ var SLMissions = (() => {
         walk: 0,
         speed: 0,
         hurtT: 0,
+        safeT: 0,
         bar: null,
         waitSaid: !1,
       };
@@ -280,6 +234,7 @@ var SLMissions = (() => {
           if (st.state !== "follow") return;
           follow(dt);
           threats(dt);
+          recover(dt);
           st.bar && st.bar.set(`${name.toUpperCase()}`, st.hp / 100);
           if (dist2(st.pos, boat) < 4.6) board();
         },
@@ -325,12 +280,18 @@ var SLMissions = (() => {
       function hurt(v) {
         if (st.state !== "follow" || failed) return;
         st.hp -= v;
+        st.safeT = 0;
+        n.events.emit("mission:hostagehit", { amount: v });
         st.hurtT = 0.25;
         if (st.hp <= 0) {
           st.hp = 0;
           model.rotation.z = Math.PI / 2;
           api.fail(`${name} was killed`);
         }
+      }
+      function recover(dt) {
+        st.safeT += dt;
+        if (st.safeT > Nt.regenDelay && st.hp < 100) st.hp = Math.min(100, st.hp + Nt.regenRate * dt);
       }
       function threats(dt) {
         st.tick = (st.tick || 0) - dt;
@@ -340,7 +301,7 @@ var SLMissions = (() => {
         let dmg = 0;
         for (const e of n.enemies.list) {
           if (!e.alive || e.passive || e.isBoss) continue;
-          if (e.mode !== "engage" && e.mode !== "investigate") continue;
+          if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
           const d = e.pos.distanceTo(st.pos);
           if (d > 24) continue;
           let los = !1;
@@ -515,6 +476,7 @@ var SLMissions = (() => {
         api.objectiveDone("charge", gens.length - left, gens.length);
         if (left === 0) {
           fuse = FUSE;
+          n.events.emit("mission:loud", {});
           api.warn(`Charges armed — ${FUSE} seconds`, 3);
         } else api.wave(gens.length - left - 1);
       }
@@ -712,7 +674,7 @@ var SLMissions = (() => {
     if (best) {
       if (hold.key !== best.key) hold = { key: best.key, t: 0 };
       if (n.input.down("interact")) {
-        hold.t += dt / best.hold;
+        hold.t += (dt * SLUpgrades.handSpeed()) / best.hold;
         if (hold.t >= 1) {
           hold = { key: null, t: 0 };
           best.done();

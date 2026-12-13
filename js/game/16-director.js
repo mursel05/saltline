@@ -82,7 +82,8 @@ function pT(n) {
         (he.hound.cooldown = he.hound.cooldown.map((Ne) => Ne * _e)));
     }
     xi.maxAlive += cs.extraAlive(Y);
-    let V = cs.count(Y),
+    let boss = Y % cs.bossEvery === 0 ? cs.bossKinds[(Y / cs.bossEvery - 1) % cs.bossKinds.length] : null,
+      V = boss ? Math.round(cs.count(Y) * cs.bossEscort) : cs.count(Y),
       ne = Math.round(V * cs.houndShare(Y)),
       ye = [];
     for (let ze = 0; ze < V; ze++) ye.push("gull");
@@ -97,10 +98,11 @@ function pT(n) {
       (g.waveOn = !0),
       (g.waveHot = 30));
     let Ve = ((Math.atan2(Te, -Re) * 180) / Math.PI + 360) % 360;
-    (o.warn && o.warn(`Wave ${Y} \u2014 ${dT[Math.round(Ve / 45) % 8]}`, 3.6),
+    boss && SLBosses.spawn(boss, cs.bossPos[boss], { hp: cs.bossHp(Y) });
+    (o.warn && o.warn(boss ? `Wave ${Y} \u2014 ${boss === "mastiff" ? "Mastiff" : "Albatross"}` : `Wave ${Y} \u2014 ${dT[Math.round(Ve / 45) % 8]}`, 3.6),
       o.setObjective("Hold the berth"),
       m(),
-      n.events.emit("holdout:wave", { wave: Y, count: V }));
+      n.events.emit("holdout:wave", { wave: Y, count: V, boss }));
   }
   function v() {
     ((g.waveOn = !1), (g.wavesCleared = g.wave), (g.breakT = cs.breather), (g.score += cs.waveBonus * g.wave));
@@ -113,6 +115,7 @@ function pT(n) {
     } catch {}
     (i.heal(cs.heal),
       g.wave % 2 === 0 && a(n.explosives, "reset"),
+      g.wave % cs.bossEvery === 0 && SLEquip.refill(),
       o.radio && o.radio(`Wave ${g.wave} down. Resupply dropped \u2014 ${cs.breather} seconds.`, 3.4),
       o.setObjective("Catch your breath"),
       m(),
@@ -207,6 +210,13 @@ function pT(n) {
         xe(!1);
       },
       update: re,
+      reinforce(Y) {
+        let he = 0;
+        for (let V of ["gull", "hound"])
+          for (let ne = 0; ne < (Y[V] || 0); ne++) g.queue.push({ type: V, pos: O(V), at: g.time + 1.8 + he++ * xi.spawnStagger });
+        g.waveHot = 30;
+      },
+      spawnFar: (Y, he) => q(Y, O(Y), he),
       debugCut() {
         let Y = g.relays.find((he) => !he.cut);
         Y && ce(Y);
@@ -299,6 +309,7 @@ function pT(n) {
         let V = (/([a-z0-9])$/i.exec(String(Y.id || "")) || [0, String.fromCharCode(65 + he)])[1].toUpperCase();
         return (W(Y, "live"), { o: Y, id: Y.id || "relay_" + he, short: V, t: 0, cut: !1, cutting: !1 });
       })),
+      SLUpgrades.applyTo(i),
       i.reset(s.playerStart),
       o.reset && o.reset(),
       (e.saturation = t * SLOperations.saturation(n, g.mode)),
@@ -311,6 +322,9 @@ function pT(n) {
     (SLPickups.clear(),
       SLThrow.reset(),
       SLVariants.reset(),
+      SLEquip.reset(),
+      SLStealth.begin(!p()),
+      SLStars.begin(),
       SLMissions.reset(SLOperations.tasksOf(), p()),
       J(),
       o.setRelays && o.setRelays(0, g.relays.length),
@@ -496,10 +510,11 @@ function pT(n) {
   function ue() {
     let Y = (s.playerStart && s.playerStart.pos) || i.pos;
     for (let he of ["gull", "hound"])
-      for (let V = 0; V < xi.patrol[he]; V++)
-        q(he, O(he, { minDist: 32, from: Y, preferHidden: !0 }), { state: "patrol" });
+      for (let V = 0, ne = xi.patrol[he] + SLStealth.extra(he); V < ne; V++)
+        q(he, SLStealth.post(V, he, Y) || O(he, { minDist: 32, from: Y, preferHidden: !0 }), { state: "patrol" });
   }
   function de(Y) {
+    if (SLStealth.quiet) return SLStealth.nudge();
     let he = xi.waves[Math.min(Y, xi.waves.length - 1)],
       V = [];
     for (let Re = 0; Re < he.gull; Re++) V.push("gull");
@@ -536,7 +551,7 @@ function pT(n) {
       (g.queue.splice(V, 1), a(n.enemies, "alert", i.pos, 60));
       break;
     }
-    if (g.allCut) {
+    if (g.allCut && !SLStealth.quiet) {
       if (((g.pursuitT -= Y), g.pursuitT <= 0 && g.pursuitLeft > 0 && !g.queue.length && he < xi.pursuitMinAlive)) {
         ((g.pursuitT = xi.pursuitEvery), g.pursuitLeft--);
         let V = n.rng() < SLOperations.gullShare() ? "gull" : "hound";
@@ -562,7 +577,7 @@ function pT(n) {
   }
   (n.events.on("enemy:alert", () => {
     ((g.alertT = 10),
-      C.state === "playing" && !g.contactSaid && ((g.contactSaid = !0), o.radio && o.radio(Vu.contact, 3.2)));
+      C.state === "playing" && !SLStealth.quiet && !g.contactSaid && ((g.contactSaid = !0), o.radio && o.radio(Vu.contact, 3.2)));
   }),
     n.events.on("player:hit", () => {
       g.alertT = Math.max(g.alertT, 8);
@@ -593,7 +608,7 @@ function pT(n) {
       ne.cut ||
         (ne === he && r.down("interact")
           ? (ne.cutting || ((ne.cutting = !0), W(ne.o, "cutting")),
-            (ne.t += Y / xi.cutSeconds),
+            (ne.t += (Y * SLUpgrades.handSpeed()) / xi.cutSeconds),
             n.events.emit("objective:progress", { id: ne.id, t: Math.min(1, ne.t) }),
             ne.t >= 1 && ce(ne))
           : ne.t > 0 &&
@@ -627,7 +642,13 @@ function pT(n) {
       o.setPrompt && o.setPrompt(null),
       i.addShake(0.18),
       de(g.cut - 1),
-      g.cut >= he ? SLMissions.relaysDone() : o.radio && o.radio(Vu.cut[Math.min(g.cut - 1, Vu.cut.length - 1)], 3.6),
+      g.cut >= he
+        ? SLMissions.relaysDone()
+        : o.radio &&
+          o.radio(
+            SLStealth.quiet ? "Relay dark. It sent one machine to look, not a wave. Stay low." : Vu.cut[Math.min(g.cut - 1, Vu.cut.length - 1)],
+            3.6,
+          ),
       o.setObjective(oe()),
       J());
   }
@@ -672,7 +693,7 @@ function pT(n) {
       V = SLOperations.ratingPoints(g.time) + (he >= 0.5 ? 2 : he >= 0.3 ? 1 : 0) + (g.retries === 0 ? 1 : 0),
       ne = ["Messy", "Loud", "Steady", "Clean", "Sharp", "Surgical"][V];
     (l.setDebrief({ time: g.time, accuracy: he, kills: Y.kills || 0, retries: g.retries, rating: ne }),
-      SLCampaign.complete(g.time, ne),
+      SLCampaign.complete(g.time, ne, he),
       SLStats.finish("complete", { rating: ne, accuracy: he, time: g.time }),
       A("complete"));
   }
@@ -696,6 +717,7 @@ function pT(n) {
       SLPickups.clear(),
       SLThrow.clear(),
       SLVariants.clear(),
+      SLEquip.clear(),
       SLCampaign.home(),
       SLStats.finish("quit"),
       A("title"),
@@ -762,12 +784,15 @@ function pT(n) {
       case "playing": {
         if (((g.time += Y), SLStats.tick(Y), (e.fade = j0(e.fade || 0, 0, 6, Y)), w > 0 && (w -= Y), r.pressed("pause")))
           return (le(), !1);
-        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLVariants.update(Y), ge(Y), C.state !== "playing")) return !0;
+        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLVariants.update(Y), SLEquip.update(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return !0;
         ($(Y), p() && y(Y), (g.alertT = Math.max(0, g.alertT - Y)), (g.waveHot = Math.max(0, g.waveHot - Y)));
         let he = se();
         g.waveHot > 0 && he === 0 && !g.queue.length && g.waveHot < 24 && (g.waveHot = 0);
-        let V =
-          g.allCut || g.queue.length || (g.waveHot > 0 && he > 0) ? 1 : g.alertT > 0 || (he > 0 && fe(26)) ? 0.6 : 0.15;
+        let V = SLStealth.quiet
+          ? SLStealth.reporting
+            ? 0.6
+            : 0.15
+          : g.allCut || g.queue.length || (g.waveHot > 0 && he > 0) ? 1 : g.alertT > 0 || (he > 0 && fe(26)) ? 0.6 : 0.15;
         return (
           V !== g.intensity && ((g.intensity = V), a(n.audio, "setIntensity", V)),
           r.mode === "lock" && !r.locked && !r.touch && r.device !== "pad" && !n.params.shot && !n.params.autostart
@@ -800,9 +825,13 @@ function pT(n) {
   SLBosses.init(n);
   SLPickups.init(n);
   SLMobile.init(n);
+  SLInstall.mount();
   SLStats.init(n);
   SLThrow.init(n);
   SLVariants.init(n);
+  SLStealth.init(n);
+  SLStars.init(n);
+  SLEquip.init(n);
   SLMissions.bind(n, {
     relayText: () => {
       let Y = g.relays.length - g.cut;

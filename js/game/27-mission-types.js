@@ -101,7 +101,7 @@ var SLMissionTypes = (() => {
     let dmg = 0;
     for (const e of n.enemies.list) {
       if (!e.alive || e.passive || e.isBoss) continue;
-      if (e.mode !== "engage" && e.mode !== "investigate") continue;
+      if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
       const d = e.pos.distanceTo(pos);
       if (d > range) continue;
       let los = !1;
@@ -250,7 +250,7 @@ var SLMissionTypes = (() => {
             api().objectiveDone("hunt", killed, total);
             if (killed < total) {
               api().wave(killed - 1);
-              api().radio(killed === 1 ? `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
+              api().radio(SLStealth.quiet ? `${name} down, and the pack has not noticed.` : killed === 1 ? `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
             } else api().radio(spec.allLine || `Last ${name.toLowerCase()} is scrap. The packs have gone deaf.`, 3.4);
             continue;
           }
@@ -695,6 +695,7 @@ var SLMissionTypes = (() => {
       if (tagged < total) api().wave(tagged - 1);
       else {
         strikeT = 0;
+        n.events.emit("mission:loud", {});
         api().radio(spec.strikeLine || "All roosts painted. Strike inbound. Keep your head down.", 3.6);
       }
     }
@@ -948,6 +949,7 @@ var SLMissionTypes = (() => {
     function arrive() {
       st.arrivedT = 0;
       st.state = "arrived";
+      n.events.emit("mission:delivered", { health: st.hp / HP });
       play("mus_impact", pos, 1);
       play("explosion_big", corePos, 0.9, 0.7);
       const mat = new T.MeshBasicMaterial({ color: new T.Color(0x47c8ff).multiplyScalar(3), transparent: !0, opacity: 0.6, depthWrite: !1 });

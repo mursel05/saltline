@@ -41,7 +41,7 @@ const SLPerf = (() => {
     const span = now - windowStart;
     const fps = (frames * 1000) / span;
     const cpu = Math.min(100, ((busy - busyStart) / span) * 100);
-    const lines = [`FPS ${fps.toFixed(0)}`, `Frame ${(span / frames).toFixed(1)} ms · max ${worst.toFixed(0)}`, `CPU ${cpu.toFixed(0)}% main thread`];
+    const lines = [`FPS ${fps.toFixed(0)} of ${SLGovernor.refresh} Hz`, `Frame ${(span / frames).toFixed(1)} ms · max ${worst.toFixed(0)}`, `CPU ${cpu.toFixed(0)}% main thread`];
     const mem = performance.memory;
     lines.push(mem ? `RAM ${mb(mem.usedJSHeapSize)} / ${mb(mem.jsHeapSizeLimit)} JS` : "RAM n/a in this browser");
     navigator.deviceMemory && lines.push(`Device ${navigator.deviceMemory} GB`);

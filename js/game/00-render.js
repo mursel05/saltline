@@ -1109,51 +1109,19 @@ async function ov(n) {
         .set(Math.cos(te), 0.35 + Math.random() * 0.3, Math.sin(te) * (Math.random() < 0.5 ? -1 : 1))
         .normalize();
     });
-  let S = {
-    scale: 1,
-    enabled: !(e.shot || e.show || e.dynres === "0"),
-    acc: 0,
-    n: 0,
-    settle: 3.5,
-    upWait: 4,
-    upDelay: 4,
-  };
+  let S = SLGovernor.create({ enabled: !(e.shot || e.show || e.dynres === "0") });
   function R(G) {
-    if (!S.enabled || !M || G > 1500) return;
-    if (((S.settle -= G / 1e3), (S.upWait -= G / 1e3), S.settle > 0)) {
-      ((S.acc = 0), (S.n = 0));
+    if (!M) return;
+    let te = S.frame(G, n.quality.name);
+    if (!te) return;
+    if (te.drop) {
+      console.log("[render] frame time " + te.avg.toFixed(0) + " ms at minimum scale: dropping quality to " + te.drop);
+      try {
+        (Q.setQuality({ ...jr[te.drop] }, !0), n.events.emit("quality:auto", { name: te.drop }));
+      } catch {}
       return;
     }
-    if (((S.acc += G), S.n++, S.n < 45 && S.acc < 900)) return;
-    let te = S.acc / S.n;
-    ((S.acc = 0), (S.n = 0));
-    let oe = S.scale;
-    if (
-      (te > 21.5 && oe > 0.6
-        ? ((oe = te > 45 ? 0.6 : Math.max(0.6, oe - (te > 30 ? 0.2 : 0.1))),
-          (S.upDelay = Math.min(60, S.upDelay * 2)),
-          (S.upWait = S.upDelay))
-        : te < 17.4 && oe < 1 && S.upWait <= 0
-          ? ((oe = Math.min(1, oe + 0.1)), (S.upWait = 2))
-          : te < 17.4 && oe >= 1 && (S.upDelay = 4),
-      (oe = Math.round(oe * 10) / 10),
-      oe <= 0.6 && te > 26)
-    ) {
-      S.floorHits = (S.floorHits || 0) + 1;
-      let ee = { ultra: "high", high: "medium", medium: "low" }[n.quality.name];
-      if (S.floorHits >= 2 && ee && jr[ee]) {
-        ((S.floorHits = 0),
-          (S.scale = 0.8),
-          (S.settle = 2),
-          (S.upDelay = 4),
-          console.log("[render] frame time " + te.toFixed(0) + " ms at minimum scale: dropping quality to " + ee));
-        try {
-          (Q.setQuality({ ...jr[ee] }), n.events.emit("quality:auto", { name: ee }));
-        } catch {}
-        return;
-      }
-    } else S.floorHits = 0;
-    oe !== S.scale && ((S.scale = oe), (S.settle = 1), Q.resize());
+    Q.resize();
   }
   let z = [],
     I = {},
@@ -1204,7 +1172,7 @@ async function ov(n) {
       (i.toneMappingExposure = 1),
       i.setRenderTarget(g),
       i.clear(!0, !0, !1),
-      (n.quality.name === "ultra" || e.shot || (k & 1) === 0 || !f.shadow.map) && (i.shadowMap.needsUpdate = !0),
+      (e.shot || (k & 1) === 0 || !f.shadow.map) && (i.shadowMap.needsUpdate = !0),
       i.render(r, a),
       T && (E.copyDepth(b), i.setRenderTarget(g)),
       s.depthRange(0, 0.05));
@@ -1316,10 +1284,11 @@ async function ov(n) {
             }
           }
         } catch {}
-        (i.setRenderTarget(null), (S.settle = 3.5), (S.acc = 0), (S.n = 0));
+        (i.setRenderTarget(null), S.restart());
       },
-      setQuality(G) {
+      setQuality(G, auto = !1) {
         n.quality = G;
+        auto || S.restart(2);
         let te = p();
         f.shadow.mapSize.x !== te &&
           (f.shadow.mapSize.set(te, te), f.shadow.map && (f.shadow.map.dispose(), (f.shadow.map = null)));
@@ -1329,7 +1298,7 @@ async function ov(n) {
       resize() {
         let G = Math.max(2, t.clientWidth || window.innerWidth),
           te = Math.max(2, t.clientHeight || window.innerHeight),
-          oe = Math.min(window.devicePixelRatio || 1, 2),
+          oe = Math.min(window.devicePixelRatio || 1, n.quality.name === "ultra" ? 3 : 2),
           ee = n.quality.scale || 1;
         if (M) {
           (i.setPixelRatio(oe), i.setSize(G, te, !1));
@@ -1364,7 +1333,7 @@ async function ov(n) {
           A());
         for (let ee of z)
           try {
-            ee(i, r, a);
+            ee(i, r, a, k);
           } catch (le) {
             L("pre", "[render] pre-pass threw: " + ((le && le.stack) || le));
           }

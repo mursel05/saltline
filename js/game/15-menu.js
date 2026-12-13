@@ -14,6 +14,7 @@ var sL = `
     <div><dt>Melee</dt><dd><kbd>V</kbd></dd></div>
     <div><dt>Frag grenade</dt><dd>Hold <kbd>G</kbd> to cook, release to throw</dd></div>
     <div><dt>Smoke grenade</dt><dd><kbd>H</kbd></dd></div>
+    <div><dt>Place equipment</dt><dd><kbd>T</kbd></dd></div>
     <div><dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd></dd></div>
   </dl>`,
   oL = `
@@ -30,6 +31,7 @@ var sL = `
     <div><dt>Melee</dt><dd><kbd>RB</kbd> or click the right stick</dd></div>
     <div><dt>Frag grenade</dt><dd>Hold <kbd>LB</kbd> to cook, release to throw</dd></div>
     <div><dt>Smoke grenade</dt><dd>D-pad down</dd></div>
+    <div><dt>Place equipment</dt><dd><kbd>View</kbd> / <kbd>Back</kbd></dd></div>
     <div><dt>Pause</dt><dd><kbd>Start</kbd></dd></div>
   </dl>`,
   rL = `
@@ -45,6 +47,7 @@ var sL = `
     <div><dt>Crouch</dt><dd>CROUCH</dd></div>
     <div><dt>Melee</dt><dd>MELEE (instant takedown on a Hound from behind)</dd></div>
     <div><dt>Grenades</dt><dd>Hold FRAG to cook, release to throw · SMOKE blocks enemy sight</dd></div>
+    <div><dt>Equipment</dt><dd>GEAR places your turret or barrier</dd></div>
     <div><dt>Lean</dt><dd>◂ or ▸ to peek</dd></div>
     <div><dt>Hold or tap</dt><dd>Settings sets aim, peek and crouch to hold or tap</dd></div>
     <div><dt>Layout</dt><dd>Settings › Touch buttons › Edit layout</dd></div>
@@ -77,7 +80,7 @@ function hT(n, e) {
       </div>
       <aside class="m-legend" aria-label="Controls at a glance">
         <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>LMB</kbd> Fire</span><span><kbd>RMB</kbd> Aim</span><span><kbd>R</kbd> Reload</span></div>
-        <div><span><kbd>Q</kbd><kbd>E</kbd> Lean</span><span><kbd>F</kbd> Interact</span><span><kbd>X</kbd> Swap</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>C</kbd> Crouch</span><span><kbd>V</kbd> Melee</span><span><kbd>G</kbd><kbd>H</kbd> Frag · smoke</span><span><kbd>Esc</kbd> Pause</span></div>
+        <div><span><kbd>Q</kbd><kbd>E</kbd> Lean</span><span><kbd>F</kbd> Interact</span><span><kbd>X</kbd> Swap</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>C</kbd> Crouch</span><span><kbd>V</kbd> Melee</span><span><kbd>G</kbd><kbd>H</kbd> Frag · smoke</span><span><kbd>T</kbd> Equipment</span><span><kbd>Esc</kbd> Pause</span></div>
         <div class="lg-pad"><em>Controller</em><span>Sticks move and look</span><span><kbd>RT</kbd> Fire</span><span><kbd>LT</kbd> Aim</span><span><kbd>X</kbd> Reload · hold to interact</span><span><kbd>Y</kbd> Swap</span><span><kbd>D-pad</kbd> Lean</span><span><kbd>A</kbd> Jump</span><span><kbd>RB</kbd> Melee</span><span><kbd>LB</kbd> Frag</span></div>
         <div class="lg-touch"><em>Touch</em><span>Left thumb moves</span><span>Right thumb looks</span><span>Fire \xB7 Aim \xB7 Reload \xB7 Jump on screen</span></div>
       </aside>
@@ -129,6 +132,7 @@ function hT(n, e) {
           <div class="seg" role="group" aria-labelledby="l-v">${cT.map((W) => `<button data-v="${W[0]}" aria-pressed="false">${W[1]}</button>`).join("")}</div></div>
         <div class="row"><label id="l-q">Graphics quality</label>
           <div class="seg" role="group" aria-labelledby="l-q">${fT.map((W) => `<button data-q="${W}" aria-pressed="false">${W}</button>`).join("")}</div></div>
+        <div class="row" data-row="qrestart" hidden><label id="l-qr">New textures</label><button class="btn small" data-act="reload" aria-labelledby="l-qr l-qr-b"><span id="l-qr-b">Restart to load them</span></button></div>
         <div class="row"><label for="s-sens">Mouse sensitivity</label><div class="slider"><input id="s-sens" type="range" min="0.2" max="3" step="0.05"><output data-o="sens"></output></div></div>
         <div class="row"><label id="l-inv">Invert Y</label><button class="toggle" data-act="invert" aria-labelledby="l-inv" aria-pressed="false"><i></i><span>Off</span></button></div>
         <div class="row"><label for="s-vol">Master volume</label><div class="slider"><input id="s-vol" type="range" min="0" max="100" step="1"><output data-o="vol"></output></div></div>
@@ -138,7 +142,7 @@ function hT(n, e) {
         <div class="row" data-row="tmode-ads" hidden><label id="l-tm-ads">Touch aim</label><div class="seg" role="group" aria-labelledby="l-tm-ads"><button data-tmode="ads" data-val="hold" aria-pressed="false">Hold</button><button data-tmode="ads" data-val="tap" aria-pressed="false">Tap to toggle</button></div></div>
         <div class="row" data-row="tmode-lean" hidden><label id="l-tm-lean">Touch peek</label><div class="seg" role="group" aria-labelledby="l-tm-lean"><button data-tmode="lean" data-val="hold" aria-pressed="false">Hold</button><button data-tmode="lean" data-val="tap" aria-pressed="false">Tap to toggle</button></div></div>
         <div class="row" data-row="tmode-crouch" hidden><label id="l-tm-crouch">Touch crouch</label><div class="seg" role="group" aria-labelledby="l-tm-crouch"><button data-tmode="crouch" data-val="hold" aria-pressed="false">Hold</button><button data-tmode="crouch" data-val="tap" aria-pressed="false">Tap to toggle</button></div></div>
-        <div class="row" data-row="autofs" hidden><label id="l-afs">Fullscreen on deploy</label><button class="toggle" data-act="auto-fs" aria-labelledby="l-afs" aria-pressed="true"><i></i><span>On</span></button></div>
+        <div class="row" data-row="autofs" hidden><label id="l-afs">Automatic fullscreen</label><button class="toggle" data-act="auto-fs" aria-labelledby="l-afs" aria-pressed="true"><i></i><span>On</span></button></div>
         <p class="panel-note" data-f="qnote"></p>
       </div>
       <div class="panel-b" data-pane="controls" hidden>
@@ -214,7 +218,8 @@ function hT(n, e) {
       (c("qnote").textContent =
         i.quality === "auto"
           ? `Quality was picked for this device (${W || "default"}). Lower it if the frame rate struggles.`
-          : "Quality changes apply at once; shadows and reflections may take a moment to rebuild."),
+          : "Effects and resolution change at once. Textures load when the game starts."),
+      (o('[data-row="qrestart"]').hidden = !(n.quality && i.quality === n.quality.name && SLGovernor.needsRestart(n.quality))),
       (c("qnote").textContent += " Difficulty applies to machines that arrive from now on."));
   }
   (u.addEventListener("input", () => {
@@ -226,6 +231,7 @@ function hT(n, e) {
     h.addEventListener("input", () => {
       ((i.fov = +h.value), m("fov"), x(), cc(i));
     }));
+  o('[data-act="reload"]').addEventListener("click", () => location.reload());
   let v = o('[data-row="fs"]'),
     y = o("#fs-t"),
     b = () => document.fullscreenElement || document.webkitFullscreenElement || null,
@@ -518,7 +524,12 @@ var xi = {
     resupply: 90,
     reserveCap: 240,
     heal: 35,
-    killScore: { gull: 100, hound: 250 },
+    killScore: { gull: 100, hound: 250, mastiff: 2000, albatross: 2500 },
+    bossEvery: 5,
+    bossKinds: ["mastiff", "albatross"],
+    bossPos: { mastiff: [13, 7], albatross: [-3, 5] },
+    bossHp: (n) => 1300 + 110 * n,
+    bossEscort: 0.5,
     waveBonus: 500,
     bestKey: "saltline.holdout.best",
   },

@@ -38,6 +38,7 @@ module.exports = {
       localStorage.removeItem("saltline.runs");
       SLCampaign.state.op = "first-light";
       __G.game.start({ skipIntro: true, mode: "mission" });
+      SLStealth.settle();
     });
     await frames(page, 3);
     await page.evaluate(() => {
@@ -206,6 +207,7 @@ module.exports = {
       await t.page.evaluate(() => {
         SLCampaign.state.op = "first-light";
         __G.game.start({ skipIntro: true, mode: "mission" });
+        SLStealth.settle();
       });
       await t.page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
       await t.page.touchscreen.tap(vp.width / 2, vp.height / 2);

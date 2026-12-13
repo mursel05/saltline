@@ -55,6 +55,9 @@ const SLStats = (() => {
       device: inp ? (inp.touch ? "touch" : inp.device || "kbm") : "kbm",
       primary: typeof SLCampaign !== "undefined" ? SLCampaign.primary() : null,
       sidearm: typeof SLCampaign !== "undefined" ? SLCampaign.sidearm() : null,
+      equip: SLCampaign.equipment(),
+      upgrades: { ...SLCampaign.state.upgrades },
+      alarm: null,
       result: null,
       reason: null,
       time: 0,
@@ -70,10 +73,34 @@ const SLStats = (() => {
     shot = null;
     lastSrc = null;
     tracked = new Map();
+    frames = { count: 0, ms: 0, slow: 0, last: 0 };
   }
 
+  let frames = { count: 0, ms: 0, slow: 0, last: 0 };
+
   function tick(dt) {
-    cur && (cur.time += dt);
+    if (!cur) return;
+    cur.time += dt;
+    const now = performance.now();
+    const gap = now - frames.last;
+    frames.last = now;
+    if (gap > 500) return;
+    frames.count++;
+    frames.ms += gap;
+    gap > 34 && frames.slow++;
+  }
+
+  function perf() {
+    if (frames.count < 60) return null;
+    const s = n.render && n.render.stats ? n.render.stats() : null;
+    return {
+      fps: Math.round((frames.count * 1000) / frames.ms),
+      slow: Math.round((frames.slow / frames.count) * 100),
+      refresh: SLGovernor.refresh,
+      preset: n.quality.name,
+      scale: s ? Math.round(s.scale * 100) : null,
+      res: s ? s.res : null,
+    };
   }
 
   function finish(result, extra = {}) {
@@ -88,6 +115,7 @@ const SLStats = (() => {
     run.result = result;
     if (extra.time != null) run.time = extra.time;
     run.time = r1(run.time);
+    run.perf = perf();
     extra.rating && (run.rating = extra.rating);
     extra.accuracy != null && (run.accuracy = Math.round(extra.accuracy * 100));
     extra.holdout && (run.holdout = { waves: extra.holdout.waves, kills: extra.holdout.kills, score: extra.holdout.score });
@@ -165,6 +193,7 @@ const SLStats = (() => {
     on("weapon:melee", () => cur && cur.melee.swings++);
     on("weapon:throw", (ev) => cur && ev && cur.grenades[ev.kind] != null && cur.grenades[ev.kind]++);
     on("player:hitEnemy", onHitEnemy);
+    on("stealth:alarm", (ev) => cur && (cur.alarm = { reason: ev.reason, time: r1(cur.time) }));
     on("enemy:killed", onKilled);
     on("enemy:spawn", (ev) => ev && tracked.delete(ev.enemy));
     on("player:hit", (ev) => {

@@ -384,7 +384,8 @@ function ey(n) {
         if (c) {
           e.hits++;
           let u = c.part === "weak" ? wk || 2.2 : SLVariants.shieldHit(c.enemy, s) === "back" ? SLVariants.SPEC.shield.backMul : 1,
-            f = c.enemy.damage(o * u, c.point, s, c.part) === !0,
+            sn = SLStealth.sneakMul(c.enemy),
+            f = c.enemy.damage(o * u * sn, c.point, s, c.part) === !0,
             h = {
               point: c.point,
               normal: c.normal || s.clone().negate(),

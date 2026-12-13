@@ -278,7 +278,7 @@ function Uw(n, e, t) {
     h = new Je().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1),
     p = [],
     d = { target: s, camera: i, enabled: !0, active: !1 };
-  function m(x, v, y) {
+  function m(x, v, y, frame) {
     let b = n.quality.planar || 0;
     if (!d.enabled || b <= 0) {
       ((e.uReflOn.value = 0), (d.active = !1));
@@ -292,6 +292,7 @@ function Uw(n, e, t) {
     g && g.x > 8 ? l.copy(g) : x.getDrawingBufferSize(l);
     let E = Math.max(64, Math.round((l.x * b) / 16) * 16),
       M = Math.max(32, Math.round((l.y * b) / 8) * 8);
+    if (d.active && s.width === E && s.height === M && !n.params.shot && (frame & 1) === 0) return;
     ((s.width !== E || s.height !== M) && s.setSize(E, M),
       a.extractRotation(y.matrixWorld),
       r.set(0, 0, -1).applyMatrix4(a).add(o),

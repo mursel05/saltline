@@ -894,10 +894,10 @@ function d_(n, e = 4) {
 }
 var p_ = {
     asphalt: { fn: "asphalt", size: 1, tile: 2, bump: 1.6, hero: !0 },
-    concrete: { fn: "concrete", size: 1, tile: 3, bump: 2.5 },
+    concrete: { fn: "concrete", size: 1, tile: 3, bump: 2.5, hero: !0 },
     brick: { fn: "brick", size: 0.5, tile: 1.8, bump: 6 },
     epoxy: { fn: "epoxy", size: 0.5, tile: 4, bump: 3 },
-    paint: { fn: "paint", size: 1, tile: 2.5, bump: 2.5, p: [0.5] },
+    paint: { fn: "paint", size: 1, tile: 2.5, bump: 2.5, p: [0.5], hero: !0 },
     hull: { fn: "hull", size: 0.5, tile: 4, bump: 12 },
     galv: { fn: "galv", size: 0.5, tile: 1, bump: 0.8 },
     metal: { fn: "metal", size: 0.5, tile: 1, bump: 0.5, p: [1] },
@@ -1200,7 +1200,7 @@ async function lv(n) {
     t = n.params || {},
     i = +(t.tex || 0) || (n.quality && n.quality.tex) || 1024,
     s = Math.min(i, 1024),
-    o = Math.min(8, e.capabilities.getMaxAnisotropy ? e.capabilities.getMaxAnisotropy() : 1),
+    o = Math.min(i >= 2048 ? 16 : 8, e.capabilities.getMaxAnisotropy ? e.capabilities.getMaxAnisotropy() : 1),
     r = { wet: { value: t.wet !== void 0 ? +t.wet : 1 } },
     a = { sets: 0, bytes: 0, ms: 0 },
     l = new Mr(-1, 1, 1, -1, 0, 1),

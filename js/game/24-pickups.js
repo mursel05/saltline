@@ -85,6 +85,8 @@ var SLPickups = (() => {
     }
     const nade = typeof SLThrow !== "undefined" && SLThrow.refill();
     nade && got.push(`+1 ${SLThrow.SPEC[nade].name.toLowerCase()}`);
+    const gear = !nade && SLEquip.refill();
+    gear && got.push(`+1 ${gear.toLowerCase()}`);
     if (!got.length) return !1;
     n.hud && n.hud.message && n.hud.message(got.join("  "), 1.2);
     return !0;

@@ -6,17 +6,17 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 ---
 
-## 1. Snapshot (2026-12-08)
+## 1. Snapshot (2026-12-13)
 
 | Area | State |
 |---|---|
-| Codebase | 31 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
+| Codebase | 38 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
 | Campaign | 10 operations, 3 acts + finale, unlock by progress |
 | Mission types | relays, fuel, hostage, demolition, boss, clear area, hunt, destroy docks, timed defuse, scope recon, Mule escort (hold zone still exists, no op uses it) |
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 12 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 16 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants, stealth, stars-upgrades, equipment, player-reports) + `npm test -- dist` |
 | Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only). A production build is promoted only after the CI `test` job passes (Vercel Deployment Check `Vercel - saltline: test`) |
@@ -99,6 +99,16 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Boss and objective bars hidden on the death and pause screens (🐞28)
 - ✅ Home page centered and scaled on big screens (🐞29); calmer phone HUD in boss fights (🐞30)
 
+### Phase 7: Stealth, stars, equipment, player reports (M4 finished)
+- ✅ Stealth opener (4.3, `32-stealth.js`): patrols start unaware. Loud shots (45 m), explosions, a sighting that gets reported, or a body found raise the alarm and bring a response wave. Crouching, darkness and smoke help; ops that open with a fight skip it
+- ✅ Stars (4.4, `33-stars.js`): three goals per op, on the op card, live "Star missed" lines, the debrief; saved
+- ✅ Upgrades (4.5, `34-upgrades.js`): plate carrier, quick hands, extended magazines, grenade pouch. 26 of the 30 stars buy everything; taking them back is free
+- ✅ Equipment (4.6, `35-equipment.js`): cover barrier or sentry turret, one per op, T / GEAR
+- ✅ Holdout bosses (4.7): waves 5, 10, 15… (1300 + 110 × wave HP), Mastiff and Albatross in turn
+- ✅ The eight bugs Mursal reported after playing on the phone (🐞32–🐞39)
+- ✅ Frame-rate governor (`38-governor.js`): aims at the screen's refresh rate, lowers resolution before it drops a preset, settles for a steady 60 when 90 is out of reach
+- ✅ Run log records average FPS, share of slow frames, refresh rate, preset and resolution per run; `tools/analyze.js` has a Frame rate table
+
 ---
 
 ## 3. Known issues
@@ -120,7 +130,6 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞13 | (Mursal, campaign) Bosses looked like scaled-up regular enemies | ✅ Fixed: new Mastiff and Albatross models (Phase 4) |
 | 🐞14 | (Mursal, campaign) Too many ops felt the same (cut relays, hold area) | ✅ Fixed: campaign redesign with six new task types (Phase 4) |
 | 🐞15 | (found while working) Objective text with a live timer re-typed itself every second | ✅ Fixed in `14-hud.js` |
-
 | 🐞16 | (Mursal) No way to melee; the Controls screen listed V / RB but nothing used them | ✅ Fixed: melee implemented on all inputs, MELEE touch button, legends updated |
 | 🐞17 | (Mursal) B-90 too strong; several guns felt the same and weak (no one-shots, small mags) | ✅ Tuned (§6). Needs a playtest with the run log on |
 | 🐞18 | (Mursal, screenshot) Electric hazard sign floating in the warehouse doorway | ✅ Fixed: it was placed inside the door opening, 26 cm off the wall; now flush on the cladding left of the door |
@@ -134,11 +143,21 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞26 | (Mursal) Browser shortcuts fired while playing | ✅ Fixed: during play, Ctrl / Alt / Cmd combos, F-keys (not F11) and Backspace are blocked; in fullscreen the Keyboard Lock API also captures Ctrl+W / Ctrl+T etc. (Chrome, Edge); leaving or reloading mid-run asks first. Outside fullscreen the browser does not let a page block Ctrl+W, so the leave prompt is the safety net |
 | 🐞27 | (Mursal, screenshots) Guns not held right; the Skiff MP looked like two guns | ✅ Fixed: the Skiff is the PAC-4 with add-ons, and they did not match. Its frame was tan under a black slide, and a barrel shroud with an orange ring hung below the frame like a second muzzle. Now the frame matches the slide, the shroud is gone and a short barrel tip sits on the real bore. Also: the B-90 showed the PAC-9's loose cartridge beside its drum, now hidden |
 | 🐞28 | (Mursal, screenshot) Albatross health bar drawn over the death screen | ✅ Fixed: objective and boss bars live in a top container outside the HUD layer that fades on death; it now hides whenever the game is not playing. `04-failures.js` checks it on the death screen |
-
 | 🐞29 | (Mursal) Home page at 1080p: text squeezed into the bottom-left corner | ✅ Fixed: on screens 1280×700 and up the title column is centered and its type and buttons scale with the screen; phones keep the left layout |
 | 🐞30 | (Mursal, phone) Boss fight has too many words on screen | ✅ Fixed: on touch, radio subtitles are hidden while a boss bar is up, the HUD drops the "Objective" / "Vitals" labels, the op name, the compass degree numbers and the second-weapon line; the boss bar reads "SHIELD UP" / "SHOOT NOW" |
+| 🐞31 | (found while working) Guns could be drawn by the world camera, so parts floated off the hands or sank into walls | ✅ Fixed: every gun mesh sits on the viewmodel layer (`VIEW_LAYER` in `19-arsenal.js`). `07-regressions.js` checks all 9 guns |
+| 🐞32 | (Mursal, phone) Full screen and landscape should come on by themselves | ✅ Fixed as far as browsers allow: they need a tap first, so the first tap anywhere opens full screen and locks landscape. The installed app starts that way. Leaving full screen in a menu is respected until the next Deploy |
+| 🐞33 | (Mursal) Holdout started with no way to choose guns | ✅ Fixed: Holdout opens a loadout screen (guns, equipment, difficulty, rules). The guns come first, so they show without scrolling on phones |
+| 🐞34 | (Mursal) Hostage health never came back | ✅ Fixed: regenerates with the player's delay and rate (Hard: 16/s after 5.5 s without damage) |
+| 🐞35 | (Mursal) Hostage faces did not look like faces | ✅ Fixed: new head and body in `37-people.js` (Mara and Ilya), same animations |
+| 🐞36 | (Mursal) Auto reload sometimes did not happen | ✅ Fixed: root cause was a one-shot timer set by the last bullet, lost when a swap, melee or grenade interrupted it. The reload now follows the state of the gun and keeps trying |
+| 🐞37 | (Mursal) Tapping fire during a reload should cancel it | ✅ Fixed: a new trigger press with rounds left cancels the reload and shoots. A held trigger or an empty gun does not cancel |
+| 🐞38 | (Mursal, phone) Install prompt stopped showing | ✅ Fixed: an **Install app** button on the title and in Settings (`36-install.js`). Opens the browser's prompt when there is one, otherwise shows the steps; hidden once installed |
+| 🐞39 | (Mursal, phone) Ultra ran at about 45 FPS and did not look better | 🟡 Fixed in code, needs a check on the phone. Root causes: the governor accepted anything above 46 FPS on every screen; Ultra drew the scene three times per frame; Ultra loaded the same 1024 textures as High and rendered the same pixels on phones. See §6 |
+| 🐞40 | (found while working) GEAR covered the ammo readout on phones; at 780×360 the Install button pushed the title off the screen; on portrait phones the Holdout button ran off the edge | ✅ Fixed before release. `16-equipment-bosses.js` and `17-player-reports.js` check the sizes |
 
-Open issues: none known.
+Open issues: 🐞39 waits for a check on the S25 Ultra (Settings › Performance overlay shows "FPS n of 120 Hz").
+
 ---
 
 ## 4. Next steps
@@ -171,18 +190,18 @@ Every fix is covered by `tools/test/specs/07-regressions.js`. The hostage test w
 | ✅ 3.2 Tune from notes: boss HP, damage, wave sizes, hostage damage, fuel carry speed | Each change listed in §6 with reason. Two rounds done (Phases 4–5). Later tuning comes from exported run logs (`tools/analyze.js`) |
 | ✅ 3.3 Pad + phone test | Mursal confirmed on 2026-12-08 |
 
-### M4: Depth (more strategy and action) 🟡
+### M4: Depth (more strategy and action) ✅
 Order chosen for impact per effort: give the player new tools first, then enemies that ask for them, then reasons to replay.
 
 | Step | Done when |
 |---|---|
 | ✅ 4.1 Throwables: frag (cooks, bounces, 3 s fuse, damage falls off with distance) and smoke (blocks enemy sight for 12 s). 2 of each per op, refilled at ammo pickups. G to throw a frag, H for smoke, LB / D-pad down on a pad, GRENADE + SMOKE touch buttons in the layout editor | Spec: a frag kills a Gull group and damages a Hound through the fall-off; smoke stops a Hound's sight line; counts refill at a pickup; run log counts kills by `frag` |
 | ✅ 4.2 New enemies: shield Hound (front-immune, weak back), sniper drone (laser telegraph, then a heavy shot), mine-layer (drops proximity mines on its route) | Each appears in at least two ops and Holdout; spec per enemy covers its rule (`13-variants.js`) |
-| 4.3 Stealth opener: patrols start unaware, an alarm wakes the yard (shots without a silencer, a body found, a drone sighting) | Op can be started quietly; takedowns and melee matter; spec covers alarm triggers |
-| 4.4 Optional objectives per op → stars (no hostage damage, under par time, no alarm) | Three stars per op shown on the op card and in the debrief; saved |
-| 4.5 Upgrades bought with stars between ops (armor, faster interact, bigger mags, an extra grenade) | Purchases saved and applied; balance noted in §6 |
-| 4.6 Equipment slot: auto-turret or cover barrier, chosen in the loadout | Placed with a key / button; helps defend tasks; spec |
-| 4.7 Holdout boss every 5 waves | Waves 5, 10, 15 spawn a boss; spec |
+| ✅ 4.3 Stealth opener: patrols start unaware, an alarm wakes the yard (shots without a silencer, a body found, a drone sighting) | Op can be started quietly; takedowns and melee matter; spec covers alarm triggers |
+| ✅ 4.4 Optional objectives per op → stars (no hostage damage, under par time, no alarm) | Three stars per op shown on the op card and in the debrief; saved |
+| ✅ 4.5 Upgrades bought with stars between ops (armor, faster interact, bigger mags, an extra grenade) | Purchases saved and applied; balance noted in §6 |
+| ✅ 4.6 Equipment slot: auto-turret or cover barrier, chosen in the loadout | Placed with a key / button; helps defend tasks; spec |
+| ✅ 4.7 Holdout boss every 5 waves | Waves 5, 10, 15 spawn a boss; spec |
 
 ### M5: Content and polish
 | Idea | Why |
@@ -282,6 +301,25 @@ Mursal tested it step by step on a real phone and confirmed it on 2026-12-08.
 | Shield Hound killed only 4 times in 4 runs, "can't kill them with ammo" | Plate breaks after 102 damage (4 B-90 hits) |
 | Sniper hits 43 each, 2 hits in 4 runs | Follows the Gull bolt: 37 |
 | Skiff needs 10 trigger pulls per Hound | Not changed yet; check after the Gull change |
+
+**2026-12-13, M4.3–4.7 first numbers (need a playtest)**
+| System | Numbers | Why |
+|---|---|---|
+| Stealth | Hounds see 25 m in a 125° cone, Gulls 30 m in 150°; noticing takes 0.75 / 0.9 s; a Hound reports after 2.8 s, a Gull after 1.9 s; crouching cuts sight range to 58% | Time to react after a mistake: kill it before it reports and the yard stays quiet |
+| Upgrades | Health +15 per level (max 145), interact speed +25% per level (max +50%), magazines +20% per level (max +40%), one extra frag, then one extra smoke | Noticeable but not required; a full set costs 26 stars, so it needs nearly every goal |
+| Barrier / turret | 480 HP wall; turret 150 HP, 160 rounds, 11 damage, 24 m | The turret kills a Hound in about 3 s but runs dry |
+| Holdout bosses | 1850 / 2400 / 2950 HP at waves 5 / 10 / 15 | A check on the loadout every fifth wave |
+
+**2026-12-13, Ultra frame cost** (Intel UHD laptop, 1830×824, same view, median of 5 passes)
+| Preset | Released | Now |
+|---|---|---|
+| Ultra | 99.5 ms | 84.3 ms |
+| High | 84.2 ms | 77.1 ms |
+| Medium | 62.0 ms | 55.9 ms |
+
+- The sea reflection and the shadow map now redraw on alternate frames instead of both every frame
+- Ultra loads 2048 textures for asphalt, concrete and paint (208 MB instead of 112 MB, same load time) and may render up to 3× pixel density on phones. Textures load at start, so Settings offers a restart after a preset change
+- The governor was checked with a simulated 120 Hz phone (45 FPS before → 87 FPS at 65% resolution) and not yet on a real one. The run log now carries the FPS, so the next export shows the truth
 
 **2026-12-07, Mursal, Galaxy S25 Ultra (mobile build)**
 - Editor panel covered buttons so they could not be moved → 🐞9, fixed

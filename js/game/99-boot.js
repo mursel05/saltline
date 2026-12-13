@@ -8,7 +8,7 @@ async function cL() {
     events: BM(),
     rng: su(+(n.seed || 4207)),
     time: { t: 0, dt: 0, frame: 0, real: 0 },
-    quality: UM(n.q || (n.shot ? "test" : "")),
+    quality: UM(n.q || (n.shot ? "test" : SLGovernor.saved())),
   };
   window.__G = t;
   let i = n.show && mT[n.show] ? n.show : null;
@@ -151,6 +151,7 @@ async function cL() {
     setTimeout(() => {
       gT.hidden = !0;
     }, 700));
+  (await SLGovernor.measure(), SLGovernor.booted(t.quality));
   let l = performance.now(),
     c = 1,
     u = 1.1,

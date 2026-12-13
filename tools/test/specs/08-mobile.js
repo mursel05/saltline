@@ -103,17 +103,31 @@ module.exports = {
     await reloadGame(page);
     await page.evaluate(() => {
       window.__fs = 0;
+      document.getElementById("app").requestFullscreen = function () {
+        window.__fs++;
+        Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => (window.__left ? null : this) });
+        document.dispatchEvent(new Event("fullscreenchange"));
+        return Promise.resolve();
+      };
+    });
+    await page.tap("body", { position: { x: W / 2, y: H / 2 } });
+    assert.equal(await page.evaluate(() => window.__fs), 1, "the first tap did not request fullscreen");
+    await page.evaluate(() => {
+      window.__left = true;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    await page.tap('[data-sl="campaign"]');
+    assert.equal(await page.evaluate(() => window.__fs), 1, "a menu tap forced fullscreen back on after the player left it");
+    await page.evaluate(() => {
       document.getElementById("app").requestFullscreen = () => {
         window.__fs++;
         return Promise.resolve();
       };
     });
-    await page.tap("body", { position: { x: W / 2, y: H / 2 } });
-    await page.tap('[data-sl="campaign"]');
     await page.tap('[data-sl="deploy"]');
     await page.waitForFunction(() => ["intro", "playing"].includes(__G.game.state), null, { timeout: 90000 });
-    assert.equal(await page.evaluate(() => window.__fs), 1, "Deploy tap did not request fullscreen");
-    notes.push("Deploy tap requests fullscreen on touch");
+    assert.equal(await page.evaluate(() => window.__fs), 2, "Deploy tap did not request fullscreen");
+    notes.push("first tap and Deploy request fullscreen on touch; leaving it is respected in menus");
 
     await page.evaluate(() => T.start("first-light"));
     await playing(page);

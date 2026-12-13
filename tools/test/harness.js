@@ -49,9 +49,10 @@ async function installHelpers(page) {
     window.__hold = false;
     inp.down = (k) => (k === "interact" ? window.__hold : down(k));
     const T = {
-      start(id) {
+      start(id, { quiet = false } = {}) {
         SLCampaign.state.op = id;
         G.game.start({ skipIntro: true, mode: "mission" });
+        quiet || SLStealth.settle();
       },
       god() {
         G.player.invulnerable = true;
@@ -68,6 +69,20 @@ async function installHelpers(page) {
         for (let i = 0; i < n; i++) {
           SLMissions.update(dt);
           SLBosses.update(dt);
+        }
+      },
+      sim(n, dt = 0.05) {
+        for (let i = 0; i < n; i++) {
+          G.time.dt = dt;
+          G.time.t += dt;
+          G.time.frame++;
+          G.input.update(dt);
+          if (G.game.update(dt) === false || G.game.state === "title" || G.game.state === "paused") {
+            G.input.endFrame();
+            continue;
+          }
+          for (const k of ["player", "weapon", "enemies", "explosives"]) G[k] && G[k].update && G[k].update(dt);
+          G.input.endFrame();
         }
       },
       holdAt(pos, sec) {

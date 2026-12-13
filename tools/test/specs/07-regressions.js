@@ -151,6 +151,19 @@ module.exports = {
     assert.ok(crane.beam, "crane boom has no collider");
     notes.push(`Gulls at the yard edge stay within ${crane.out.toFixed(2)} m of the fence; crane keeps its colliders`);
 
+    const layers = await page.evaluate(() => {
+      const bad = [];
+      for (const g of SLArsenal.GUNS) {
+        SLCampaign.state[g.slot] = g.id;
+        T.start("first-light");
+        const rig = Object.values(__G.weapon.rigs)[g.slot === "primary" ? 0 : 1];
+        rig.root.traverse((o) => o.isMesh && o.visible && o.layers.mask !== 2 && bad.push(`${g.id}: ${o.name || o.geometry.type}`));
+      }
+      return { bad: [...new Set(bad)].slice(0, 8), guns: SLArsenal.GUNS.length };
+    });
+    assert.deepEqual(layers.bad, [], "gun parts are drawn by the world camera, so they float off the hands");
+    notes.push(`all ${layers.guns} guns draw on the viewmodel layer`);
+
     const legend = await page.evaluate(() => document.querySelector(".lg-pad").textContent);
     assert.match(legend, /Lean/);
     assert.doesNotMatch(legend, /Sidearm|cut/);
