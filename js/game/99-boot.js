@@ -147,11 +147,12 @@ async function cL() {
   (n.noweapon && t.weapon.setVisible && t.weapon.setVisible(!1),
     e && uL(t),
     await fa("Ready", 1),
+    SLGovernor.booted(t.quality),
     gT.classList.add("done"),
     setTimeout(() => {
       gT.hidden = !0;
     }, 700));
-  (await SLGovernor.measure(), SLGovernor.booted(t.quality));
+  await SLGovernor.measure();
   let l = performance.now(),
     c = 1,
     u = 1.1,

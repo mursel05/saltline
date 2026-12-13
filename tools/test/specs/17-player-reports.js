@@ -266,7 +266,7 @@ module.exports = {
       try {
         notes.push(await fn());
       } catch (e) {
-        failures.push(`${name}: ${e.message.split("\n")[0]}`);
+        failures.push(`${name}: ${e.message}`);
       }
     };
     const { page, errors } = await openGame(browser, { params: { unlockall: "1", step: "1" } });
