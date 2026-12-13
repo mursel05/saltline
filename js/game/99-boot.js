@@ -120,7 +120,8 @@ async function cL() {
       await fa("Waking the Harbormaster", 0.82),
       await r("enemies", "enemies", () => W5(t)),
       await r("hud", "hud", () => sT(t)),
-      (t.game = pT(t)));
+      (t.game = pT(t)),
+      SLAreas.init(t));
   }
   await fa("Waiting for first light", 0.92);
   try {
@@ -148,10 +149,7 @@ async function cL() {
     e && uL(t),
     await fa("Ready", 1),
     SLGovernor.booted(t.quality),
-    gT.classList.add("done"),
-    setTimeout(() => {
-      gT.hidden = !0;
-    }, 700));
+    bootCover(!1));
   await SLGovernor.measure();
   let l = performance.now(),
     c = 1,
@@ -175,6 +173,10 @@ async function cL() {
       }
       let p = performance.now(),
         d = (p - l) / 1e3;
+      if (SLAreas.busy) {
+        l = p;
+        return;
+      }
       ((l = p), (a = a ? a * 0.95 + d * 0.05 : d));
       let m = Math.min(d, 0.05);
       (n.dt && (m = +n.dt), (t.time.dt = m), (t.time.t += m), (t.time.real = p / 1e3), t.time.frame++, h("input", m));

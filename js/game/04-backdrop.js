@@ -1868,10 +1868,14 @@ function kw(n, { only: e = null, showcase: t = !1 } = {}) {
       n.physics &&
         n.physics.addBox &&
         p.push(n.physics.addBox(b.min, b.max, { surface: g, tag: "backdrop", noNav: !!b.noNav }));
+    },
+    addColliders = () => {
+      p.length = 0;
+      if (l) for (let b of l.colliders) d(b, "metal");
+      if (c) for (let b of c.colliders) d(b, "metal");
+      a && !t && d({ min: [30.25, -1.7, 17.4], max: [32.8, -0.7, 24.6] }, "rubber");
     };
-  if (l) for (let b of l.colliders) d(b, "metal");
-  if (c) for (let b of c.colliders) d(b, "metal");
-  a && !t && d({ min: [30.25, -1.7, 17.4], max: [32.8, -0.7, 24.6] }, "rubber");
+  addColliders();
   let m = 0,
     x = 0;
   s.traverse((b) => {
@@ -1898,6 +1902,10 @@ function kw(n, { only: e = null, showcase: t = !1 } = {}) {
     y(0),
     {
       update: y,
+      setArea(id) {
+        s.visible = id === "yard";
+        s.visible && addColliders();
+      },
       root: s,
       boat: a ? a.root : new A0(),
       crane: l ? l.root : null,

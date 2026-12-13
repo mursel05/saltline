@@ -2,7 +2,6 @@ function pT(n) {
   let e = (n.render && n.render.post) || {},
     t = typeof e.saturation == "number" ? e.saturation : 1,
     i = n.player,
-    s = n.level,
     o = n.hud,
     r = n.input,
     a = (Y, he, ...V) => {
@@ -186,7 +185,7 @@ function pT(n) {
     I = 0.8,
     L = new K(),
     U = new K(),
-    k = () => (s && s.objectives) || [],
+    k = () => n.level.objectives || [],
     C = {
       state: "title",
       flow: xi,
@@ -195,6 +194,8 @@ function pT(n) {
       holdout: cs,
       difficulty: "hard",
       setDifficulty: (Y) => h(Y),
+      clearField,
+      areaChanged,
       start(Y = {}) {
         G({
           skipIntro: !!Y.skipIntro,
@@ -227,9 +228,9 @@ function pT(n) {
   }
   let F = { pos: [], look: [], len: 1, t: 0 };
   function H() {
-    let Y = (s && s.cinematicPath) || [];
+    let Y = n.level.cinematicPath || [];
     if (((F.pos = Y.map((V) => new K(...V.pos))), (F.look = Y.map((V) => new K(...V.look))), F.pos.length < 2)) {
-      let V = (s && s.playerStart && s.playerStart.pos) || new K();
+      let V = (n.level.playerStart && n.level.playerStart.pos) || new K();
       ((F.pos = [new K(V.x, 2.2, V.z), new K(V.x + 8, 2, V.z)]),
         (F.look = [new K(V.x + 30, 2.5, V.z - 2), new K(V.x + 40, 3, V.z - 2)]));
     }
@@ -308,7 +309,7 @@ function pT(n) {
         let V = (/([a-z0-9])$/i.exec(String(Y.id || "")) || [0, String.fromCharCode(65 + he)])[1].toUpperCase();
         return (W(Y, "live"), { o: Y, id: Y.id || "relay_" + he, short: V, t: 0, cut: !1, cutting: !1 });
       })),
-      i.reset(s.playerStart),
+      i.reset(n.level.playerStart),
       o.reset && o.reset(),
       (e.saturation = t * SLOperations.saturation(n, g.mode)),
       (e.flash = 0),
@@ -348,8 +349,8 @@ function pT(n) {
       }));
     (Y.push(...SLMissions.markers()),
       g.allCut &&
-      s.extraction &&
-      Y.push({ id: "extract", short: "EX", label: "Boat", pos: s.extraction.pos, kind: "extract" }),
+      n.level.extraction &&
+      Y.push({ id: "extract", short: "EX", label: "Boat", pos: n.level.extraction.pos, kind: "extract" }),
       o.setMarkers(Y));
   }
   function G({ skipIntro: Y = !1, quick: he = !1, keepRetries: V = !1, mode: ne = null } = {}) {
@@ -454,7 +455,7 @@ function pT(n) {
   }
   function j(Y) {
     let he = Y === "gull" ? "air" : "ground",
-      V = (s && s.enemySpawns) || [],
+      V = n.level.enemySpawns || [],
       ne = V.filter((ye) => ye.type === he);
     return ne.length ? ne : V;
   }
@@ -504,7 +505,7 @@ function pT(n) {
     return ne;
   }
   function ue() {
-    let Y = (s.playerStart && s.playerStart.pos) || i.pos;
+    let Y = (n.level.playerStart && n.level.playerStart.pos) || i.pos;
     for (let he of ["gull", "hound"])
       for (let V = 0, ne = xi.patrol[he] + SLStealth.extra(he); V < ne; V++)
         q(he, SLStealth.post(V, he, Y) || O(he, { minDist: 32, from: Y, preferHidden: !0 }), { state: "patrol" });
@@ -615,7 +616,7 @@ function pT(n) {
     he && !he.cut
       ? o.setPrompt && o.setPrompt("Cut relay " + he.short, Is(he.t))
       : o.setPrompt && (mp ? o.setPrompt(mp[0], Is(mp[1])) : o.setPrompt(null));
-    let V = s.extraction;
+    let V = n.level.extraction;
     if (V && V.pos) {
       let ne = Math.hypot(V.pos.x - i.pos.x, V.pos.z - i.pos.z),
         ye = ne < (V.radius || 2.5) && Math.abs(V.pos.y - i.pos.y) < 3.5;
@@ -693,9 +694,14 @@ function pT(n) {
       SLStats.finish("complete", { rating: ne, accuracy: he, time: g.time }),
       A("complete"));
   }
+  function clearField() {
+    (a(n.enemies, "clear"), a(n.fx, "clear"), SLMissions.reset([], !0), SLPickups.clear(), SLThrow.clear(), SLVariants.clear());
+  }
+  function areaChanged() {
+    (H(), (F.t = 0));
+  }
   function ve() {
-    (a(n.enemies, "clear"),
-      a(n.fx, "clear"),
+    (clearField(),
       r.setGameplay && r.setGameplay(!1),
       r.exitLock(),
       a(n.audio, "setPaused", !1),
@@ -709,10 +715,6 @@ function pT(n) {
       (e.fade = 0),
       (e.saturation = t),
       (F.t = 0),
-      SLMissions.reset([], !0),
-      SLPickups.clear(),
-      SLThrow.clear(),
-      SLVariants.clear(),
       SLCampaign.home(),
       SLStats.finish("quit"),
       A("title"),
@@ -833,7 +835,7 @@ function pT(n) {
       return g.cut === 0 ? SLOperations.objectiveText(g.relays.length) : Y === 1 ? "Cut the last relay" : "Cut the remaining " + Y + " relays";
     },
     setRelaysActive() {},
-    boatPos: () => (s.extraction && s.extraction.pos) || new K(29, 0, 20),
+    boatPos: () => (n.level.extraction && n.level.extraction.pos) || new K(29, 0, 20),
     radio: (Y, he) => o.radio && o.radio(Y, he),
     message: (Y, he) => o.message(Y, he),
     warn: (Y, he) => (o.warn ? o.warn(Y, he) : o.message(Y, he)),
@@ -899,7 +901,13 @@ window.addEventListener("error", (n) => {
     n(...e);
   };
 }
-var lL = () => new Promise((n) => setTimeout(n, 0));
+var lL = () => new Promise((n) => setTimeout(n, 0)),
+  coverTimer = 0;
+function bootCover(shown) {
+  clearTimeout(coverTimer);
+  gT.classList.toggle("done", !shown);
+  shown ? (gT.hidden = !1) : (coverTimer = setTimeout(() => (gT.hidden = !0), 700));
+}
 async function fa(n, e) {
   (xT && (xT.textContent = n), vT && (vT.style.width = Math.round(e * 100) + "%"), await lL());
 }

@@ -243,7 +243,7 @@ function xE(n) {
           Y > 13 && A.damage((Y - 13) * 7, null, "fall"),
           (f = 0.35));
       }
-      ((c = 0), (u = 0), A.pos.x <= Kn.quayX - 1.2 && A.pos.y > -0.5 && C.copy(A.pos));
+      ((c = 0), (u = 0), n.physics.groundSurrounds(A.pos.x, A.pos.z, 1.2) && A.pos.y > -0.5 && C.copy(A.pos));
     } else ((c += J), (u = Math.max(u, -A.vel.y)));
     ((l = A.onGround),
       A.pos.y < Kn.seaY - 2.2 &&
@@ -625,7 +625,7 @@ function yE(n) {
           !v.isWalkable(M, _ + 0.6) ||
           !v.isWalkable(M, _ - 0.6)),
       E = 0;
-    for (let [M, _] of Dz) {
+    for (let [M, _] of (n.level && n.level.barrelSpots) || Dz) {
       let T = null,
         w = 1e9;
       for (let I = -3; I <= 3; I += 0.5)
@@ -724,7 +724,8 @@ function yE(n) {
         n.events.emit("explosive:lit", { pos: v.pos, kind: v.kind }));
     }
   }
-  (n.events.on("impact", (v) => {
+  let listeners = [
+    n.events.on("impact", (v) => {
     let y = v && v.box && i.get(v.box);
     y && d(y, v.from === "player" ? (n.weapon && n.weapon.damage) || 26 : 9, v.point, v.dir);
   }),
@@ -738,7 +739,8 @@ function yE(n) {
         let E = 0.14 + s() * 0.3 + g * 0.03;
         b.fuse = b.fuse < 0 ? E : Math.min(b.fuse, E);
       }
-    }));
+    }),
+  ];
   function m(v) {
     ((v.alive = !1), (v.fuse = -1), p(v, !1), v.box && (n.physics.removeBox(v.box), i.delete(v.box), (v.box = null)));
     let y = v.spec;
@@ -769,6 +771,10 @@ function yE(n) {
   return {
     items: t,
     root: e,
+    dispose() {
+      listeners.forEach((off) => off());
+      SLAreas.dispose(e);
+    },
     count() {
       let v = 0;
       for (let y of t) y.alive && v++;

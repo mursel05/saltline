@@ -4,8 +4,7 @@ const SLBriefing = (() => {
   const WALL_HEIGHT = 1.6;
   const MIN_AREA = 1.2;
 
-  let level = null;
-  let yard = "";
+  let yard = null;
 
   const round = (v) => Math.round(v * 10) / 10;
 
@@ -22,18 +21,20 @@ const SLBriefing = (() => {
   }
 
   function init(game) {
-    level = game.level;
+    const { level } = game;
     if (!level || !level.relaysAll || !game.physics) return;
-    yard = game.physics.boxes
+    const flat = ({ pos }) => ({ x: pos.x, z: pos.z });
+    const walls = game.physics.boxes
       .filter(isWall)
       .map(footprint)
       .filter((r) => r.w > 0 && r.h > 0 && r.w * r.h > MIN_AREA)
       .map((r) => `<rect x="${round(r.x)}" y="${round(r.z)}" width="${round(r.w)}" height="${round(r.h)}"/>`)
       .join("");
+    yard = { walls, start: flat(level.playerStart), boat: flat(level.extraction), relays: level.relaysAll.map((r) => ({ id: r.id, ...flat(r) })) };
   }
 
   const spots = {
-    relays: (t) => t.ids.map((id) => level.relaysAll.find((r) => r.id === id)).filter(Boolean).map((r) => ({ x: r.pos.x, z: r.pos.z, text: r.id.slice(-1).toUpperCase() })),
+    relays: (t) => t.ids.map((id) => yard.relays.find((r) => r.id === id)).filter(Boolean).map((r) => ({ x: r.x, z: r.z, text: r.id.slice(-1).toUpperCase() })),
     fuel: (t) => t.cans.map(([x, z]) => ({ x, z })),
     hostage: (t) => [{ x: t.pos[0], z: t.pos[1] }],
     uplink: (t) => [{ x: t.pos[0], z: t.pos[1], radius: t.radius }],
@@ -62,13 +63,12 @@ const SLBriefing = (() => {
 
   function markup(op) {
     if (!yard) return "";
-    const start = level.playerStart.pos;
-    const boat = level.extraction.pos;
+    const { start, boat } = yard;
     const marks = pins(op);
     return (
       `<svg viewBox="${VIEW.x} ${VIEW.z} ${VIEW.w} ${VIEW.h}" role="img" aria-label="Map of the yard, north up. ${marks.length} objective pins, start in the west, boat on the south-east quay.">` +
       `<rect class="sl-map-ground" x="${VIEW.x}" y="${VIEW.z}" width="${QUAY_X - VIEW.x}" height="${VIEW.h}"/>` +
-      `<g class="sl-map-yard">${yard}</g>` +
+      `<g class="sl-map-yard">${yard.walls}</g>` +
       `<path class="sl-map-start" d="M${start.x - 1.8} ${start.z - 2.2} l4.6 2.2 l-4.6 2.2 z"/>` +
       `<text class="sl-map-label" x="${start.x}" y="${start.z + 5.6}">Start</text>` +
       `<rect class="sl-map-boat" x="${boat.x + 1.9}" y="${boat.z - 3}" width="2.6" height="6" rx="1.3"/>` +

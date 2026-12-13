@@ -1519,21 +1519,34 @@ function _k(n) {
 }
 var hg = 0.42,
   $s = 0.5,
-  Ll = -40,
-  wk = 31,
-  ru = -32,
-  Ek = 30,
-  f0 = Math.round((wk - Ll) / $s),
-  co = Math.round((Ek - ru) / $s),
-  t1 = 0.5;
+  t1 = 0.5,
+  YARD_SHAPE = {
+    grid: { minX: -40, maxX: 31, minZ: -32, maxZ: 30 },
+    bounds: { min: Kn.min.toArray(), max: Kn.max.toArray() },
+    groundAt: (x) => x <= Kn.quayX,
+  };
 function v_(n) {
   let e = [],
     t = !0,
-    i = new Uint8Array(f0 * co),
+    area = YARD_SHAPE,
+    Ll,
+    ru,
+    f0,
+    co,
+    i,
     s = new K(),
     o = {
       boxes: e,
-      bounds: { min: Kn.min.clone(), max: Kn.max.clone() },
+      bounds: { min: new K(), max: new K() },
+      setArea(shape) {
+        area = shape;
+        e.length = 0;
+        fitGrid();
+      },
+      groundTouches: (x, z, margin) =>
+        area.groundAt(x - margin, z) || area.groundAt(x + margin, z) || area.groundAt(x, z - margin) || area.groundAt(x, z + margin),
+      groundSurrounds: (x, z, margin) =>
+        area.groundAt(x - margin, z) && area.groundAt(x + margin, z) && area.groundAt(x, z - margin) && area.groundAt(x, z + margin),
       addBox(M, _, T = {}) {
         let w = x_(M),
           S = x_(_),
@@ -1570,7 +1583,7 @@ function v_(n) {
         if (A < -1e-6) {
           let J = (Kn.groundY - U) / A;
           if (J > 0 && J < w)
-            if (L + C * J <= Kn.quayX) ((w = J), (I = 1));
+            if (area.groundAt(L + C * J, k + F * J)) ((w = J), (I = 1));
             else {
               let te = (Kn.seaY - U) / A;
               te > 0 && te < w && ((w = te), (I = 2));
@@ -1637,7 +1650,7 @@ function v_(n) {
         return T < 1e-4 ? !0 : (s.multiplyScalar(1 / T), !o.raycast(M, s, T - 0.05));
       },
       groundHeight(M, _, T = 50) {
-        let w = M <= Kn.quayX ? Kn.groundY : Kn.seaY;
+        let w = area.groundAt(M, _) ? Kn.groundY : Kn.seaY;
         for (let S = 0; S < e.length; S++) {
           let R = e[S];
           R.bulletOnly ||
@@ -1698,7 +1711,7 @@ function v_(n) {
         }
         let C = M.y + _.y * T,
           A = w * 0.7,
-          F = M.x <= Kn.quayX + A ? Kn.groundY : -50,
+          F = o.groundTouches(M.x, M.z, A) ? Kn.groundY : -50,
           H = null,
           N = 1 / 0,
           Z = k + (R ? hg : 0.08) + 1e-4;
@@ -1790,7 +1803,7 @@ function v_(n) {
     }
     for (let M = 0; M < co; M++)
       for (let _ = 0; _ < f0; _++)
-        (Ll + (_ + 0.5) * $s > Kn.quayX - t1 || _ === 0 || M === 0 || _ === f0 - 1 || M === co - 1) &&
+        (!o.groundSurrounds(Ll + (_ + 0.5) * $s, ru + (M + 0.5) * $s, t1) || _ === 0 || M === 0 || _ === f0 - 1 || M === co - 1) &&
           (i[M * f0 + _] = 1);
   }
   function l(M, _) {
@@ -1844,13 +1857,30 @@ function v_(n) {
     }
     return !1;
   }
-  let h = new Float32Array(f0 * co),
-    p = new Int32Array(f0 * co),
-    d = new Uint32Array(f0 * co),
-    m = new Uint32Array(f0 * co),
+  let h,
+    p,
+    d,
+    m,
     x = 0,
     v = [],
     y = [];
+  function fitGrid() {
+    const { minX, maxX, minZ, maxZ } = area.grid;
+    Ll = minX;
+    ru = minZ;
+    f0 = Math.round((maxX - minX) / $s);
+    co = Math.round((maxZ - minZ) / $s);
+    const cells = f0 * co;
+    i = new Uint8Array(cells);
+    h = new Float32Array(cells);
+    p = new Int32Array(cells);
+    d = new Uint32Array(cells);
+    m = new Uint32Array(cells);
+    x = 0;
+    t = !0;
+    o.bounds.min.fromArray(area.bounds.min);
+    o.bounds.max.fromArray(area.bounds.max);
+  }
   function b(M, _) {
     let T = v.length;
     for (v.push(M), y.push(_); T > 0;) {
@@ -1911,6 +1941,7 @@ function v_(n) {
     for (let I = _; I !== -1; I = p[I]) z.push(I);
     return (z.reverse(), z);
   }
+  fitGrid();
   return o;
 }
 function x_(n) {

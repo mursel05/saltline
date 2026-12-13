@@ -816,7 +816,7 @@ async function Vg(n) {
       maskTexture: o,
       uniforms: m.uniforms,
       puddleDepth(_, T) {
-        return _ > Kn.quayX || !g(_, T) || b(_, T) ? -0.2 : 0.5 - Bg(s, i, _, T, 0);
+        return !m.mesh.visible || _ > Kn.quayX || !g(_, T) || b(_, T) ? -0.2 : 0.5 - Bg(s, i, _, T, 0);
       },
       isPuddle(_, T) {
         return M.puddleDepth(_, T) > 0.015;
@@ -824,7 +824,7 @@ async function Vg(n) {
       wetnessAt(_, T) {
         if (_ > Kn.quayX) return 1;
         if (b(_, T)) return 0.12;
-        if (!g(_, T)) return 0.6;
+        if (!m.mesh.visible || !g(_, T)) return 0.6;
         let w = 0.5 - Bg(s, i, _, T, 0);
         if (w > 0.015) return 1;
         let S = ks.smoothstep,
@@ -844,6 +844,9 @@ async function Vg(n) {
       },
       setReflections(_) {
         y.enabled = !!_;
+      },
+      setArea(id) {
+        m.mesh.visible = x.skirt.visible = id === "yard";
       },
       update(_) {
         ((E += _),

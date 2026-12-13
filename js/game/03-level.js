@@ -7,7 +7,7 @@ function uw(n) {
     s = [],
     o = [],
     r = [],
-    a = n.rng && n.rng.fork ? n.rng.fork() : Math.random,
+    a = su((n.levelSeed ??= Math.floor(n.rng() * 4294967296))),
     l = (C, A) => C + (A - C) * a(),
     c = (C, A) => n.mats.get(C, A),
     u = (C, A) => n.mats.get(C, { interior: !0, ...(A || {}) }),
@@ -2653,42 +2653,7 @@ function hP(n) {
     n.decal("no_entry", 0.7, t + 0.34, 1.5, a + 3.3, "x+"),
     n.decal("arrow", 2.2, -30.5, 0.006, 6, "y+", 0));
 }
-async function Pg(n) {
-  let e = new At();
-  ((e.name = "level"), n.scene.add(e));
-  let t = uw(n);
-  (fP(t), hP(t));
-  let i = dw(t),
-    s = mw(t),
-    o = t.place("relay_node", 1.5, 7.5, 0.35, { seed: 1 }, 0),
-    r = t.place("relay_node", i.relayPos.x, i.relayPos.z, ss * 0.9, { seed: 2 }, Zs.FLOOR),
-    a = t.place("relay_node", s.relayPos.x, s.relayPos.z, -0.2, { seed: 3 }, 0),
-    xr = SLOperations.placeRelays(t);
-  (na(
-    t,
-    [
-      [-2, -27.5, 1.2],
-      [-2, -27.55, 0.08],
-      [-1.4, -25.6],
-      [-2.4, -23],
-      [-1.9, -20.3],
-    ],
-    0.03,
-    t.MI("rubber"),
-    Zs.FLOOR + 0.028,
-  ),
-    Tv(t, 20.4, -7.3, 0.2),
-    na(
-      t,
-      [
-        [20.5, -7],
-        [21.4, -4.9],
-        [22.4, -2.6],
-        [22.9, -0.7],
-      ],
-      0.03,
-    ),
-    t.staticRoot.updateMatrixWorld(!0));
+function mergeStatic(n, t, e) {
   let l = [];
   t.staticRoot.traverse((R) => {
     R.userData && R.userData.noMerge && !(R.parent && dP(R.parent, t.staticRoot)) && l.push(R);
@@ -2728,6 +2693,45 @@ async function Pg(n) {
   }
   let h = SLWeld.weld(n.THREE, ig(t.staticRoot));
   ((h.name = "level-merged"), e.add(h), e.add(t.dynRoot));
+  return { atlas: f, merged: h };
+}
+async function Pg(n) {
+  let e = new At();
+  ((e.name = "level"), n.scene.add(e));
+  let t = uw(n);
+  (fP(t), hP(t));
+  let i = dw(t),
+    s = mw(t),
+    o = t.place("relay_node", 1.5, 7.5, 0.35, { seed: 1 }, 0),
+    r = t.place("relay_node", i.relayPos.x, i.relayPos.z, ss * 0.9, { seed: 2 }, Zs.FLOOR),
+    a = t.place("relay_node", s.relayPos.x, s.relayPos.z, -0.2, { seed: 3 }, 0),
+    xr = SLOperations.placeRelays(t);
+  (na(
+    t,
+    [
+      [-2, -27.5, 1.2],
+      [-2, -27.55, 0.08],
+      [-1.4, -25.6],
+      [-2.4, -23],
+      [-1.9, -20.3],
+    ],
+    0.03,
+    t.MI("rubber"),
+    Zs.FLOOR + 0.028,
+  ),
+    Tv(t, 20.4, -7.3, 0.2),
+    na(
+      t,
+      [
+        [20.5, -7],
+        [21.4, -4.9],
+        [22.4, -2.6],
+        [22.9, -0.7],
+      ],
+      0.03,
+    ),
+    t.staticRoot.updateMatrixWorld(!0));
+  let { atlas: f, merged: h } = mergeStatic(n, t, e);
   for (let R of [o, r, a, ...xr.map((q) => q.object)]) {
     for (let z = R.children.length - 1; z >= 0; z--) R.remove(R.children[z]);
     t.dynRoot.add(R);
@@ -2908,6 +2912,7 @@ async function Pg(n) {
     skylights: i.skylights,
     shedLights: i.lights,
     vantage: { stairsFoot: Rt(-2.2, 0, 12.4), roof: Rt(13.5, 2.59, 12.4) },
+    disposables: f.material ? [f.material, f.material.map] : [],
     stats: {
       labelsAtlased: f.count,
       containers: t.placed.filter((R) => R.name.startsWith("container")).length,
