@@ -207,16 +207,17 @@ const checks = {
 
   async "the governor aims for the display's rate"(page) {
     const r = await page.evaluate(() => {
-      const play = (hz, cost, preset = "ultra", seconds = 60) => {
+      const play = (hz, cost, preset = "ultra", seconds = 60, hitch = 0) => {
         const gov = SLGovernor.create({ rate: () => hz });
         const out = { preset, slowest: 0 };
         let t = 0;
         let late = 0;
         let frames = 0;
+        let drawn = 0;
         while (t < seconds) {
           const gpu = cost * gov.scale ** 2 * 0.8 + cost * 0.2;
           const slot = 1000 / hz;
-          const ms = Math.max(slot, gpu * 1.02);
+          const ms = Math.max(slot, gpu * 1.02) + (hitch && ++drawn % 45 === 0 ? hitch : 0);
           t += ms / 1000;
           if (t > seconds / 2) ((late += ms), frames++);
           const d = gov.frame(ms, out.preset);
@@ -224,14 +225,16 @@ const checks = {
         }
         return { ...out, fps: Math.round((1000 * frames) / late), scale: gov.scale, goal: gov.goal };
       };
-      return { phone: play(120, 21), strong: play(120, 7), weak: play(120, 40, "ultra", 120), desk: play(60, 14), desk22: play(60, 22), hopeless: play(60, 90, "medium", 60) };
+      return { phone: play(120, 21), strong: play(120, 7), weak: play(120, 40, "ultra", 120), desk: play(60, 14), desk22: play(60, 22), desk18: play(60, 18), hitches: play(60, 12, "low", 60, 33), hopeless: play(60, 90, "medium", 60) };
     });
     assert.ok(r.phone.fps >= 84, `a 120 Hz phone that needs 21 ms at full resolution stays at ${r.phone.fps} FPS`);
     assert.equal(r.phone.preset, "ultra");
     assert.deepEqual([r.strong.scale, r.strong.fps], [1, 120]);
     assert.ok(r.weak.goal === 1 && r.weak.fps >= 50, `slow phone: ${JSON.stringify(r.weak)}`);
     assert.deepEqual([r.desk.scale, r.desk.fps], [1, 60]);
-    assert.ok(r.desk22.fps >= 53, `60 Hz screen: ${r.desk22.fps} FPS`);
+    assert.ok(r.desk22.fps >= 57, `60 Hz screen: ${r.desk22.fps} FPS`);
+    assert.ok(r.desk18.fps >= 58 && r.desk18.scale >= 0.85, `60 Hz screen, almost fast enough: ${JSON.stringify(r.desk18)}`);
+    assert.equal(r.hitches.scale, 1, "one long frame a second costs resolution");
     assert.equal(r.hopeless.preset, "low");
     return `governor: a phone stuck at 45 FPS now runs at ${r.phone.fps} (${Math.round(r.phone.scale * 100)}% resolution); one that can't do 90 settles at ${r.weak.fps}`;
   },

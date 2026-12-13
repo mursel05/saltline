@@ -87,6 +87,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `43-areas.js` | The two play areas and the swap between them: one is built at a time, the other is disposed. A failed build brings the previous area back | `SLAreas.ensure(id)`, `register`, `current`, `exit` |
 | `44-ship-deck.js` | The Kittiwake: hull, containers, crane, rails, spawns, nav shape, sway | `SLShip`, `SPOTS`, `outline` |
 | `45-ship-interior.js` | Crew block of the ship: rooms, doors, stairs, bridge | `SLShipInterior.build` |
+| `46-frame-cost.js` | Depth-only first pass, so hidden surfaces are not shaded (desktop only), and the warm-up that draws everything once behind the loading screen so no shader compiles during play | `SLDepthFirst`, `SLWarmup` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 Tuning constants in `15-menu.js`:
@@ -106,6 +107,7 @@ Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at th
 - **Saves:** `localStorage`, under `saltline.campaign.v1`, `saltline.settings.v1`, `saltline.runs` and `saltline.holdout.best` (`.ship` for the ship). Old saves must keep working. Saves from before Act IV that had reached Saltline Zero keep it unlocked through the `open` list.
 - **Variants:** `SLVariants.assign` turns every Nth spawn of the base type into a variant, from `mods.variants` in an operation (`{ shield: 3 }` is every third Hound) or from `HOLDOUT` by wave.
 - **Graphics:** the governor aims at the screen's refresh rate. It lowers the resolution first (down to 65%), then settles for 60 FPS, then drops the preset. Texture size is fixed at start, so a preset change can need a restart.
+- **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`.
 - **Phones:** the first tap enters full screen and locks landscape. iPhone Safari has no full-screen API for pages, so it needs Add to Home Screen.
 - **Campaign hooks:** the director calls into the campaign at these points.
 

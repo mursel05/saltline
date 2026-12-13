@@ -1,0 +1,144 @@
+const assert = require("assert");
+const { openGame } = require("../harness");
+
+async function shadersCompiledInPlay(page) {
+  return page.evaluate(async () => {
+    const G = __G;
+    const P = G.player;
+    const seen = new Set(G.renderer.info.programs.map((p) => p.cacheKey));
+    const loaded = seen.size;
+    const late = [];
+    const frames = async (n, moment, done = () => false) => {
+      const giveUp = performance.now() + 90000;
+      for (const until = window.__frames + n; window.__frames < until && !done(); ) {
+        if (performance.now() > giveUp) throw new Error(`${moment}: only ${n - until + window.__frames} of ${n} frames in 90 s`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+    const check = async (moment, n = 4, done) => {
+      await frames(n, moment, done);
+      for (const p of G.renderer.info.programs) {
+        if (seen.has(p.cacheKey)) continue;
+        seen.add(p.cacheKey);
+        late.push(`${moment}: ${p.name || p.type || p.cacheKey.slice(0, 5)}`);
+      }
+    };
+    const ahead = (d, y) => P.pos.clone().set(P.pos.x - Math.sin(P.yaw) * d, y, P.pos.z - Math.cos(P.yaw) * d);
+
+    await T.start("first-light");
+    T.god();
+    await check("mission start");
+
+    const read = G.input.update;
+    let fire = true;
+    G.input.update = function (...a) {
+      read.apply(this, a);
+      this.fire = fire;
+    };
+    G.enemies.spawn("gull", ahead(12, 5), { state: "alert", target: P.pos });
+    G.enemies.spawn("hound", ahead(10, 0), { state: "alert", target: P.pos });
+    await check("fight", 14);
+    for (const gun of SLArsenal.GUNS) {
+      SLArsenal.equip(G, gun.slot === "primary" ? gun.id : "pac9", gun.slot === "sidearm" ? gun.id : "pac4");
+      G.weapon.switchTo(gun.rig);
+      await check(gun.id, 3);
+    }
+    fire = false;
+
+    for (const [type, variant] of [["gull", "sniper"], ["hound", "shield"], ["gull", "mines"]]) {
+      G.enemies.spawn(type, ahead(12, type === "gull" ? 6 : 0), { state: "alert", variant, target: P.pos });
+      await check(variant, 8);
+    }
+    const aiming = () => G.scene.getObjectByName("variants").children.some((o) => o.visible && o.material && o.material.map);
+    await check("sniper aims", 60, aiming);
+    await check("sniper glint", 3);
+    for (const kind of ["ammo", "health"]) SLPickups.drop(kind, ahead(5, 0), 0.5);
+    await check("pickups");
+    SLThrow.frag(ahead(9, 1));
+    await check("grenade", 6);
+    for (const kind of ["mastiff", "albatross"]) {
+      G.enemies.clear();
+      const at = ahead(14, 0);
+      SLBosses.spawn(kind, [at.x, at.z], { hp: 900 });
+      await check(kind, 8);
+      SLBosses.reset && SLBosses.reset();
+    }
+    return { loaded, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
+  });
+}
+
+module.exports = {
+  name: "first-use",
+  async run(browser) {
+    const notes = [];
+    const devices = [
+      { device: "desktop", depthFirst: true },
+      { device: "phone", depthFirst: false, viewport: { width: 780, height: 360 }, touch: true },
+    ];
+    for (const { device, depthFirst, ...options } of devices) {
+      const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, ...options });
+      const r = await shadersCompiledInPlay(page);
+      assert.equal(r.depthFirst, depthFirst, `${device}: depth pass`);
+      assert.equal(r.late, "", `${device}: shaders compiled during play, which freezes the game`);
+      assert.deepEqual(errors, []);
+      notes.push(`${device}: ${r.loaded} shaders ready after loading, none compiled in a fight`);
+      await page.close();
+    }
+
+    const still = await openGame(browser, { params: { unlockall: "1", step: "1", dt: "0", dynres: "0" }, viewport: { width: 640, height: 360 } });
+    const views = await still.page.evaluate(async () => {
+      const G = __G;
+      const P = G.player;
+      const gl = G.renderer.getContext();
+      const frame = G.render.frame;
+      let shot = null;
+      G.render.frame = function (...a) {
+        frame.apply(this, a);
+        const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        shot = { pixels, calls: G.renderer.info.render.calls };
+      };
+      const picture = async (depthFirst) => {
+        SLDepthFirst.enabled = depthFirst;
+        const giveUp = performance.now() + 90000;
+        for (const until = window.__frames + 4; window.__frames < until; ) {
+          if (performance.now() > giveUp) throw new Error("the stepped page stopped drawing");
+          window.__step = until - window.__frames;
+          await new Promise((r) => setTimeout(r, 30));
+        }
+        return shot;
+      };
+      const results = [];
+      for (const op of ["first-light", "quiet-boarding"]) {
+        await T.start(op);
+        T.god();
+        G.enemies.clear();
+        const yaw = P.yaw;
+        for (const turn of [0, 2]) {
+          P.yaw = yaw + turn;
+          await picture(false);
+          const plain = await picture(false);
+          const first = await picture(true);
+          let changed = 0;
+          let light = 0;
+          for (let i = 0; i < plain.pixels.length; i += 4) {
+            const d = [0, 1, 2].map((c) => Math.abs(plain.pixels[i + c] - first.pixels[i + c]));
+            Math.max(...d) > 6 && changed++;
+            light += plain.pixels[i + 1];
+          }
+          const pixels = plain.pixels.length / 4;
+          results.push({ view: `${op}, turned ${turn}`, changed: changed / pixels, light: light / pixels, extraCalls: first.calls - plain.calls });
+        }
+      }
+      return results;
+    });
+    for (const v of views) {
+      assert.ok(v.light > 10 && v.extraCalls > 20, `nothing to compare: ${JSON.stringify(v)}`);
+      assert.ok(v.changed < 0.002, `the depth pass changes the picture: ${JSON.stringify(v)}`);
+    }
+    notes.push(`the depth pass draws in ${views.length} views of both areas and leaves the picture the same`);
+    assert.deepEqual(still.errors, []);
+    await still.page.close();
+    return notes;
+  },
+};

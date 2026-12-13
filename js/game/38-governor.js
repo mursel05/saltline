@@ -50,7 +50,7 @@ const SLGovernor = (() => {
   }
 
   function goals(hz) {
-    const smooth = { over: 18.7, under: 17.7, floor: FLOOR };
+    const smooth = { over: 17.8, under: 17.2, floor: FLOOR };
     if (hz < 85) return [smooth];
     return [{ over: Math.max(11.6, 1120 / hz), under: Math.max(9.4, 1065 / hz), floor: FAST_FLOOR }, smooth];
   }

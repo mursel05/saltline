@@ -1032,7 +1032,7 @@ varying vec3 vSlONrm; varying vec3 vSlAx; varying vec3 vSlAy;
 #endif
 `,
   pk = `
-uniform float uSlWet; uniform vec4 uSlWetP; uniform vec4 uSlMacro; uniform vec3 uSlUv; uniform vec2 uSlX;
+uniform sampler2D uSlNoise; uniform float uSlWet; uniform vec4 uSlWetP; uniform vec4 uSlMacro; uniform vec3 uSlUv; uniform vec2 uSlX;
 varying vec3 vSlPos;
 #ifdef SL_TRIPLANAR
 varying vec3 vSlONrm; varying vec3 vSlAx; varying vec3 vSlAy;
@@ -1040,11 +1040,10 @@ vec3 slTw; vec2 slUx; vec2 slUy; vec2 slUz;
 vec4 slTri(sampler2D t){ return texture2D(t, slUx) * slTw.x + texture2D(t, slUy) * slTw.y + texture2D(t, slUz) * slTw.z; }
 #endif
 vec4 slORM; vec2 slUv; float slWetK = 0.0; float slUp = 0.0; float slMac = 0.5; float slMac2 = 0.5; float slBead = 0.0;
-float slH(vec3 p){ p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float slN3(vec3 x){
-  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(slH(i), slH(i + vec3(1.0, 0.0, 0.0)), f.x), mix(slH(i + vec3(0.0, 1.0, 0.0)), slH(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
-             mix(mix(slH(i + vec3(0.0, 0.0, 1.0)), slH(i + vec3(1.0, 0.0, 1.0)), f.x), mix(slH(i + vec3(0.0, 1.0, 1.0)), slH(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+  vec3 i = mod(floor(x), 256.0), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  vec2 layers = texture2D(uSlNoise, (mod(i.xy + vec2(37.0, 239.0) * i.z, 256.0) + f.xy + 0.5) / 256.0).rg;
+  return mix(layers.x, layers.y, f.z);
 }
 `,
   mk = `
@@ -1170,6 +1169,26 @@ float metalnessFactor = metalness * slORM.b;
 #endif
 `,
   yk = Yt.aomap_fragment.replace("texture2D( aoMap, vAoMapUv ).r", "slORM.r");
+function layeredNoise() {
+  const size = 256;
+  const random = su(90210);
+  const values = Uint8Array.from({ length: size * size }, () => random() * 256);
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const at = (y * size + x) * 4;
+      data[at] = values[y * size + x];
+      data[at + 1] = values[((y + 239) % size) * size + ((x + 37) % size)];
+      data[at + 3] = 255;
+    }
+  const texture = new ut.DataTexture(data, size, size);
+  texture.name = "layeredNoise";
+  texture.wrapS = texture.wrapT = ut.RepeatWrapping;
+  texture.minFilter = texture.magFilter = ut.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
 function g_(n, e) {
   (Object.assign(n.uniforms, e),
     (n.vertexShader = n.vertexShader
@@ -1202,6 +1221,7 @@ async function lv(n) {
     s = Math.min(i, 1024),
     o = Math.min(i >= 2048 ? 16 : 8, e.capabilities.getMaxAnisotropy ? e.capabilities.getMaxAnisotropy() : 1),
     r = { wet: { value: t.wet !== void 0 ? +t.wet : 1 } },
+    noise = { value: layeredNoise() },
     a = { sets: 0, bytes: 0, ms: 0 },
     l = new Mr(-1, 1, 1, -1, 0, 1),
     c = new mr(),
@@ -1375,6 +1395,7 @@ async function lv(n) {
       C.alphaCut && !F && (k.defines.SL_ACUT = ""));
     let N = {
       uSlWet: r.wet,
+      uSlNoise: noise,
       uSlWetP: { value: new Jt(...C.wet) },
       uSlMacro: { value: new Jt(...C.macro) },
       uSlUv: { value: new K(1, 1, F ? (L.scale || 1) / A.tile[0] : A.size) },

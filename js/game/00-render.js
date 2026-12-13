@@ -1172,6 +1172,7 @@ async function ov(n) {
       (i.toneMappingExposure = 1),
       i.setRenderTarget(g),
       i.clear(!0, !0, !1),
+      SLDepthFirst.draw(i, r, a, l, s),
       (e.shot || (k & 1) === 0 || !f.shadow.map) && (i.shadowMap.needsUpdate = !0),
       i.render(r, a),
       T && (E.copyDepth(b), i.setRenderTarget(g)),
@@ -1211,6 +1212,22 @@ async function ov(n) {
       o.post)
     )
       throw new Error("a post shader failed to compile");
+  }
+  function warmUp() {
+    if (!M) return;
+    const copiedDepth = T;
+    try {
+      ((T = !0),
+        E.ensureDepthCopy(),
+        A(),
+        SLWarmup.run(r, () => {
+          ((i.shadowMap.needsUpdate = !0), Z(0.016));
+        }));
+    } catch (G) {
+      console.error("[render] warm-up failed: " + ((G && G.stack) || G));
+    } finally {
+      T = copiedDepth;
+    }
   }
   let Q = {
       renderer: i,
@@ -1284,7 +1301,7 @@ async function ov(n) {
             }
           }
         } catch {}
-        (i.setRenderTarget(null), S.restart());
+        (SLDepthFirst.mark(n.level, r), warmUp(), i.setRenderTarget(null), S.restart());
       },
       setQuality(G, auto = !1) {
         n.quality = G;
