@@ -2,7 +2,7 @@
 
 Single source of truth for what is done, what is broken, and what comes next. Update it at the end of every work session: move items, add findings, never delete history from **Done**.
 
-Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ not started · 🐞 known bug
+Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ not started · ➖ built, then removed · 🐞 known bug
 
 ---
 
@@ -16,7 +16,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 19 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants, stealth, stars-upgrades, equipment, player-reports, briefing, cues, weld) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 18 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants, stealth, holdout-bosses, player-reports, briefing, cues, weld) + `npm test -- dist` |
 | Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only). A production build is promoted only after the CI `test` job passes (Vercel Deployment Check `Vercel - saltline: test`) |
@@ -99,11 +99,9 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Boss and objective bars hidden on the death and pause screens (🐞28)
 - ✅ Home page centered and scaled on big screens (🐞29); calmer phone HUD in boss fights (🐞30)
 
-### Phase 7: Stealth, stars, equipment, player reports (M4 finished)
+### Phase 7: Stealth, Holdout bosses, player reports (M4 finished)
 - ✅ Stealth opener (4.3, `32-stealth.js`): patrols start unaware. Loud shots (45 m), explosions, a sighting that gets reported, or a body found raise the alarm and bring a response wave. Crouching, darkness and smoke help; ops that open with a fight skip it
-- ✅ Stars (4.4, `33-stars.js`): three goals per op, on the op card, live "Star missed" lines, the debrief; saved
-- ✅ Upgrades (4.5, `34-upgrades.js`): plate carrier, quick hands, extended magazines, grenade pouch. 26 of the 30 stars buy everything; taking them back is free
-- ✅ Equipment (4.6, `35-equipment.js`): cover barrier or sentry turret, one per op, T / GEAR
+- ➖ Stars (4.4), upgrades (4.5) and equipment (4.6) were built and live for a few hours, then removed: Mursal had asked only for 4.3 and 4.7. The code is in commit `7a4788d` (`33-stars.js`, `34-upgrades.js`, `35-equipment.js`). Saves made in between keep their progress; the extra fields are ignored
 - ✅ Holdout bosses (4.7): waves 5, 10, 15… (1300 + 110 × wave HP), Mastiff and Albatross in turn
 - ✅ The eight bugs Mursal reported after playing on the phone (🐞32–🐞39)
 - ✅ Frame-rate governor (`38-governor.js`): aims at the screen's refresh rate, lowers resolution before it drops a preset, settles for a steady 60 when 90 is out of reach
@@ -111,7 +109,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 ### Phase 8: Content and polish (M5, in progress)
 - ✅ Briefing map on the op card (`39-briefing.js`): yard outline, start and boat, pins numbered like the objectives; fits a phone without scrolling
-- ✅ Boss music layer, next-objective and missed-star cues, hostage voices with subtitles (`40-cues.js`): freed, hit, low health, spotted, left behind, near the boat
+- ✅ Boss music layer, a cue for the next objective, hostage voices with subtitles (`40-cues.js`): freed, hit, low health, spotted, left behind, near the boat
 - ✅ Low-end GPU pass, first round (`41-weld.js`): duplicate vertices are merged, see §6
 
 ---
@@ -205,9 +203,9 @@ Order chosen for impact per effort: give the player new tools first, then enemie
 | ✅ 4.1 Throwables: frag (cooks, bounces, 3 s fuse, damage falls off with distance) and smoke (blocks enemy sight for 12 s). 2 of each per op, refilled at ammo pickups. G to throw a frag, H for smoke, LB / D-pad down on a pad, GRENADE + SMOKE touch buttons in the layout editor | Spec: a frag kills a Gull group and damages a Hound through the fall-off; smoke stops a Hound's sight line; counts refill at a pickup; run log counts kills by `frag` |
 | ✅ 4.2 New enemies: shield Hound (front-immune, weak back), sniper drone (laser telegraph, then a heavy shot), mine-layer (drops proximity mines on its route) | Each appears in at least two ops and Holdout; spec per enemy covers its rule (`13-variants.js`) |
 | ✅ 4.3 Stealth opener: patrols start unaware, an alarm wakes the yard (shots without a silencer, a body found, a drone sighting) | Op can be started quietly; takedowns and melee matter; spec covers alarm triggers |
-| ✅ 4.4 Optional objectives per op → stars (no hostage damage, under par time, no alarm) | Three stars per op shown on the op card and in the debrief; saved |
-| ✅ 4.5 Upgrades bought with stars between ops (armor, faster interact, bigger mags, an extra grenade) | Purchases saved and applied; balance noted in §6 |
-| ✅ 4.6 Equipment slot: auto-turret or cover barrier, chosen in the loadout | Placed with a key / button; helps defend tasks; spec |
+| ➖ 4.4 Optional objectives per op → stars (no hostage damage, under par time, no alarm) | Built, then removed on 2026-12-13 |
+| ➖ 4.5 Upgrades bought with stars between ops (armor, faster interact, bigger mags, an extra grenade) | Built, then removed on 2026-12-13 |
+| ➖ 4.6 Equipment slot: auto-turret or cover barrier, chosen in the loadout | Built, then removed on 2026-12-13 |
 | ✅ 4.7 Holdout boss every 5 waves | Waves 5, 10, 15 spawn a boss; spec |
 
 ### M5: Content and polish
@@ -309,12 +307,10 @@ Mursal tested it step by step on a real phone and confirmed it on 2026-12-08.
 | Sniper hits 43 each, 2 hits in 4 runs | Follows the Gull bolt: 37 |
 | Skiff needs 10 trigger pulls per Hound | Not changed yet; check after the Gull change |
 
-**2026-12-13, M4.3–4.7 first numbers (need a playtest)**
+**2026-12-13, M4.3 and 4.7 first numbers (need a playtest)**
 | System | Numbers | Why |
 |---|---|---|
 | Stealth | Hounds see 25 m in a 125° cone, Gulls 30 m in 150°; noticing takes 0.75 / 0.9 s; a Hound reports after 2.8 s, a Gull after 1.9 s; crouching cuts sight range to 58% | Time to react after a mistake: kill it before it reports and the yard stays quiet |
-| Upgrades | Health +15 per level (max 145), interact speed +25% per level (max +50%), magazines +20% per level (max +40%), one extra frag, then one extra smoke | Noticeable but not required; a full set costs 26 stars, so it needs nearly every goal |
-| Barrier / turret | 480 HP wall; turret 150 HP, 160 rounds, 11 damage, 24 m | The turret kills a Hound in about 3 s but runs dry |
 | Holdout bosses | 1850 / 2400 / 2950 HP at waves 5 / 10 / 15 | A check on the loadout every fifth wave |
 
 **2026-12-13, Ultra frame cost** (Intel UHD laptop, 1830×824, same view, median of 5 passes)

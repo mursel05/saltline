@@ -1280,7 +1280,6 @@ var fE = {
     KeyV: "melee",
     KeyG: "frag",
     KeyH: "smoke",
-    KeyT: "equip",
     Escape: "pause",
     KeyP: "pause",
     KeyQ: "leanL",

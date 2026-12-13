@@ -115,7 +115,6 @@ function pT(n) {
     } catch {}
     (i.heal(cs.heal),
       g.wave % 2 === 0 && a(n.explosives, "reset"),
-      g.wave % cs.bossEvery === 0 && SLEquip.refill(),
       o.radio && o.radio(`Wave ${g.wave} down. Resupply dropped \u2014 ${cs.breather} seconds.`, 3.4),
       o.setObjective("Catch your breath"),
       m(),
@@ -309,7 +308,6 @@ function pT(n) {
         let V = (/([a-z0-9])$/i.exec(String(Y.id || "")) || [0, String.fromCharCode(65 + he)])[1].toUpperCase();
         return (W(Y, "live"), { o: Y, id: Y.id || "relay_" + he, short: V, t: 0, cut: !1, cutting: !1 });
       })),
-      SLUpgrades.applyTo(i),
       i.reset(s.playerStart),
       o.reset && o.reset(),
       (e.saturation = t * SLOperations.saturation(n, g.mode)),
@@ -322,9 +320,7 @@ function pT(n) {
     (SLPickups.clear(),
       SLThrow.reset(),
       SLVariants.reset(),
-      SLEquip.reset(),
       SLStealth.begin(!p()),
-      SLStars.begin(),
       SLMissions.reset(SLOperations.tasksOf(), p()),
       J(),
       o.setRelays && o.setRelays(0, g.relays.length),
@@ -608,7 +604,7 @@ function pT(n) {
       ne.cut ||
         (ne === he && r.down("interact")
           ? (ne.cutting || ((ne.cutting = !0), W(ne.o, "cutting")),
-            (ne.t += (Y * SLUpgrades.handSpeed()) / xi.cutSeconds),
+            (ne.t += Y / xi.cutSeconds),
             n.events.emit("objective:progress", { id: ne.id, t: Math.min(1, ne.t) }),
             ne.t >= 1 && ce(ne))
           : ne.t > 0 &&
@@ -693,7 +689,7 @@ function pT(n) {
       V = SLOperations.ratingPoints(g.time) + (he >= 0.5 ? 2 : he >= 0.3 ? 1 : 0) + (g.retries === 0 ? 1 : 0),
       ne = ["Messy", "Loud", "Steady", "Clean", "Sharp", "Surgical"][V];
     (l.setDebrief({ time: g.time, accuracy: he, kills: Y.kills || 0, retries: g.retries, rating: ne }),
-      SLCampaign.complete(g.time, ne, he),
+      SLCampaign.complete(g.time, ne),
       SLStats.finish("complete", { rating: ne, accuracy: he, time: g.time }),
       A("complete"));
   }
@@ -717,7 +713,6 @@ function pT(n) {
       SLPickups.clear(),
       SLThrow.clear(),
       SLVariants.clear(),
-      SLEquip.clear(),
       SLCampaign.home(),
       SLStats.finish("quit"),
       A("title"),
@@ -784,7 +779,7 @@ function pT(n) {
       case "playing": {
         if (((g.time += Y), SLStats.tick(Y), (e.fade = j0(e.fade || 0, 0, 6, Y)), w > 0 && (w -= Y), r.pressed("pause")))
           return (le(), !1);
-        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLVariants.update(Y), SLCues.tick(Y), SLEquip.update(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return !0;
+        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLVariants.update(Y), SLCues.tick(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return !0;
         ($(Y), p() && y(Y), (g.alertT = Math.max(0, g.alertT - Y)), (g.waveHot = Math.max(0, g.waveHot - Y)));
         let he = se();
         g.waveHot > 0 && he === 0 && !g.queue.length && g.waveHot < 24 && (g.waveHot = 0);
@@ -832,8 +827,6 @@ function pT(n) {
   SLThrow.init(n);
   SLVariants.init(n);
   SLStealth.init(n);
-  SLStars.init(n);
-  SLEquip.init(n);
   SLMissions.bind(n, {
     relayText: () => {
       let Y = g.relays.length - g.cut;

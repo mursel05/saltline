@@ -451,7 +451,6 @@ var SLArsenal = (() => {
     def.recoilMul = gun.recoilMul || 1;
     def.pitch = gun.pitch || 1;
     def.gain = gun.gain || 1;
-    def.magSize = SLUpgrades.magSize(def.magSize);
     def.quiet = !!gun.quiet;
     def.gunId = gun.id;
     for (const k of Object.keys(rig.def)) delete rig.def[k];

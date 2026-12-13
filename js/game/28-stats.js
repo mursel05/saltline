@@ -55,8 +55,6 @@ const SLStats = (() => {
       device: inp ? (inp.touch ? "touch" : inp.device || "kbm") : "kbm",
       primary: typeof SLCampaign !== "undefined" ? SLCampaign.primary() : null,
       sidearm: typeof SLCampaign !== "undefined" ? SLCampaign.sidearm() : null,
-      equip: SLCampaign.equipment(),
-      upgrades: { ...SLCampaign.state.upgrades },
       alarm: null,
       result: null,
       reason: null,

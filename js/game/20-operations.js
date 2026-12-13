@@ -17,7 +17,6 @@ var SLOperations = (() => {
       card: "Port Authority Breach Unit \u2014 one breacher, no backup",
       tasks: [{ type: "relays", ids: ["relay_a", "relay_b", "relay_c"] }],
       par: [270, 400],
-      goals: [["time"], ["quiet"], ["takedown", 1]],
       debrief: "First uplinks dark",
       radio: {
         intro: "Breacher, this is Control. The Harbormaster holds the berth. Cut its three uplinks \u2014 yard, shed, quay.",
@@ -46,7 +45,6 @@ var SLOperations = (() => {
       atmos: { rain: 0.15, exposure: 1.05, saturation: 1.02, sun: 1.1 },
       mods: { patrol: { gull: 1, hound: 0 } },
       par: [300, 440],
-      goals: [["time"], ["quiet"], ["accuracy", 45]],
       debrief: "Tanks full",
       radio: { intro: "Control. That boat is bone dry. Three cans out there \u2014 gatehouse, south yard, north lane. Bring them home." },
     },
@@ -61,7 +59,6 @@ var SLOperations = (() => {
       atmos: { rain: 0.4, exposure: 0.9, saturation: 0.92, sun: 0.8 },
       mods: { waveAdd: { gull: 0, hound: 1 }, variants: { shield: 2 } },
       par: [280, 420],
-      goals: [["time"], ["quiet"], ["unhurt"]],
       debrief: "Mara is safe",
       radio: { intro: "Control. We have a survivor \u2014 Mara Kessel, crane ops, held at the shed annex. Get her to the boat alive." },
     },
@@ -87,7 +84,6 @@ var SLOperations = (() => {
       atmos: { rain: 0.3, exposure: 0.55, saturation: 0.74, sun: 0.3 },
       mods: { patrol: { gull: 0, hound: -1 }, waveAdd: { gull: -1, hound: 1 }, gullShare: 0.35, variants: { mines: 2 } },
       par: [330, 480],
-      goals: [["time"], ["quiet"], ["tough", 100]],
       debrief: "The packs went deaf",
       radio: {
         intro: "Control. Light is going and the Hounds are out. Find the alphas and put them down.",
@@ -115,7 +111,6 @@ var SLOperations = (() => {
       atmos: { rain: 0.5, exposure: 0.78, saturation: 0.85, sun: 0.5 },
       mods: { only: "hound", maxAliveAdd: -2, variants: { shield: 3 } },
       par: [360, 540],
-      goals: [["time"], ["tough", 200], ["accuracy", 50]],
       debrief: "The Mastiff is scrap",
       radio: {
         intro: "Control. Three docks first. Then expect company. Something heavy is moving in the east yard.",
@@ -142,7 +137,6 @@ var SLOperations = (() => {
       atmos: { rain: 1, exposure: 0.82, saturation: 0.86, sun: 0.55, thunder: 13 },
       mods: { waveAdd: { gull: 1, hound: 0 }, maxAliveAdd: 1, variants: { sniper: 3 } },
       par: [300, 440],
-      goals: [["time"], ["quiet"], ["tough", 100]],
       debrief: "The berth stayed dry",
       radio: {
         intro: "Control. Storm cell overhead \u2014 use it. Three charges on the clock. Go.",
@@ -162,7 +156,6 @@ var SLOperations = (() => {
       atmos: { rain: 0.2, exposure: 0.58, saturation: 0.66, sun: 0.2 },
       mods: { pursuitAdd: -2, variants: { mines: 3 } },
       par: [300, 380],
-      goals: [["time"], ["quiet"], ["accuracy", 50]],
       debrief: "Beat the reboot",
       radio: {
         intro: "Control. Three generators \u2014 gatehouse lane, shed, north lane. Plant, get clear, get out. Seven minutes.",
@@ -190,7 +183,6 @@ var SLOperations = (() => {
       atmos: { rain: 0.1, exposure: 1.02, saturation: 1, sun: 1.1 },
       mods: { only: "gull", maxAliveAdd: 2, variants: { sniper: 3 } },
       par: [380, 540],
-      goals: [["time"], ["quiet"], ["accuracy", 45]],
       debrief: "Grounded the flock",
       radio: {
         intro: "Control. The whole flock is up. Find the roost masts and paint them.",
@@ -211,7 +203,6 @@ var SLOperations = (() => {
       atmos: { rain: 0.6, exposure: 0.56, saturation: 0.7, sun: 0.25 },
       mods: { waveAdd: { gull: 0, hound: 1 }, variants: { shield: 3, mines: 4 } },
       par: [420, 600],
-      goals: [["time"], ["quiet"], ["unhurt"]],
       debrief: "Pilot aboard",
       radio: { intro: "Control. Ilya Brandt is held at the south gate. Free him, then fuel the boat. Keep him breathing." },
     },
@@ -240,7 +231,6 @@ var SLOperations = (() => {
       atmos: { rain: 0.9, exposure: 0.6, saturation: 0.72, sun: 0.22, thunder: 10 },
       mods: { hpMul: 1.1, dmgMul: 1.05, maxAliveAdd: -2, pursuitAdd: 2, variants: { shield: 3, sniper: 4 } },
       par: [480, 660],
-      goals: [["time"], ["tough", 200], ["escort", 70]],
       debrief: "Saltline is free",
       radio: {
         intro: "Control. This is the last one. Get the Mule to the core, then bring down whatever crawls out.",

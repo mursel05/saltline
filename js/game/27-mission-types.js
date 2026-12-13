@@ -949,7 +949,6 @@ var SLMissionTypes = (() => {
     function arrive() {
       st.arrivedT = 0;
       st.state = "arrived";
-      n.events.emit("mission:delivered", { health: st.hp / HP });
       play("mus_impact", pos, 1);
       play("explosion_big", corePos, 0.9, 0.7);
       const mat = new T.MeshBasicMaterial({ color: new T.Color(0x47c8ff).multiplyScalar(3), transparent: !0, opacity: 0.6, depthWrite: !1 });

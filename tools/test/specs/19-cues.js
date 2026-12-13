@@ -29,7 +29,7 @@ module.exports = {
     assert.equal(synth.loop.secs, 20, "the boss loop must be exactly eight bars");
     assert.ok(synth.loop.rms > 0.06 && synth.loop.rms < synth.drums.rms * 1.3, `boss loop level ${synth.loop.rms}, drums ${synth.drums.rms}`);
     assert.ok(synth.loop.seam < 0.1, `click at the loop point: ${synth.loop.seam}`);
-    assert.equal(synth.rest.length, 12);
+    assert.equal(synth.rest.length, 11);
     for (const s of [synth.loop, ...synth.rest]) {
       assert.equal(s.bad, 0, `${s.name} has invalid samples`);
       assert.ok(s.rms > 0.01 && s.peak <= 1, `${s.name}: rms ${s.rms}, peak ${s.peak}`);
@@ -86,7 +86,6 @@ module.exports = {
       const ilya = [SLCues.reset(), SLCues.bark("Ilya", "lost", at), played[played.length - 1]];
       __G.events.emit("mission:next", { index: 1 });
       SLCues.tick(3);
-      __G.events.emit("star:missed", { id: "time" });
       return { freed, hits, line: line && line.line, later, ilya: ilya.slice(1), cues: played.filter((p) => p.startsWith("cue_")) };
     });
     assert.ok(barks.freed, "no voice when the hostage is freed");
@@ -95,8 +94,8 @@ module.exports = {
     assert.ok(barks.later >= 2, "the hostage stays silent on later hits");
     assert.match(barks.ilya[0], /^Ilya: /);
     assert.equal(barks.ilya[1], "voice_ilya_wait");
-    assert.deepEqual(barks.cues, ["cue_setback", "cue_task", "cue_setback"], "expected: Mara's star lost, next objective, missed star");
-    notes.push("hostages call out when freed, hit and left behind; cues for the next objective and a missed star");
+    assert.deepEqual(barks.cues, ["cue_task"], "expected one cue, for the next objective");
+    notes.push("hostages call out when freed, hit and left behind; a cue for the next objective");
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

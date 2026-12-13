@@ -283,7 +283,6 @@ var SLMissions = (() => {
         if (st.state !== "follow" || failed) return;
         st.hp -= v;
         st.safeT = 0;
-        n.events.emit("mission:hostagehit", { amount: v });
         st.hp > 0 && say(st.hp < 40 ? "low" : "hit");
         st.hurtT = 0.25;
         if (st.hp <= 0) {
@@ -695,7 +694,7 @@ var SLMissions = (() => {
     if (best) {
       if (hold.key !== best.key) hold = { key: best.key, t: 0 };
       if (n.input.down("interact")) {
-        hold.t += (dt * SLUpgrades.handSpeed()) / best.hold;
+        hold.t += dt / best.hold;
         if (hold.t >= 1) {
           hold = { key: null, t: 0 };
           best.done();

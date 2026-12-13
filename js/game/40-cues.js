@@ -121,7 +121,6 @@ const SLCues = (() => {
     ji.music.layers.music_boss = 1;
     Ir.music_boss = vu(bossLoop, i5);
     Ir.cue_task = Ga(phrase([[0, 62, 0.5, 0.35], [0.16, 69, 0.6, 0.4], [0.32, 74, 0.7, 0.7]], 1.8), 1, Ko, 0.42, 1);
-    Ir.cue_setback = Ga(phrase([[0, 65, 0.6, 0.35], [0.2, 64, 0.6, 0.4], [0.4, 57, 0.7, 0.8]], 1.9), 1, Ko, 0.42, 1);
     for (const [who, speaker] of Object.entries(SPEAKERS))
       for (const word of Object.keys(WORDS)) Ir[`voice_${who}_${word}`] = { gen: speak(speaker, word), n: 1, sr: Ko, peak: 0.7, bus: "world", max: 2, pri: 7, ref: 5, roll: 0.5 };
   }
@@ -182,7 +181,6 @@ const SLCues = (() => {
     n.events.on("boss:spawn", () => bossMusic(!0));
     n.events.on("boss:dead", () => bossMusic(n.enemies.list.some((e) => e.isBoss && e.alive)));
     n.events.on("mission:next", () => (taskCue = TASK_CUE_DELAY));
-    n.events.on("star:missed", () => n.audio.play("cue_setback", { gain: 0.7 }));
     n.events.on("game:state", (ev) => ev && (ev.state === "intro" || (ev.state === "playing" && ev.prev !== "paused")) && reset());
   }
 

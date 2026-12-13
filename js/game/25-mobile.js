@@ -1,7 +1,7 @@
 const SLMobile = (() => {
   const KEY = "saltline.touch";
-  const IDS = ["fire", "ads", "jump", "reload", "swap", "interact", "crouch", "melee", "frag", "smoke", "equip", "pause", "leanL", "leanR"];
-  const LABELS = { stick: "MOVE", fire: "FIRE", ads: "AIM", reload: "RLD", swap: "SWAP", jump: "JUMP", interact: "USE", crouch: "CROUCH", melee: "MELEE", frag: "FRAG", smoke: "SMOKE", equip: "GEAR", pause: "II", leanL: "◂", leanR: "▸" };
+  const IDS = ["fire", "ads", "jump", "reload", "swap", "interact", "crouch", "melee", "frag", "smoke", "pause", "leanL", "leanR"];
+  const LABELS = { stick: "MOVE", fire: "FIRE", ads: "AIM", reload: "RLD", swap: "SWAP", jump: "JUMP", interact: "USE", crouch: "CROUCH", melee: "MELEE", frag: "FRAG", smoke: "SMOKE", pause: "II", leanL: "◂", leanR: "▸" };
   const CLASSES = { leanL: "t-lean t-leanL", leanR: "t-lean t-leanR", stick: "t-stickpad" };
   const EDIT_IDS = [...IDS, "stick"];
   const STICK_MODES = [
@@ -26,9 +26,8 @@ const SLMobile = (() => {
     melee: [0.62, 0.7],
     frag: [0.78, 0.32],
     smoke: [0.88, 0.32],
-    equip: [0.68, 0.32],
   };
-  const NAMES = { stick: "Move stick", leanL: "Lean left", leanR: "Lean right", ads: "Aim", reload: "Reload", interact: "Use", melee: "Melee", frag: "Frag grenade", smoke: "Smoke grenade", equip: "Equipment", pause: "Pause" };
+  const NAMES = { stick: "Move stick", leanL: "Lean left", leanR: "Lean right", ads: "Aim", reload: "Reload", interact: "Use", melee: "Melee", frag: "Frag grenade", smoke: "Smoke grenade", pause: "Pause" };
   const MODES = { ads: "tap", lean: "hold", crouch: "tap" };
   const START_ACTS = new Set(["deploy", "retry", "redeploy", "restart", "resume"]);
   const SIZE = [0.6, 1.6];

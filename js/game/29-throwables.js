@@ -50,7 +50,7 @@ const SLThrow = (() => {
 
   function reset() {
     clear();
-    for (const k of KINDS) count[k] = capacity(k);
+    for (const k of KINDS) count[k] = SPEC[k].max;
     thrown.frag = thrown.smoke = 0;
     render(!0);
   }
@@ -64,11 +64,9 @@ const SLThrow = (() => {
     hold = null;
   }
 
-  const capacity = (k) => SPEC[k].max + SLUpgrades.grenades(k);
-
   function refill() {
     for (const k of KINDS)
-      if (count[k] < capacity(k)) {
+      if (count[k] < SPEC[k].max) {
         count[k]++;
         render(!0);
         return k;
@@ -289,7 +287,7 @@ const SLThrow = (() => {
 
   function keys() {
     const dev = n.input && n.input.device;
-    return dev === "pad" ? { frag: "LB", smoke: "D-pad ↓", equip: "View" } : { frag: "G", smoke: "H", equip: "T" };
+    return dev === "pad" ? { frag: "LB", smoke: "D-pad ↓" } : { frag: "G", smoke: "H" };
   }
 
   function render(force) {
@@ -297,15 +295,13 @@ const SLThrow = (() => {
     const touch = !!(n.input && n.input.touch);
     const cook = hold && hold.kind === "frag" && !hold.thrown ? Math.max(0, SPEC.frag.fuse - hold.t).toFixed(1) : "";
     const k = keys();
-    const key = [count.frag, count.smoke, touch, cook, k.frag, SLEquip.item.id, SLEquip.count].join("|");
+    const key = [count.frag, count.smoke, touch, cook, k.frag].join("|");
     if (!force && key === hudKey) return;
     hudKey = key;
     for (const kind of KINDS) {
       const b = document.querySelector(`.t-${kind}`);
       b && ((b.dataset.n = String(count[kind])), b.classList.toggle("empty", !count[kind]));
     }
-    const eq = document.querySelector(".t-equip");
-    eq && ((eq.dataset.n = String(SLEquip.count)), eq.classList.toggle("empty", !SLEquip.count));
     if (!hud) {
       const host = document.querySelector(".h-ammo");
       if (!host) return;
@@ -319,7 +315,7 @@ const SLThrow = (() => {
         `<span class="${count[kind] ? "" : "out"}${kind === "frag" && cook ? " cook" : ""}"><kbd>${k[kind]}</kbd>${SPEC[kind].name} <b>${
           kind === "frag" && cook ? cook + "s" : "×" + count[kind]
         }</b></span>`,
-    ).join("") + `<span class="${SLEquip.count ? "" : "out"}"><kbd>${k.equip}</kbd>${SLEquip.item.id === "turret" ? "Turret" : "Barrier"} <b>×${SLEquip.count}</b></span>`;
+    ).join("");
   }
 
   return {

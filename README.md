@@ -8,7 +8,7 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
-- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`, `throwables`, `variants`, `stealth`, `stars-upgrades`, `equipment`, `player-reports`, `briefing`, `cues`, `weld`); `npm run test:dist` builds and checks the single file.
+- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`, `throwables`, `variants`, `stealth`, `holdout-bosses`, `player-reports`, `briefing`, `cues`, `weld`); `npm run test:dist` builds and checks the single file.
 - Plan and status: [ROADMAP.md](ROADMAP.md).
 - Tools: `node tools/accuracy.js [gunId...]` prints hit % and camera climb per gun while holding fire (standing, walking, hip, aimed); `node tools/boss-shots.js <outDir> [names...]` renders boss screenshots with the AI frozen; `node tools/analyze.js <saltline-log.json> [--diff=hard]` turns a log exported from the in-game Stats screen into a balance report (win rate and losses per op, task durations, per-gun hit %, trigger pulls and seconds to kill each enemy type, damage taken by source, flags).
 - URL params:
@@ -65,14 +65,11 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `30-variants.js` | Enemy variants on the Gull and Hound pools: Shield Hound, sniper drone, mine-layer and its mines; which ops and Holdout waves get them | `SLVariants` |
 | `31-perf.js` | Performance overlay (FPS, frame time, main-thread load, JS heap, draw calls, render resolution), toggled in Settings and saved in `saltline.perf` | `SLPerf` |
 | `32-stealth.js` | Stealth opener: sight, hearing, bodies, the alarm and its response wave, HUD state | `SLStealth` |
-| `33-stars.js` | Star goals per op (`goals` in `20-operations.js`) and their checks | `SLStars` |
-| `34-upgrades.js` | Upgrades bought with stars | `SLUpgrades` |
-| `35-equipment.js` | Cover barrier and sentry turret | `SLEquip` |
 | `36-install.js` | Install app button and the steps for browsers without a prompt | `SLInstall` |
 | `37-people.js` | Hostage models (head, face texture, body) | `SLPeople.build` |
 | `38-governor.js` | Measures the screen's refresh rate and adjusts resolution and preset to hold it; loads the saved preset at boot | `SLGovernor` |
 | `39-briefing.js` | Map on the op card: yard outline from the level boxes, pins numbered like the objectives | `SLBriefing` |
-| `40-cues.js` | Boss music loop, next-objective and missed-star cues, hostage voices (all synthesised) | `SLCues` |
+| `40-cues.js` | Boss music loop, a cue for the next objective, hostage voices (all synthesised) | `SLCues` |
 | `41-weld.js` | Merges identical vertices after static geometry, enemies and the skyline are built | `SLWeld` |
 | `99-boot.js` | Boot sequence | `cL` |
 
@@ -120,7 +117,6 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 | `tasks` | Ordered list of task specs (see below) |
 | `premise`, `card`, `brief` | Briefing text |
 | `par` | `[fastSeconds, okSeconds]` |
-| `goals` | Three star goals: `[["time"], ["quiet"], ["accuracy", 45]]`. Kinds: `time`, `quiet`, `unhurt`, `tough`, `accuracy`, `takedown`, `escort` (`KINDS` in `33-stars.js`) |
 | `debrief` | Debrief title |
 | `atmos` (optional) | `{rain, exposure, saturation, sun, thunder}` |
 | `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound", gullShare, maxAliveAdd, pursuitAdd, hpMul, dmgMul}` |
@@ -149,7 +145,7 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 
 ## Controls
 
-Keyboard: Q/E lean, F interact (hold), X or Tab swap, V or middle mouse melee, G frag (hold to cook), H smoke, T place equipment. Pad: D-pad left/right lean, X reload / hold to interact, Y or D-pad up swap, B crouch, RB or right stick click melee, LB frag (hold to cook), D-pad down smoke, View place equipment. Touch: ◂ ▸ lean, CROUCH crouches, MELEE strikes, USE interacts, FRAG (hold to cook) and SMOKE throw, GEAR places equipment; the badge shows how many are left.
+Keyboard: Q/E lean, F interact (hold), X or Tab swap, V or middle mouse melee, G frag (hold to cook), H smoke. Pad: D-pad left/right lean, X reload / hold to interact, Y or D-pad up swap, B crouch, RB or right stick click melee, LB frag (hold to cook), D-pad down smoke. Touch: ◂ ▸ lean, CROUCH crouches, MELEE strikes, USE interacts, FRAG (hold to cook) and SMOKE throw; the badge shows how many are left.
 
 Grenades (`SPEC` in `29-throwables.js`): two frags and two smokes per op; an ammo pickup gives one back (frag first). Frag: 3 s fuse that starts when you press, so holding cooks it and holding past 3 s sets it off in your hand; 200 damage at the centre falling off to 0 at 7 m, needs line of sight, hurts you at half strength, sets off barrels. Smoke: pops 1.2 s after the throw, grows to a 4.4 m cloud for 12 s; enemies cannot see through or out of it (`SLThrow.blocks` in the perception check of `13-enemies.js`). The gun lowers while you throw, so you cannot fire, aim, sprint, reload or melee until it comes back.
 

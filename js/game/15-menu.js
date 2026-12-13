@@ -14,7 +14,6 @@ var sL = `
     <div><dt>Melee</dt><dd><kbd>V</kbd></dd></div>
     <div><dt>Frag grenade</dt><dd>Hold <kbd>G</kbd> to cook, release to throw</dd></div>
     <div><dt>Smoke grenade</dt><dd><kbd>H</kbd></dd></div>
-    <div><dt>Place equipment</dt><dd><kbd>T</kbd></dd></div>
     <div><dt>Pause</dt><dd><kbd>Esc</kbd> or <kbd>P</kbd></dd></div>
   </dl>`,
   oL = `
@@ -31,7 +30,6 @@ var sL = `
     <div><dt>Melee</dt><dd><kbd>RB</kbd> or click the right stick</dd></div>
     <div><dt>Frag grenade</dt><dd>Hold <kbd>LB</kbd> to cook, release to throw</dd></div>
     <div><dt>Smoke grenade</dt><dd>D-pad down</dd></div>
-    <div><dt>Place equipment</dt><dd><kbd>View</kbd> / <kbd>Back</kbd></dd></div>
     <div><dt>Pause</dt><dd><kbd>Start</kbd></dd></div>
   </dl>`,
   rL = `
@@ -47,7 +45,6 @@ var sL = `
     <div><dt>Crouch</dt><dd>CROUCH</dd></div>
     <div><dt>Melee</dt><dd>MELEE (instant takedown on a Hound from behind)</dd></div>
     <div><dt>Grenades</dt><dd>Hold FRAG to cook, release to throw · SMOKE blocks enemy sight</dd></div>
-    <div><dt>Equipment</dt><dd>GEAR places your turret or barrier</dd></div>
     <div><dt>Lean</dt><dd>◂ or ▸ to peek</dd></div>
     <div><dt>Hold or tap</dt><dd>Settings sets aim, peek and crouch to hold or tap</dd></div>
     <div><dt>Layout</dt><dd>Settings › Touch buttons › Edit layout</dd></div>
@@ -80,7 +77,7 @@ function hT(n, e) {
       </div>
       <aside class="m-legend" aria-label="Controls at a glance">
         <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>LMB</kbd> Fire</span><span><kbd>RMB</kbd> Aim</span><span><kbd>R</kbd> Reload</span></div>
-        <div><span><kbd>Q</kbd><kbd>E</kbd> Lean</span><span><kbd>F</kbd> Interact</span><span><kbd>X</kbd> Swap</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>C</kbd> Crouch</span><span><kbd>V</kbd> Melee</span><span><kbd>G</kbd><kbd>H</kbd> Frag · smoke</span><span><kbd>T</kbd> Equipment</span><span><kbd>Esc</kbd> Pause</span></div>
+        <div><span><kbd>Q</kbd><kbd>E</kbd> Lean</span><span><kbd>F</kbd> Interact</span><span><kbd>X</kbd> Swap</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>C</kbd> Crouch</span><span><kbd>V</kbd> Melee</span><span><kbd>G</kbd><kbd>H</kbd> Frag · smoke</span><span><kbd>Esc</kbd> Pause</span></div>
         <div class="lg-pad"><em>Controller</em><span>Sticks move and look</span><span><kbd>RT</kbd> Fire</span><span><kbd>LT</kbd> Aim</span><span><kbd>X</kbd> Reload · hold to interact</span><span><kbd>Y</kbd> Swap</span><span><kbd>D-pad</kbd> Lean</span><span><kbd>A</kbd> Jump</span><span><kbd>RB</kbd> Melee</span><span><kbd>LB</kbd> Frag</span></div>
         <div class="lg-touch"><em>Touch</em><span>Left thumb moves</span><span>Right thumb looks</span><span>Fire \xB7 Aim \xB7 Reload \xB7 Jump on screen</span></div>
       </aside>
