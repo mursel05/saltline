@@ -1336,16 +1336,18 @@ function jS(n, e, t, i) {
     } catch {
       k = null;
     }
-    ((g.path = k && k.length ? k : null),
-      (g.wp = 0),
-      g.path && g.path.length > 1 && g.path[0].distanceToSquared(g.pos) < 0.36 && (g.wp = 1));
+    ((g.path = k && k.length ? k : null), (g.wp = 0));
+  }
+  function cornerDone(corner, next) {
+    let away = Math.hypot(corner.x - g.pos.x, corner.z - g.pos.z);
+    return away < 0.2 || (away < 0.55 && s.physics.nav.clearLine(g.pos, next));
   }
   function T(k, C) {
     if (!g.hasGoal) return ((g.maxSpeed = 0), !0);
     ((g.planT -= k), g.planT <= 0 && _());
     let A = g.goal;
     if (g.path) {
-      for (; g.wp < g.path.length - 1 && Math.hypot(g.path[g.wp].x - g.pos.x, g.path[g.wp].z - g.pos.z) < 0.55;) g.wp++;
+      for (; g.wp < g.path.length - 1 && cornerDone(g.path[g.wp], g.path[g.wp + 1]);) g.wp++;
       A = g.path[Math.min(g.wp, g.path.length - 1)];
     }
     let F = g.goal.x - g.pos.x,

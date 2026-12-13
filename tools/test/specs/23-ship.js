@@ -84,6 +84,57 @@ const crossing = () => {
   return reach;
 };
 
+const ROOMS = ["mess", "galley", "cabins", "control"];
+
+const tour = (names) => {
+  const G = __G;
+  const V = G.THREE.Vector3;
+  const { rooms } = G.level;
+  T.place(38, 0, 0);
+  G.enemies.clear();
+  const { SPOTS } = SLShip;
+  const stops = [SPOTS.stern, ...names.map((n) => [rooms[n].x, rooms[n].z]), SPOTS.lanes].map(([x, z]) => new V(x, 0, z));
+  const hound = G.enemies.spawn("hound", stops[0].clone(), { passive: true, patrolLine: stops });
+  const visited = {};
+  const dropped = [];
+  let reached = 0;
+  for (let i = 0; i < 2400 && reached < stops.length - 1; i++) {
+    const heading = hound.hasGoal;
+    G.enemies.update(0.05);
+    for (const n of names) {
+      const b = rooms[n].bounds;
+      hound.pos.x > b.minX && hound.pos.x < b.maxX && hound.pos.z > b.minZ && hound.pos.z < b.maxZ && (visited[n] = true);
+    }
+    if (!heading || hound.hasGoal) continue;
+    reached = hound.patrolI;
+    const goal = stops[reached];
+    Math.hypot(goal.x - hound.pos.x, goal.z - hound.pos.z) > 0.6 && dropped.push(`stop ${reached} at ${hound.pos.x.toFixed(1)} ${hound.pos.z.toFixed(1)}`);
+  }
+  const lanes = reached === stops.length - 1 && hound.pos.x > SLShip.CREW.maxX + 1;
+  G.enemies.clear();
+  return { visited, lanes, dropped, doors: names.map((n) => rooms[n].doors.map((d) => d.width)) };
+};
+
+const climbs = () => {
+  const out = {};
+  for (const [name, [from, ...steps]] of Object.entries(SLShip.SPOTS.climbs)) {
+    T.place(from[0], 0, from[1]);
+    const walked = T.stride(steps, { secs: 8 });
+    out[name] = { y: +walked[walked.length - 1].y.toFixed(2), stuck: walked.findIndex((p) => !p.there) };
+  }
+  return out;
+};
+
+const wheelhouse = () => {
+  const G = __G;
+  const V = G.THREE.Vector3;
+  const eye = new V(-19.6, 7.42, 3);
+  const target = new V(-12, 0.9, 3);
+  T.place(-21, 5.8, 3);
+  const [pressed] = T.stride([[-10, 3]], { sprint: true, jump: true, secs: 2 });
+  return { sees: G.physics.lineOfSight(eye, target), x: pressed.x, y: pressed.y };
+};
+
 module.exports = {
   name: "ship",
   async run(browser) {
@@ -112,6 +163,21 @@ module.exports = {
     assert.ok(back.low < -0.5, `the overboard check never left the deck: ${JSON.stringify(back)}`);
     assert.ok(back.onDeck && back.y > -0.1, `falling overboard leaves the player at ${JSON.stringify(back)}`);
     for (const climb of await page.evaluate(crossing)) assert.ok(climb.every((y) => y > 2.4), `the crossing bridge cannot be climbed: ${climb}`);
+
+    const walk = await page.evaluate(tour, ROOMS);
+    ROOMS.forEach((room, i) => {
+      assert.ok(walk.visited[room], `a hound cannot walk into the ${room}`);
+      assert.ok(walk.doors[i].length >= 2, `${room} is a dead end`);
+      assert.ok(walk.doors[i].every((w) => w >= 1.8), `${room} has a door of ${walk.doors[i]} m`);
+    });
+    assert.ok(walk.lanes, "the hound cannot get out to the lanes again");
+    assert.deepEqual(walk.dropped, [], "the hound snags on a doorway and gives up");
+    const climbed = await page.evaluate(climbs);
+    for (const way of ["inside", "port", "starboard"]) assert.ok(climbed[way].y >= 5.7, `${way} stairs stop at ${JSON.stringify(climbed[way])}`);
+    const view = await page.evaluate(wheelhouse);
+    assert.ok(view.sees, "the lanes cannot be seen from the wheelhouse");
+    assert.ok(view.x < -19 && view.y > 5, `the player can jump out of the wheelhouse window: ${JSON.stringify(view)}`);
+    assert.equal(await page.evaluate(() => __G.level.interiorBoxes.length), 1);
 
     assert.deepEqual(errors, []);
     return [`${d.tris} triangles, lanes ${d.lanes.map((l) => l.join("/")).join(" and ")} m, ${d.spawns.ground.length}+${d.spawns.air.length} spawns`];

@@ -37,6 +37,16 @@ const SLShip = (() => {
     crane: [17.4, -7.1],
     foredeck: [27, 2.6],
     bow: [37, 4.6],
+    controlRoom: [-21.4, 3.4],
+    cabins: [-27.2, 5],
+    radioRoom: [-27.6, 5, 2.9],
+    captain: [-25, -4, 2.9],
+    bridge: [-23, 5, 5.8],
+    climbs: {
+      inside: [[-21.4, 5], [-19.5, 8], [-19.5, 9.36], [-23.8, 9.36], [-23.8, 8], [-19.5, 8], [-19.5, 9.36], [-23.8, 9.36], [-24.5, 5]],
+      port: [[-18.4, -10.5], [-26, -10.5], [-27.4, -11.4], [-27.4, -8]],
+      starboard: [[-18.4, 10.5], [-26, 10.5], [-27.4, 11.4], [-27.4, 8]],
+    },
     crossing: { foot: [CROSSING.stairX, 4], top: [CROSSING.stairX, 8.7], middle: [-1.4, 0] },
   };
 
@@ -215,10 +225,6 @@ const SLShip = (() => {
     for (const s of [-1, 1]) for (const bx of [-39.6, -36.6]) t.place("bollard_mooring", bx, s * (halfWidth(bx) - 0.8), 0, { seed: 15 });
   }
 
-  function crewBlock(t) {
-    solid(t, "paint_white", CREW.minX, 0, -CREW.halfZ, CREW.maxX, CREW.roof, CREW.halfZ);
-  }
-
   function roof(t) {
     const y = CREW.roof;
     t.cyl("paint_white", 0.16, 6, -24, y + 3, 0);
@@ -334,6 +340,10 @@ const SLShip = (() => {
       [-25, -11.4, "lanes"],
       [-17.3, 8, "lanes"],
       [-17.3, -8, "lanes"],
+      [-26.4, -8.4, "crew"],
+      [-20.2, -3, "crew"],
+      [-27, 3, "crew"],
+      [-23, 3.4, "crew"],
       [-9.6, 3, "lanes"],
       [-9.6, -3, "lanes"],
       [-2.8, -2.8, "lanes"],
@@ -376,8 +386,9 @@ const SLShip = (() => {
     const root = new n.THREE.Group();
     root.name = "level";
     n.scene.add(root);
-    for (const part of [hull, guards, walkLines, stern, crewBlock, roof, containers, crossing, crane, foredeck, ladder, laneCover]) part(t);
+    for (const part of [hull, guards, walkLines, stern, roof, containers, crossing, crane, foredeck, ladder, laneCover]) part(t);
     WINCHES.forEach((at) => winch(t, at));
+    const crew = SLShipInterior.build(t);
     t.staticRoot.updateMatrixWorld(true);
     const { atlas } = mergeStatic(n, t, root);
     const at = (x, y, z) => new n.THREE.Vector3(x, y, z);
@@ -394,7 +405,8 @@ const SLShip = (() => {
         { name: "lanes", min: [CREW.maxX, -BEAM], max: [14, BEAM] },
         { name: "foredeck", min: [14, -BEAM], max: [BOW, BEAM] },
       ],
-      interiorBoxes: [],
+      interiorBoxes: [crew.box],
+      rooms: crew.rooms,
       cinematicPath: [
         { pos: [-39.5, 1.7, 2.5], look: [-20, 4, 0] },
         { pos: [-17.4, 1.7, 3], look: [10, 1.8, 3] },
@@ -405,7 +417,7 @@ const SLShip = (() => {
       ],
       coverPoints: coverPoints(at),
       skylights: [],
-      shedLights: [],
+      shedLights: crew.lights,
       barrelSpots: [[-14.6, 4.2], [4, -4.2], [12, -10.4], [22.4, 8.2], [28.6, -6.4], [-34.4, -6.4]],
       disposables: atlas.material ? [atlas.material, atlas.material.map] : [],
       placed: t.placed,
