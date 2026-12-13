@@ -199,9 +199,12 @@ module.exports = {
         let dir = 1;
         for (; t < seconds; t += 0.05) {
           if (strafe) {
-            const nx = P.pos.x + dir * 5 * 0.05;
-            Math.abs(nx - x) > 3 && (dir = -dir);
-            T.tp(P.pos.x + dir * 5 * 0.05, z);
+            const shotIsClose = e.vs.st === "lock" || (e.vs.st === "aim" && e.vs.t < 0.5);
+            const away = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) || 1;
+            const side = { x: -(e.pos.z - P.pos.z) / away, z: (e.pos.x - P.pos.x) / away };
+            const offset = (P.pos.x - x) * side.x + (P.pos.z - z) * side.z;
+            Math.abs(offset) > 3 && !shotIsClose && (dir = -Math.sign(offset));
+            T.tp(P.pos.x + dir * side.x * 0.25, P.pos.z + dir * side.z * 0.25);
           }
           P.eye.copy(P.pos).setY(P.pos.y + 1.6);
           G.enemies.update(0.05);
@@ -212,7 +215,7 @@ module.exports = {
         return { snipes: snipes.length, hits: snipes.filter(Boolean).length, taken: taken.filter((d) => d.src === "sniper").map((d) => Math.round(d.a)), laser, alive: e.alive, dist: +e.pos.distanceTo(P.pos).toFixed(1) };
       };
       const still = run(false, 16);
-      const strafe = run(true, 16);
+      const strafe = run(true, 40);
       G.enemies.clear();
       P.health = P.maxHealth = 100;
       T.god();
