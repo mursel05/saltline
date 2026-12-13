@@ -107,6 +107,39 @@ var SLArsenal = (() => {
       },
     },
     {
+      id: "sr6",
+      slot: "primary",
+      rig: "rifle",
+      name: "SR-6 Fathom",
+      kind: "3\xD7 Scoped Rifle",
+      blurb: "Heavy .338 with a 3\xD7 scope. One body hit drops a Hound. Five rounds, slow to fire.",
+      unlock: 4,
+      model: "scoped",
+      def: {
+        zoom: 3,
+        magSize: 5,
+        reserve: 40,
+        rpm: 70,
+        damage: 210,
+        weak: 2,
+        range: 500,
+        auto: !1,
+        adsTime: 0.3,
+        flashLight: 75,
+        flashScale: 1.5,
+        spread: { hip: 0.034, ads: 0.0002, moveHip: 0.022, moveAds: 0.005, bloomHip: 0.014, bloomAds: 0.0008, shot: 0.5, decay: 1.4 },
+      },
+      recoilMul: 3.4,
+      pitch: 0.66,
+      gain: 1.28,
+      mats: {
+        ano: { c: [0.012, 0.013, 0.015], r: 0.5, m: 0.5 },
+        poly: { c: [0.075, 0.062, 0.042], r: 0.68 },
+        accent: { c: [0.02, 0.05, 0.085], r: 0.08, m: 0.9 },
+        mag: { c: [0.012, 0.012, 0.013], r: 0.55 },
+      },
+    },
+    {
       id: "tr3",
       slot: "primary",
       rig: "rifle",
@@ -303,6 +336,7 @@ var SLArsenal = (() => {
         body: [rc[0], rc[1], rc[2], rc[3], rc[6], rc[4]],
         magGroup: rc[5],
         magOrig: rc[5].children.slice(),
+        dotSight: rc[7],
         flash: rifle.flash,
         muzzle: rifle.muzzle.slice(),
         def: JSON.parse(JSON.stringify(rifle.def)),
@@ -409,6 +443,7 @@ var SLArsenal = (() => {
       setVisible(ready.built[g.id].groups, !1);
     }
     ri.suppressor && (ri.suppressor.visible = !!gun.suppressor);
+    ri.dotSight && (ri.dotSight.visible = !0);
     if (!gun.model) {
       setVisible(ri.body, !0);
       setVisible(ri.magOrig, !0);
@@ -424,6 +459,7 @@ var SLArsenal = (() => {
       setVisible(ri.body, !1);
       ri.magOrig[0].visible = !1;
       ri.magOrig[1].visible = spec.magRound !== !1;
+      ri.dotSight.visible = !spec.ownSight;
     } else {
       setVisible(ri.body, !1);
       setVisible(ri.slideOrig, !!spec.keepSlide);
@@ -484,7 +520,7 @@ var SLArsenal = (() => {
     const d = { ...(g.rig === "rifle" ? { rpm: 720, damage: 26, magSize: 30, auto: !0 } : { rpm: 420, damage: 34, magSize: 15 }), ...(g.def || {}) };
     const mode = d.burst ? d.burst + "-round burst" : d.auto ? "Full auto" : "Semi auto";
     const dmg = d.pellets ? `${d.pellets}\xD7${d.damage}` : String(d.damage);
-    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak ? ` \xB7 ${d.weak}\xD7 weak point` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
+    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak ? ` \xB7 ${d.weak}\xD7 weak point` : ""}${d.zoom ? ` \xB7 ${d.zoom}\xD7 scope` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
   }
 
   return { GUNS, byId, equip, init, statLine };

@@ -10,13 +10,13 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 | Area | State |
 |---|---|
-| Codebase | 42 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
+| Codebase | 40 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
 | Campaign | 10 operations, 3 acts + finale, unlock by progress |
 | Mission types | relays, fuel, hostage, demolition, boss, clear area, hunt, destroy docks, timed defuse, scope recon, Mule escort (hold zone still exists, no op uses it) |
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
-| Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
+| Guns | 10 (PAC-9, VX-7, Breaker-12, LR-3, SR-6 with a 3× scope, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 18 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants, stealth, holdout-bosses, player-reports, briefing, cues, weld) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 19 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants, stealth, holdout-bosses, player-reports, briefing, cues, weld, scope) + `npm test -- dist` |
 | Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only). A production build is promoted only after the CI `test` job passes (Vercel Deployment Check `Vercel - saltline: test`) |
@@ -111,6 +111,7 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Briefing map on the op card (`39-briefing.js`): yard outline, start and boat, pins numbered like the objectives; fits a phone without scrolling
 - ✅ Boss music layer, a cue for the next objective, hostage voices with subtitles (`40-cues.js`): freed, hit, low health, spotted, left behind, near the boat
 - ✅ Low-end GPU pass, first round (`41-weld.js`): duplicate vertices are merged, see §6
+- ✅ SR-6 Fathom (Mursal's request): a rifle with a real 3× scope. Measured 3.00× against 1.54× for the LR-3's aim. Own scope picture, aim speed scaled to the zoom, 210 damage, 5 rounds, unlocks after 4 ops (`42-scope.js`, `21-scope.js`)
 
 ---
 
@@ -150,18 +151,19 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞30 | (Mursal, phone) Boss fight has too many words on screen | ✅ Fixed: on touch, radio subtitles are hidden while a boss bar is up, the HUD drops the "Objective" / "Vitals" labels, the op name, the compass degree numbers and the second-weapon line; the boss bar reads "SHIELD UP" / "SHOOT NOW" |
 | 🐞31 | (found while working) Guns could be drawn by the world camera, so parts floated off the hands or sank into walls | ✅ Fixed: every gun mesh sits on the viewmodel layer (`VIEW_LAYER` in `19-arsenal.js`). `07-regressions.js` checks all 9 guns |
 | 🐞32 | (Mursal, phone) Full screen and landscape should come on by themselves | ✅ Fixed as far as browsers allow: they need a tap first, so the first tap anywhere opens full screen and locks landscape. The installed app starts that way. Leaving full screen in a menu is respected until the next Deploy |
-| 🐞33 | (Mursal) Holdout started with no way to choose guns | ✅ Fixed: Holdout opens a loadout screen (guns, equipment, difficulty, rules). The guns come first, so they show without scrolling on phones |
+| 🐞33 | (Mursal) Holdout started with no way to choose guns | ✅ Fixed: Holdout opens a loadout screen (guns, difficulty, rules). The guns come first, so they show without scrolling on phones |
 | 🐞34 | (Mursal) Hostage health never came back | ✅ Fixed: regenerates with the player's delay and rate (Hard: 16/s after 5.5 s without damage) |
 | 🐞35 | (Mursal) Hostage faces did not look like faces | ✅ Fixed: new head and body in `37-people.js` (Mara and Ilya), same animations |
 | 🐞36 | (Mursal) Auto reload sometimes did not happen | ✅ Fixed: root cause was a one-shot timer set by the last bullet, lost when a swap, melee or grenade interrupted it. The reload now follows the state of the gun and keeps trying |
 | 🐞37 | (Mursal) Tapping fire during a reload should cancel it | ✅ Fixed: a new trigger press with rounds left cancels the reload and shoots. A held trigger or an empty gun does not cancel |
 | 🐞38 | (Mursal, phone) Install prompt stopped showing | ✅ Fixed: an **Install app** button on the title and in Settings (`36-install.js`). Opens the browser's prompt when there is one, otherwise shows the steps; hidden once installed |
 | 🐞39 | (Mursal, phone) Ultra ran at about 45 FPS and did not look better | 🟡 Fixed in code, needs a check on the phone. Root causes: the governor accepted anything above 46 FPS on every screen; Ultra drew the scene three times per frame; Ultra loaded the same 1024 textures as High and rendered the same pixels on phones. See §6 |
-| 🐞40 | (found while working) GEAR covered the ammo readout on phones; at 780×360 the Install button pushed the title off the screen; on portrait phones the Holdout button ran off the edge | ✅ Fixed before release. `16-equipment-bosses.js` and `17-player-reports.js` check the sizes |
+| 🐞40 | (found while working) GEAR covered the ammo readout on phones; at 780×360 the Install button pushed the title off the screen; on portrait phones the Holdout button ran off the edge | ✅ Fixed before release. `17-player-reports.js` checks the sizes. GEAR was later removed with the equipment |
 | 🐞41 | (found while working) Relay labels, radio lines and hostage locations said north for south and the other way round | ✅ Fixed in the op text; `18-briefing.js` checks the words against the compass |
 | 🐞42 | (found by the suite) Refreshing twice within about a second of the game loading reset the saved graphics preset, because the crash marker was cleared too late | ✅ Fixed: the marker clears as soon as the game is ready (`99-boot.js`) |
+| 🐞43 | (Mursal, phone, screenshot) The installed app does not use the full height | ✅ Fixed: the app did fill the screen (1404×648 is 60% of 2340×1080), but the title and menu screens drew film-style black bars, 5.5% of the height each. They are gone on phones and on any window up to 600 px high, and the menus use the space. `08-mobile.js` checks it |
 
-Open issues: 🐞39 waits for a check on the S25 Ultra (Settings › Performance overlay shows "FPS n of 120 Hz").
+Open issues: 🐞39 is still open. Mursal's screenshot of 2026-12-13 (title screen, live version `7a4788d`, before the lighter M5 geometry) shows 45 FPS of 60 Hz on Ultra at 60% resolution, 372 calls, 1,928k triangles. Check again on the next version.
 
 ---
 

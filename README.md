@@ -8,7 +8,7 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
-- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`, `throwables`, `variants`, `stealth`, `holdout-bosses`, `player-reports`, `briefing`, `cues`, `weld`); `npm run test:dist` builds and checks the single file.
+- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`, `throwables`, `variants`, `stealth`, `holdout-bosses`, `player-reports`, `briefing`, `cues`, `weld`, `scope`); `npm run test:dist` builds and checks the single file.
 - Plan and status: [ROADMAP.md](ROADMAP.md).
 - Tools: `node tools/accuracy.js [gunId...]` prints hit % and camera climb per gun while holding fire (standing, walking, hip, aimed); `node tools/boss-shots.js <outDir> [names...]` renders boss screenshots with the AI frozen; `node tools/analyze.js <saltline-log.json> [--diff=hard]` turns a log exported from the in-game Stats screen into a balance report (win rate and losses per op, task durations, per-gun hit %, trigger pulls and seconds to kill each enemy type, damage taken by source, flags).
 - URL params:
@@ -71,6 +71,7 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `39-briefing.js` | Map on the op card: yard outline from the level boxes, pins numbered like the objectives | `SLBriefing` |
 | `40-cues.js` | Boss music loop, a cue for the next objective, hostage voices (all synthesised) | `SLCues` |
 | `41-weld.js` | Merges identical vertices after static geometry, enemies and the skyline are built | `SLWeld` |
+| `42-scope.js` | Magnifying scope: view angle, aim speed, scope picture, when the gun model hides | `SLScope` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 The tuning constants in `15-menu.js`:
@@ -93,7 +94,7 @@ The tuning constants in `15-menu.js`:
   | 1 | VX-7, Skiff MP |
   | 2 | Breaker-12 |
   | 3 | LR-3 |
-  | 4 | Harbor .44 |
+  | 4 | Harbor .44, SR-6 |
   | 5 | TR-3 |
   | 6 | B-90 |
 
@@ -166,6 +167,6 @@ Mobile: the first tap enters fullscreen and locks landscape (Android Chrome; tog
 
 ### Add a gun
 
-Append an entry to `GUNS` in `19-arsenal.js`. Use `def` to override the base rifle or pistol stats. It supports `pellets`, `falloff`, `burst`, `burstGap`, `auto`, `rpm`, `damage`, `magSize`, `reserve` and `spread`.
+Append an entry to `GUNS` in `19-arsenal.js`. Use `def` to override the base rifle or pistol stats. It supports `pellets`, `falloff`, `burst`, `burstGap`, `auto`, `rpm`, `damage`, `magSize`, `reserve`, `spread` and `zoom` (a magnifying scope: `zoom: 3` shows the target 3× larger than from the hip).
 
-For a new model, add a builder to `SLGunModels` that returns `{B: buckets, muzzle}`. Keep every part below the sight line (rifle y 0.069, pistol y 0.0165) so ADS stays clear.
+For a new model, add a builder to `SLGunModels` that returns `{B: buckets, muzzle}`. Keep every part below the sight line (rifle y 0.069, pistol y 0.0165) so ADS stays clear. A gun with `zoom` hides its model behind the scope picture; return `ownSight: true` from its builder to drop the glowing dot.

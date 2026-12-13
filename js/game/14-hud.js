@@ -79,8 +79,9 @@ function sT(n) {
     A = L.querySelector(".h-wname"),
     F = L.querySelector(".h-cue"),
     H = L.querySelector(".h-alt"),
-    N = si("div", "h-marks");
-  (t.append(N, i, c, m, b, x, y, E, w, S, R, L), e.appendChild(t));
+    N = si("div", "h-marks"),
+    scope = SLScope.createOverlay();
+  (t.append(scope.el, N, i, c, m, b, x, y, E, w, S, R, L), e.appendChild(t));
   let Z = si("div", "comms", '<span class="comms-who">Control</span><span class="comms-t"></span>');
   (Z.setAttribute("role", "status"), Z.setAttribute("aria-live", "polite"));
   let Q = Z.querySelector(".comms-t");
@@ -287,13 +288,18 @@ function sT(n) {
     update: re,
   };
   function re(he) {
-    if ((Y(he), !W)) return;
+    if ((Y(he), !W)) {
+      scope.draw(0, 1);
+      return;
+    }
     let V = n.player,
       ne = n.weapon || {},
       ye = n.camera,
       Te = V.ads || 0,
+      zoom = V.alive ? SLScope.zoomOf(n) : 1,
       Re = ((-V.yaw * 180) / Math.PI) % 360;
     Re < 0 && (Re += 360);
+    scope.draw(Te, zoom);
     let Ue = Math.round((J / 2 - (Re - ob) * sb) * 2) / 2;
     Ue !== oe.tapeX && ((oe.tapeX = Ue), (s.style.transform = `translate3d(${Ue}px,0,0)`));
     let Ve = Math.round(Re) % 360;

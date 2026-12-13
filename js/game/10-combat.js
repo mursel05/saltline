@@ -181,7 +181,7 @@ function xE(n) {
       return;
     }
     let oe = A.enabled;
-    ((A.lookScale = u0(1, Nt.adsLook, A.ads)),
+    ((A.lookScale = aimLook()),
       oe &&
         ((A.yaw -= G.look.dx * A.lookScale),
         (A.pitch = Hn(A.pitch - G.look.dy * A.lookScale, -Nt.pitchLimit, Nt.pitchLimit)),
@@ -335,7 +335,9 @@ function xE(n) {
     let xe = Hn(A.pitch + b, -1.55, 1.55),
       j = A.yaw + g;
     (k.set(xe, j, 0, "YXZ"), A.forward.set(0, 0, -1).applyEuler(k));
-    let O = M * M,
+    let zoom = A.alive ? SLScope.zoomOf(n) : 1,
+      scoped = SLScope.raised(A.ads, zoom);
+    let O = M * M * u0(1, 1 / zoom, scoped),
       q = _,
       ue = O * Nt.shakePitch * (Math.sin(q * 43.1) + 0.6 * Math.sin(q * 71.7 + 1.3)),
       de = O * Nt.shakeYaw * (Math.sin(q * 37.3 + 2.1) + 0.6 * Math.sin(q * 83.9)),
@@ -345,17 +347,23 @@ function xE(n) {
       e.rotation.set(xe + ue + oe + x.x * 0.12, j + de, m + $ + te + p * 0.35 - A.lean * LEAN_ROLL, "YXZ"),
       !n.params || !n.params.fov)
     ) {
-      let se = u0(A.baseFov + (A.sprinting ? Nt.fovSprint : 0), Nt.fovAds, A.ads);
-      ((z = J > 0 ? j0(z, se, A.ads > 0.02 && A.ads < 0.98 ? 30 : 7, J) : se),
+      let hip = A.baseFov + (A.sprinting ? Nt.fovSprint : 0),
+        se = zoom > 1 ? u0(hip, SLScope.fovAt(A.baseFov, zoom), scoped) : u0(hip, Nt.fovAds, A.ads),
+        aiming = A.ads > 0.02 && (zoom > 1 || A.ads < 0.98);
+      ((z = J > 0 ? j0(z, se, aiming ? 30 : 7, J) : se),
         Math.abs(e.fov - z) > 0.01 && ((e.fov = z), e.updateProjectionMatrix()));
     }
+  }
+  function aimLook() {
+    let zoom = SLScope.zoomOf(n);
+    return zoom > 1 ? u0(1, SLScope.lookAt(zoom), SLScope.raised(A.ads, zoom)) : u0(1, Nt.adsLook, A.ads);
   }
   function W(J) {
     ((w = Math.max(0, w - J * 1.9)), (A.hurtPulse = w));
     let G = A.alive ? ou(0.55, 0.12, A.health / A.maxHealth) : 1;
     S = j0(S, G, 4, J);
     let te = t();
-    ((te.damage = w), (te.lowHealth = S), (te.ads = A.ads));
+    ((te.damage = w), (te.lowHealth = S), (te.ads = A.ads * (1 - SLScope.raised(A.ads, SLScope.zoomOf(n)))));
   }
   return A;
 }

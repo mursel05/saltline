@@ -30,6 +30,15 @@ module.exports = {
   async run(browser) {
     const notes = [];
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: W, height: H }, touch: true });
+    const bars = await page.evaluate(() =>
+      [...document.querySelectorAll(".m-bars i")].map((b) => b.getBoundingClientRect()).filter((r) => r.height > 0 && r.bottom > 0 && r.top < innerHeight).map((r) => Math.round(r.height)),
+    );
+    assert.deepEqual(bars, [], `black bars take height from the phone title screen: ${bars}px`);
+    const canvas = await page.evaluate(() => {
+      const r = __G.renderer.domElement.getBoundingClientRect();
+      return [r.top, r.height];
+    });
+    assert.deepEqual(canvas, [0, H], "the picture must fill the phone's height");
     const cdp = await page.context().newCDPSession(page);
     await page.evaluate(() => {
       window.__fs = 0;

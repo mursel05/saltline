@@ -1837,7 +1837,7 @@ async function I5(n) {
         v[B] && (I(), (u.active = !1), (E.pending = null), (a.hol = 0), _(v[B]), p.snap());
       },
       setVisible(B) {
-        ((g = !!B), (b.root.visible = g), p.setVisible(g));
+        ((g = !!B), showRig());
       },
       muzzleWorld: S,
       reloadNow: z,
@@ -1888,6 +1888,13 @@ async function I5(n) {
       view: 1,
       setView: M,
     };
+  let behindScope = !1;
+  function showRig() {
+    ((b.root.visible = g && !behindScope), p.setVisible(g && !behindScope));
+  }
+  function lookThrough(B) {
+    B !== behindScope && ((behindScope = B), showRig());
+  }
   function M(B) {
     ((B = Math.max(1, Math.min(3, Math.round(+B) || 1))), (E.view = B));
     for (let X of y) X.setView && X.setView(B - 1);
@@ -1911,12 +1918,13 @@ async function I5(n) {
       },
     },
     damage: { enumerable: !0, get: () => b.def.damage },
+    zoom: { enumerable: !0, get: () => b.def.zoom || 1 },
     rpm: { enumerable: !0, get: () => b.def.rpm },
     current: { enumerable: !0, get: () => b.id },
     root: { enumerable: !0, get: () => b.root },
   });
   function _(B) {
-    (b.flash && (b.flash.visible = !1), (b.root.visible = !1), (b = B), (b.root.visible = g));
+    (b.flash && (b.flash.visible = !1), (b.root.visible = !1), (b = B), (behindScope = !1), showRig());
     let X = B.motion;
     for (let re of UD) ((a[re].w = X.recoil.spr[re][0]), (a[re].z = X.recoil.spr[re][1]), Xn(a[re]));
     for (let re of ["swY", "swP"]) ((a[re].w = X.sway.spr[0]), (a[re].z = X.sway.spr[1]));
@@ -2290,6 +2298,7 @@ async function I5(n) {
   function O(B) {
     let X = n.player,
       re = n.input;
+    X && !X.alive && lookThrough(!1);
     if ((X && re && !X.alive && !l.pause && (W.active || oe(), le(B), xe(B)), !X || !re || !X.alive)) {
       ((a.prevFire = !1), b.flash && (b.flash.visible = !1));
       return;
@@ -2391,7 +2400,8 @@ async function I5(n) {
     ((a.adsLin = Hn(a.adsLin + (Ve ? B : -B) / he.adsTime, 0, 1)),
       (a.adsE = Ot(a.adsLin)),
       (E.ads = a.adsE),
-      (a.adsWant = Ve));
+      (a.adsWant = Ve),
+      lookThrough(SLScope.hidesGun(X.ads || 0, E.zoom)));
     let ze = X.speed || 0,
       Ge = Is(ze / 6),
       _e = he.spread,
