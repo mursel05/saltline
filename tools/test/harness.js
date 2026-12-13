@@ -100,6 +100,41 @@ async function installHelpers(page) {
           T.tick(2);
         }
       },
+      stride(points, { sprint = false, jump = false, secs = 12, reach = 0.35 } = {}) {
+        const P = G.player;
+        const read = G.input.update;
+        const pressed = G.input.pressed;
+        const dt = 1 / 60;
+        const arrived = [];
+        P.enabled = true;
+        G.input.pressed = (k) => (k === "jump" ? jump : false);
+        G.input.update = function (step) {
+          read.call(this, step);
+          this.move.x = 0;
+          this.move.y = 1;
+          this.sprint = sprint;
+        };
+        for (const [x, z] of points) {
+          let t = 0;
+          let low = P.pos.y;
+          for (; t < secs && Math.hypot(P.pos.x - x, P.pos.z - z) > reach; t += dt) {
+            P.yaw = Math.atan2(P.pos.x - x, P.pos.z - z);
+            G.input.update(dt);
+            P.update(dt);
+            G.input.endFrame();
+            low = Math.min(low, P.pos.y);
+          }
+          arrived.push({ x: P.pos.x, y: P.pos.y, z: P.pos.z, low, there: t < secs });
+        }
+        G.input.update = read;
+        G.input.pressed = pressed;
+        P.vel.set(0, 0, 0);
+        return arrived;
+      },
+      place(x, y, z) {
+        G.player.reset({ pos: new G.THREE.Vector3(x, y, z), yaw: 0 });
+        G.player.enabled = true;
+      },
       marker(prefix) {
         return SLMissions.markers().find((m) => m.id.startsWith(prefix));
       },
