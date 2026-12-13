@@ -88,7 +88,7 @@ module.exports = {
       out.nades = SLThrow.counts;
       return out;
     });
-    assert.equal(kept.progress, "3 / 10 cleared");
+    assert.equal(kept.progress, "3 / 13 cleared");
     assert.equal(kept.op, "last-light");
     assert.equal(kept.best, 200);
     assert.ok(!/★|upgrade|equipment|turret/i.test(kept.text), "the operation screen still mentions stars, upgrades or equipment");

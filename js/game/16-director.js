@@ -16,22 +16,22 @@ function pT(n) {
         h(Y);
       },
       deploy() {
-        (a(n.audio, "resume"), r.requestLock(), G({}));
+        (a(n.audio, "resume"), r.requestLock(), launch());
       },
       resume() {
         xe(!0);
       },
       restart() {
-        (a(n.audio, "resume"), r.requestLock(), g.retries++, G({ quick: !0, keepRetries: !0 }));
+        (a(n.audio, "resume"), r.requestLock(), g.retries++, launch({ quick: !0, keepRetries: !0 }));
       },
       retry() {
-        (a(n.audio, "resume"), r.requestLock(), g.retries++, G({ quick: !0, keepRetries: !0 }));
+        (a(n.audio, "resume"), r.requestLock(), g.retries++, launch({ quick: !0, keepRetries: !0 }));
       },
       redeploy() {
-        (a(n.audio, "resume"), r.requestLock(), G({ quick: !0 }));
+        (a(n.audio, "resume"), r.requestLock(), launch({ quick: !0 }));
       },
       nextop() {
-        SLCampaign.next() && (a(n.audio, "resume"), r.requestLock(), G({ mode: "mission" }));
+        SLCampaign.next() && (a(n.audio, "resume"), r.requestLock(), launch({ mode: "mission" }));
       },
       totitle() {
         ve();
@@ -197,7 +197,7 @@ function pT(n) {
       clearField,
       areaChanged,
       start(Y = {}) {
-        G({
+        return launch({
           skipIntro: !!Y.skipIntro,
           quick: !!Y.quick,
           mode: Y.mode || (n.params.mode === "holdout" ? "holdout" : null),
@@ -350,12 +350,29 @@ function pT(n) {
     (Y.push(...SLMissions.markers()),
       g.allCut &&
       n.level.extraction &&
-      Y.push({ id: "extract", short: "EX", label: "Boat", pos: n.level.extraction.pos, kind: "extract" }),
+      Y.push({ id: "extract", short: "EX", label: SLAreas.exit().label, pos: n.level.extraction.pos, kind: "extract" }),
       o.setMarkers(Y));
+  }
+  let loading = null;
+  function modeOf({ quick, keepRetries, mode }) {
+    return mode || (keepRetries || quick ? g.mode : l.settings.mode) || "mission";
+  }
+  function launch(options = {}) {
+    if (loading) return loading;
+    const area = modeOf(options) === "holdout" ? "yard" : SLCampaign.operation().area;
+    if (area === SLAreas.current && !SLAreas.busy) return G(options);
+    loading = SLAreas.ensure(area)
+      .then((ready) => (ready ? G(options) : stayOnTitle(area)), yT)
+      .finally(() => (loading = null));
+    return loading;
+  }
+  function stayOnTitle(area) {
+    ve();
+    SLCampaign.setNotice(`${SLAreas.get(area).place} could not be loaded. Deploy again to retry.`);
   }
   function G({ skipIntro: Y = !1, quick: he = !1, keepRetries: V = !1, mode: ne = null } = {}) {
     if (
-      ((g.mode = ne || (V || he ? g.mode : l.settings.mode) || "mission"),
+      ((g.mode = modeOf({ quick: he, keepRetries: V, mode: ne })),
       V || (g.retries = 0),
       SLStats.begin({ mode: g.mode, attempt: g.retries + 1 }),
       l.show("none"),
@@ -363,7 +380,7 @@ function pT(n) {
       a(n.audio, "setPaused", !1),
       Q(),
       a(n.weapon, "setVisible", !0),
-      (R = !1),
+      (R = !!r.locked),
       Y)
     ) {
       ((e.fade = 0), te());
@@ -385,7 +402,7 @@ function pT(n) {
   }
   function oe() {
     if (p()) return g.waveOn ? "Hold the berth" : g.wave ? "Catch your breath" : "Machines inbound";
-    if (g.allCut) return "Get to the boat";
+    if (g.allCut) return `Get to the ${SLAreas.exit().name}`;
     if (SLMissions.text && SLMissions.taskType !== "relays") return SLMissions.text;
     let Y = g.relays.length - g.cut;
     return g.cut === 0
@@ -428,7 +445,7 @@ function pT(n) {
         l.panelOpen ||
         (Y.code !== "Enter" && Y.code !== "NumpadEnter") ||
         (Y.target && Y.target.tagName === "BUTTON") ||
-        (a(n.audio, "resume"), r.requestLock(), G({}));
+        (a(n.audio, "resume"), r.requestLock(), launch());
     }));
   function le() {
     (C.state === "intro" && (l.locationCard(!1), (e.fade = 0), A("playing")),
@@ -627,7 +644,7 @@ function pT(n) {
           !p() &&
           !mp &&
           g.extractHint <= 0 &&
-          ((g.extractHint = 8), o.message("Objectives incomplete \u2014 the boat will not leave yet", 3.5)),
+          ((g.extractHint = 8), o.message(`Objectives incomplete \u2014 ${SLAreas.exit().early}`, 3.5)),
         (g.extractHint = Math.max(0, g.extractHint - Y)));
     }
   }

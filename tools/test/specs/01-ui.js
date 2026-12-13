@@ -27,7 +27,7 @@ module.exports = {
       on: document.querySelector(".sl-opc.on").dataset.op,
       deploy: document.querySelector('[data-sl="deploy"]').textContent,
     }));
-    assert.deepEqual(ops, { cards: 10, locked: 7, on: "dockworker", deploy: "Deploy · Op 03" });
+    assert.deepEqual(ops, { cards: 13, locked: 10, on: "dockworker", deploy: "Deploy · Op 03" });
 
     await page.click('[data-op="last-light"]');
     assert.equal(await q(() => document.querySelector('[data-sl="deploy"]').disabled), true, "locked op must disable deploy");

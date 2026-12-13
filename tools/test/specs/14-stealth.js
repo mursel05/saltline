@@ -94,17 +94,17 @@ module.exports = {
       __G.events.on("stealth:alarm", (e) => window.__alarms.push(e.reason));
     });
 
-    const supported = await page.evaluate(() => {
+    const supported = await page.evaluate(async () => {
       const out = {};
       for (const op of SLOperations.OPS) {
-        T.start(op.id, { quiet: true });
+        await T.start(op.id, { quiet: true });
         out[op.id] = { phase: SLStealth.phase, patrol: __G.enemies.list.filter((e) => e.alive && !e.passive && !e.isBoss && e.mode === "patrol").length };
       }
-      __G.game.start({ skipIntro: true, mode: "holdout" });
+      await __G.game.start({ skipIntro: true, mode: "holdout" });
       out.holdout = { phase: SLStealth.phase };
       return out;
     });
-    for (const id of ["first-light", "last-light", "dockworker"]) {
+    for (const id of ["first-light", "last-light", "dockworker", "quiet-boarding", "passenger"]) {
       assert.ok(supported[id], `no op "${id}" in ${Object.keys(supported)}`);
       assert.equal(supported[id].phase, "quiet", `${id} should open quietly`);
       assert.ok(supported[id].patrol >= 2, `${id} has ${supported[id].patrol} patrols`);

@@ -1,18 +1,22 @@
 const SLBriefing = (() => {
-  const VIEW = { x: -41, z: -31, w: 76, h: 62 };
+  const YARD_VIEW = { x: -41, z: -31, w: 76, h: 62 };
+  const SHIP_VIEW = { x: -45, z: -22, w: 92, h: 44 };
   const QUAY_X = 30.5;
   const WALL_HEIGHT = 1.6;
   const MIN_AREA = 1.2;
+  const SHIP_LABEL_Z = 18.6;
 
-  let yard = null;
+  const maps = {};
+  const relays = new Map();
 
   const round = (v) => Math.round(v * 10) / 10;
+  const rect = (r) => `<rect x="${round(r.x)}" y="${round(r.z)}" width="${round(r.w)}" height="${round(r.h)}"/>`;
 
   function footprint(box) {
-    const x0 = Math.max(box.min.x, VIEW.x);
+    const x0 = Math.max(box.min.x, YARD_VIEW.x);
     const x1 = Math.min(box.max.x, QUAY_X);
-    const z0 = Math.max(box.min.z, VIEW.z);
-    const z1 = Math.min(box.max.z, VIEW.z + VIEW.h);
+    const z0 = Math.max(box.min.z, YARD_VIEW.z);
+    const z1 = Math.min(box.max.z, YARD_VIEW.z + YARD_VIEW.h);
     return { x: x0, z: z0, w: x1 - x0, h: z1 - z0 };
   }
 
@@ -20,21 +24,52 @@ const SLBriefing = (() => {
     return !box.tag && box.min.y < 1.2 && box.max.y - box.min.y > WALL_HEIGHT;
   }
 
-  function init(game) {
+  function yardMap(game) {
     const { level } = game;
-    if (!level || !level.relaysAll || !game.physics) return;
     const flat = ({ pos }) => ({ x: pos.x, z: pos.z });
     const walls = game.physics.boxes
       .filter(isWall)
       .map(footprint)
-      .filter((r) => r.w > 0 && r.h > 0 && r.w * r.h > MIN_AREA)
-      .map((r) => `<rect x="${round(r.x)}" y="${round(r.z)}" width="${round(r.w)}" height="${round(r.h)}"/>`)
-      .join("");
-    yard = { walls, start: flat(level.playerStart), boat: flat(level.extraction), relays: level.relaysAll.map((r) => ({ id: r.id, ...flat(r) })) };
+      .filter((r) => r.w > 0 && r.h > 0 && r.w * r.h > MIN_AREA);
+    const start = flat(level.playerStart);
+    const boat = flat(level.extraction);
+    return {
+      view: YARD_VIEW,
+      about: "Map of the yard, north up. Start in the west, boat on the south-east quay.",
+      ground: `<rect class="sl-map-ground" x="${YARD_VIEW.x}" y="${YARD_VIEW.z}" width="${QUAY_X - YARD_VIEW.x}" height="${YARD_VIEW.h}"/>`,
+      walls: walls.map(rect).join(""),
+      start,
+      startLabel: { x: start.x, z: start.z + 5.6 },
+      boat: { x: boat.x + 1.9, z: boat.z - 3, w: 2.6, h: 6 },
+      exitLabel: { x: boat.x + 1.5, z: boat.z + 6.6 },
+    };
+  }
+
+  function shipMap() {
+    const { walls, hull } = SLShip.outline();
+    const { START, LADDER } = SLShip;
+    return {
+      view: SHIP_VIEW,
+      about: "Map of the ship, north up, the bow points east. Start at the stern, bow ladder in the east.",
+      ground: `<polygon class="sl-map-ground" points="${hull.map(([x, z]) => `${round(x)},${round(z)}`).join(" ")}"/>`,
+      walls: walls.map(({ x, z, w, h }) => rect({ x: x - w / 2, z: z - h / 2, w, h })).join(""),
+      start: START,
+      startLabel: { x: START.x, z: SHIP_LABEL_Z },
+      boat: { x: LADDER.x - 3, z: LADDER.z + 5.2, w: 6, h: 2.6 },
+      exitLabel: { x: LADDER.x, z: SHIP_LABEL_Z },
+    };
+  }
+
+  function init(game) {
+    if (!game.level || !game.level.relaysAll || !game.physics) return;
+    maps.yard = yardMap(game);
+    maps.ship = shipMap();
+    for (const { id, pos } of game.level.relaysAll) relays.set(id, { x: pos.x, z: pos.z });
+    for (const { id, x, z } of SLOperations.RELAYS) relays.set(id, { x, z });
   }
 
   const spots = {
-    relays: (t) => t.ids.map((id) => yard.relays.find((r) => r.id === id)).filter(Boolean).map((r) => ({ x: r.x, z: r.z, text: r.id.slice(-1).toUpperCase() })),
+    relays: (t) => t.ids.filter((id) => relays.has(id)).map((id) => ({ ...relays.get(id), text: id.slice(-1).toUpperCase() })),
     fuel: (t) => t.cans.map(([x, z]) => ({ x, z })),
     hostage: (t) => [{ x: t.pos[0], z: t.pos[1] }],
     uplink: (t) => [{ x: t.pos[0], z: t.pos[1], radius: t.radius }],
@@ -62,18 +97,20 @@ const SLBriefing = (() => {
   }
 
   function markup(op) {
-    if (!yard) return "";
-    const { start, boat } = yard;
+    const map = maps[op.area];
+    if (!map) return "";
+    const { view, start, boat } = map;
     const marks = pins(op);
+    const label = (at, text) => `<text class="sl-map-label" x="${at.x}" y="${at.z}">${text}</text>`;
     return (
-      `<svg viewBox="${VIEW.x} ${VIEW.z} ${VIEW.w} ${VIEW.h}" role="img" aria-label="Map of the yard, north up. ${marks.length} objective pins, start in the west, boat on the south-east quay.">` +
-      `<rect class="sl-map-ground" x="${VIEW.x}" y="${VIEW.z}" width="${QUAY_X - VIEW.x}" height="${VIEW.h}"/>` +
-      `<g class="sl-map-yard">${yard.walls}</g>` +
+      `<svg viewBox="${view.x} ${view.z} ${view.w} ${view.h}" role="img" aria-label="${map.about} ${marks.length} objective pins.">` +
+      map.ground +
+      `<g class="sl-map-yard">${map.walls}</g>` +
       `<path class="sl-map-start" d="M${start.x - 1.8} ${start.z - 2.2} l4.6 2.2 l-4.6 2.2 z"/>` +
-      `<text class="sl-map-label" x="${start.x}" y="${start.z + 5.6}">Start</text>` +
-      `<rect class="sl-map-boat" x="${boat.x + 1.9}" y="${boat.z - 3}" width="2.6" height="6" rx="1.3"/>` +
-      `<text class="sl-map-label" x="${boat.x + 1.5}" y="${boat.z + 6.6}">Boat</text>` +
-      `<text class="sl-map-label" x="${VIEW.x + 3.4}" y="${VIEW.z + 4.2}">N ↑</text>` +
+      label(map.startLabel, "Start") +
+      `<rect class="sl-map-boat" x="${boat.x}" y="${boat.z}" width="${boat.w}" height="${boat.h}" rx="1.3"/>` +
+      label(map.exitLabel, SLAreas.exit(op.area).label) +
+      label({ x: view.x + 3.4, z: view.z + 4.2 }, "N ↑") +
       marks.map(pinMarkup).join("") +
       `</svg>`
     );

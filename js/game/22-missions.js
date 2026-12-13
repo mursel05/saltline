@@ -14,7 +14,7 @@ var SLMissions = (() => {
   let colliders = [];
 
   const V3 = (x = 0, y = 0, z = 0) => new n.THREE.Vector3(x, y, z);
-  const ground = (x, z, y = 3) => {
+  const ground = (x, z, y = 2.4) => {
     try {
       return n.physics.groundHeight(x, z, y);
     } catch {
@@ -23,6 +23,7 @@ var SLMissions = (() => {
   };
   const player = () => n.player;
   const dist2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const exit = () => SLAreas.exit();
 
   function emissive(hex, k) {
     try {
@@ -219,10 +220,10 @@ var SLMissions = (() => {
           st.state === "bound"
             ? `Free ${name}`
             : st.state === "follow"
-              ? `Escort ${name} to the boat`
+              ? `Escort ${name} to the ${exit().name}`
               : `${name} is aboard`,
         start() {
-          api.radio(spec.radio || `${name} is held at the ${spec.where || "shed"}. Cut them loose and get them to the boat alive.`, 4.4);
+          api.radio(spec.radio || `${name} is held at the ${spec.where || "shed"}. Cut them loose and get them to the ${exit().name} alive.`, 4.4);
         },
         targets() {
           return st.state === "bound"
@@ -244,7 +245,7 @@ var SLMissions = (() => {
           if (st.state === "follow")
             return [
               { id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" },
-              { id: "h-boat", short: "EX", label: "Boat", pos: boat, kind: "extract" },
+              { id: "h-boat", short: "EX", label: exit().label, pos: boat, kind: "extract" },
             ];
           return [];
         },
@@ -301,7 +302,7 @@ var SLMissions = (() => {
         st.callT = 0.5;
         if (!st.boatSaid && dist2(st.pos, boat) < 16) {
           st.boatSaid = !0;
-          say("boat");
+          say(exit().cue);
         }
         const hunter = n.enemies.list.find((e) => e.alive && !e.passive && !e.isBoss && e.mode === "engage" && e.pos.distanceTo(st.pos) < 20);
         hunter && !st.hunted && say("spotted");
@@ -453,7 +454,7 @@ var SLMissions = (() => {
         light.position.set(x, obj.position.y + 1.25, z);
         light.visible = !1;
         root.add(light);
-        return { i, pos: V3(x, obj.position.y + 0.6, z), obj, light, planted: !1, gone: !1 };
+        return { i, pos: V3(x, obj.position.y + 0.6, z), floor: obj.position.y, obj, light, planted: !1, gone: !1 };
       });
       let fuse = -1;
       const FUSE = spec.fuse || 8;
@@ -470,7 +471,7 @@ var SLMissions = (() => {
           if (fuse >= 0) return [];
           return gens
             .filter((g) => !g.planted)
-            .map((g) => ({ key: "gen" + g.i, pos: g.pos, range: 2, hold: 1.8, label: "Plant charge", done: () => plant(g) }));
+            .map((g) => ({ key: "gen" + g.i, pos: g.pos, floor: g.floor, range: 2, hold: 1.8, label: "Plant charge", done: () => plant(g) }));
         },
         update(dt) {
           for (const g of gens) g.light.visible = g.planted && !g.gone && Math.sin(n.time.t * (fuse >= 0 ? 18 : 6)) > 0;
@@ -689,7 +690,7 @@ var SLMissions = (() => {
     if (p && p.alive)
       for (const t of targets) {
         const d = dist2(p.pos, t.pos);
-        if (d <= t.range && Math.abs(p.pos.y - t.pos.y) < 2.6 && d < bd) ((best = t), (bd = d));
+        if (d <= t.range && Math.abs(p.pos.y - (t.floor ?? t.pos.y)) < 2.6 && d < bd) ((best = t), (bd = d));
       }
     if (best) {
       if (hold.key !== best.key) hold = { key: best.key, t: 0 };

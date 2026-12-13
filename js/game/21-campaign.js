@@ -2,26 +2,36 @@ var SLCampaign = (() => {
   const KEY = "saltline.campaign.v1";
   const OPS = SLOperations.OPS;
   const unlockAll = /[?&]unlockall=1\b/.test(location.search);
-  const fresh = () => ({ cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4" });
+  const VERSION = 2;
+  const FINALE = OPS[OPS.length - 1].id;
+  const FINALE_USED_TO_FOLLOW = "black-water";
+  const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4" });
   const STORY =
-    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Ten operations to take the harbor back.";
+    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Thirteen operations to take the harbor back.";
   let st = load();
   let menu = null;
   let els = null;
   let view = "home";
   let lastUnlocks = [];
   let deadReason = null;
+  let notice = "";
+
+  function alreadyOpen(s, cleared) {
+    if (s.version === VERSION) return knownOps(s.open);
+    return cleared.includes(FINALE) || cleared.includes(FINALE_USED_TO_FOLLOW) ? [FINALE] : [];
+  }
+
+  function knownOps(ids) {
+    return Array.isArray(ids) ? ids.filter((id) => SLOperations.byId[id]) : [];
+  }
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (s && typeof s === "object")
-        return {
-          ...fresh(),
-          ...s,
-          cleared: Array.isArray(s.cleared) ? s.cleared.filter((id) => SLOperations.byId[id]) : [],
-          best: s.best && typeof s.best === "object" ? s.best : {},
-        };
+      if (s && typeof s === "object") {
+        const cleared = knownOps(s.cleared);
+        return { ...fresh(), ...s, version: VERSION, cleared, open: alreadyOpen(s, cleared), best: s.best && typeof s.best === "object" ? s.best : {} };
+      }
     } catch {}
     return fresh();
   }
@@ -37,7 +47,7 @@ var SLCampaign = (() => {
   const clearedCount = () => (unlockAll ? OPS.length : st.cleared.length);
   const opUnlocked = (op) => {
     const i = opIndex(op.id);
-    return unlockAll || i === 0 || (i > 0 && st.cleared.includes(OPS[i - 1].id));
+    return unlockAll || i === 0 || (i > 0 && st.cleared.includes(OPS[i - 1].id)) || st.open.includes(op.id);
   };
   const gunUnlocked = (g) => unlockAll || clearedCount() >= (g.unlock || 0);
   const guns = (slot) => SLArsenal.GUNS.filter((g) => g.slot === slot);
@@ -94,12 +104,18 @@ var SLCampaign = (() => {
     return !0;
   }
 
+  function operation() {
+    normalize();
+    return SLOperations.current;
+  }
+
   function taskLines(op) {
+    const exit = SLAreas.exit(op.area).name;
     const out = [];
     for (const t of SLOperations.tasksOf(op) || []) {
       if (t.type === "relays") out.push(`Cut ${(t.relays || op.relays || []).length} uplink relays`);
-      else if (t.type === "fuel") out.push(`Carry ${t.cans.length} fuel cans to the boat`);
-      else if (t.type === "hostage") out.push(`Free ${t.name || "the hostage"} and escort them to the boat alive`);
+      else if (t.type === "fuel") out.push(`Carry ${t.cans.length} fuel cans to the ${exit}`);
+      else if (t.type === "hostage") out.push(`Free ${t.name || "the hostage"} and escort them to the ${exit} alive`);
       else if (t.type === "uplink")
         out.push(t.label === "Boat" ? `Guard the boat for ${t.seconds || 45}s` : `Hold the uplink zone for ${t.seconds || 45}s`);
       else if (t.type === "charges") out.push(`Plant charges on ${t.targets.length} generators`);
@@ -111,7 +127,7 @@ var SLCampaign = (() => {
       else if (t.type === "recon") out.push(`Paint ${t.targets.length} ${(t.unit || "roost").toLowerCase()} masts through your sights`);
       else if (t.type === "payload") out.push(`Escort the ${t.label || "Mule"} to the core`);
     }
-    out.push("Reach the boat");
+    out.push(`Reach the ${exit}`);
     return out;
   }
 
@@ -163,6 +179,11 @@ var SLCampaign = (() => {
     const hint = document.createElement("p");
     hint.className = "sl-home-hint";
     actions.after(hint);
+    const noticeLine = document.createElement("p");
+    noticeLine.className = "sl-notice";
+    noticeLine.setAttribute("role", "alert");
+    noticeLine.hidden = !0;
+    hint.after(noticeLine);
 
     const pick = main.querySelector(".m-pick");
     pick && pick.classList.add("sl-home-pick");
@@ -230,6 +251,7 @@ var SLCampaign = (() => {
       title,
       panel,
       hint,
+      notice: noticeLine,
       headK: panel.querySelector(".sl-head-k"),
       headT: panel.querySelector(".sl-head-t"),
       holdoutBtn: actions.querySelector('[data-sl="holdout"]'),
@@ -307,6 +329,11 @@ var SLCampaign = (() => {
     els.campaignBtn.classList.toggle("primary", v === "home");
     els.deployBtn.classList.toggle("primary", v !== "home");
     render();
+  }
+
+  function setNotice(text) {
+    notice = text || "";
+    els && ((els.notice.textContent = notice), (els.notice.hidden = !notice));
   }
 
   function openOps() {
@@ -451,7 +478,7 @@ var SLCampaign = (() => {
       els.d.chapter.closest(".sl-op-detail").classList.toggle("locked", !open);
     }
     const cardOp = SLOperations.current;
-    els.card.textContent = holdout ? els.cardDefault : `${cardOp.name} · Berth 4 · ${cardOp.clock}`;
+    els.card.textContent = holdout ? els.cardDefault : `${cardOp.name} · ${SLAreas.get(cardOp.area).place} · ${cardOp.clock}`;
     els.cardSub.textContent = holdout ? els.cardSubDefault : cardOp.card;
     renderDebrief();
   }
@@ -482,6 +509,7 @@ var SLCampaign = (() => {
 
   function beginRun() {
     lastUnlocks = [];
+    setNotice("");
     normalize();
     renderDebrief();
   }
@@ -491,6 +519,8 @@ var SLCampaign = (() => {
     complete,
     next,
     beginRun,
+    operation,
+    setNotice,
     setDeadReason,
     get deadReason() {
       return deadReason;

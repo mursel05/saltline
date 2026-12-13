@@ -11,6 +11,9 @@ const EXPECTED = {
   blackout: ["1", "1", "1"],
   "iron-gulls": ["1", "1", "1", "1", "2"],
   "black-water": ["1", "2", "2"],
+  "quiet-boarding": ["1", "2", "3"],
+  passenger: ["1"],
+  "sink-the-signal": ["1", "1", "2"],
   "saltline-zero": ["1", "1", "2"],
 };
 
@@ -28,6 +31,16 @@ module.exports = {
         const pins = [...svg.querySelectorAll(".sl-map-pin")];
         return {
           id: op.id,
+          area: op.area,
+          names: [...svg.querySelectorAll(".sl-map-label")].map((t) => t.textContent),
+          tasks: document.querySelector(".sl-d-tasks").textContent,
+          overlap: pins.some((p, i) => {
+            const a = p.getBoundingClientRect();
+            return pins.slice(i + 1).some((q) => {
+              const b = q.getBoundingClientRect();
+              return Math.hypot(a.x - b.x, a.y - b.y) < a.width * 0.8;
+            });
+          }),
           walls: svg.querySelectorAll(".sl-map-yard rect").length,
           labels: pins.map((p) => p.textContent),
           outside: pins.filter((p) => {
@@ -38,10 +51,18 @@ module.exports = {
         };
       }),
     );
+    assert.equal(ops.length, 13);
+    assert.match(await page.evaluate(() => document.querySelector(".m-premise").textContent), /Thirteen operations/);
+    const EXIT = { yard: ["Boat", "Reach the boat"], ship: ["Ladder", "Reach the bow ladder"] };
     for (const op of ops) {
+      assert.equal(op.area, /quiet|passenger|signal/.test(op.id) ? "ship" : "yard", `${op.id} plays in ${op.area}`);
+      const [label, last] = EXIT[op.area];
+      assert.ok(op.names.includes("Start") && op.names.includes(label), `${op.id}: map labels ${op.names}`);
+      assert.ok(op.tasks.endsWith(last), `${op.id}: objectives "${op.tasks}"`);
+      assert.ok(!op.overlap, `${op.id}: two pins cover each other`);
       assert.deepEqual(op.labels, EXPECTED[op.id], `${op.id}: pins ${op.labels}`);
       assert.equal(op.outside, 0, `${op.id}: a pin is off the map`);
-      assert.ok(op.walls > 20, `${op.id}: the map shows ${op.walls} walls`);
+      assert.ok(op.walls > (op.area === "ship" ? 12 : 20), `${op.id}: the map shows ${op.walls} walls`);
       assert.ok(op.fits, `${op.id}: the map does not fit the panel`);
     }
 
@@ -51,11 +72,20 @@ module.exports = {
         const word = /\b(north|south)\b/i.exec(text || "");
         word && (word[1].toLowerCase() === "north") !== z < 0 && wrong.push(`${where}: "${text}" is at z ${z}`);
       };
-      for (const r of __G.level.relaysAll) check(r.label, r.pos.z, r.id);
+      for (const r of [...__G.level.relaysAll.map((r) => ({ ...r, z: r.pos.z })), ...SLOperations.RELAYS]) check(r.label, r.z, r.id);
       for (const op of SLOperations.OPS) for (const t of op.tasks) t.where && check(t.where, t.pos[1], op.id);
       return wrong;
     });
     assert.deepEqual(compass, [], "directions in the text do not match the compass");
+
+    const calls = await page.evaluate(() =>
+      SLOperations.OPS.map((op) => {
+        SLOperations.select(op.id);
+        SLOperations.beforeReset(__G, "mission");
+        return { id: op.id, relays: op.relays.length, all: Vu.all };
+      }),
+    );
+    for (const { id, relays, all } of calls) assert.ok(relays || !/three dark/i.test(all), `${id} has no relays, but Control says "${all}"`);
 
     await page.setViewportSize({ width: 915, height: 412 });
     const phone = await page.evaluate(() => {

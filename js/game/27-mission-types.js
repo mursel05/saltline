@@ -79,7 +79,7 @@ var SLMissionTypes = (() => {
           q && p.set(q.x, 0, q.z);
         }
       } catch {}
-    } else p.y = k.ground(x, z) + (opts.alt || 6 + Math.random() * 2);
+    } else p.y = k.ground(x, z, 3) + (opts.alt || 6 + Math.random() * 2);
     try {
       return n.enemies.spawn(type, p, SLVariants.assign(type, { state: "patrol", ...opts }));
     } catch {

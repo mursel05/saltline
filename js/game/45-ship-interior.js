@@ -1,12 +1,10 @@
 const SLShipInterior = (() => {
-  const { minX, maxX, halfZ, roof } = SLShip.CREW;
+  const { minX, maxX, halfZ, roof, corridor: CORRIDOR, midX: MID_X } = SLShip.CREW;
   const DECK = 2.9;
   const BRIDGE = 5.8;
   const SKIN = 0.08;
   const HEAD = 2.2;
   const DOOR = 2.2;
-  const CORRIDOR = 1.6;
-  const MID_X = -25;
   const RADIO_X = -24.4;
   const CAPTAIN_Z = -0.74;
   const WING = 13;

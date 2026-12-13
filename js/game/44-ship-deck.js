@@ -14,7 +14,9 @@ const SLShip = (() => {
   const GUARD_TOP = 40;
   const BOX_HEIGHT = 2.59;
 
-  const CREW = { minX: -31, maxX: -19, halfZ: 10, roof: 8.7 };
+  const CREW = { minX: -31, maxX: -19, halfZ: 10, roof: 8.7, corridor: 1.6, midX: -25 };
+  const START = { x: -38.4, z: 0 };
+  const LADDER = { x: 37.6, z: 5.4 };
   const FUNNEL = { x: -34.6, z: 5.8, w: 3.6, d: 4.4, top: 13.5 };
   const CRANE = { x: 15.2, z: -7.1, r: 1.15, top: 9.5 };
   const CROSSING = { minX: -2.4, maxX: -0.4, halfZ: 9.4, y: 2.8, stairX: 0.1, width: 1, foot: 4.7, landing: 8 };
@@ -94,14 +96,21 @@ const SLShip = (() => {
 
   function outline() {
     const centred = ({ x, z, w, d }) => ({ x, z, w, h: d });
-    return [
-      { x: (CREW.minX + CREW.maxX) / 2, z: 0, w: CREW.maxX - CREW.minX, h: CREW.halfZ * 2 },
+    const wall = 0.3;
+    const depth = CREW.halfZ - CREW.corridor;
+    const rooms = [[CREW.minX, CREW.midX - wall], [CREW.midX + wall, CREW.maxX]].flatMap(([x0, x1]) =>
+      [-1, 1].map((side) => ({ x: (x0 + x1) / 2, z: side * (CREW.corridor + depth / 2), w: x1 - x0, h: depth })),
+    );
+    const walls = [
+      ...rooms,
       ...STACKS.flatMap(({ x, rows }) => rows.map(([, z]) => ({ x, z, w: 12.2, h: 2.44 }))),
       ...HATCHES.map(centred),
       ...WINCHES.map(({ x, z }) => ({ x, z, w: 1.6, h: 2.4 })),
       centred(FUNNEL),
       { x: CRANE.x, z: CRANE.z, w: CRANE.r * 2, h: CRANE.r * 2 },
     ];
+    const edge = HULL_XS.map((x) => [x, halfWidth(x)]);
+    return { walls, hull: [...edge, ...edge.map(([x, z]) => [x, -z]).reverse()] };
   }
 
   function strip(t, material, xs, edge, facing) {
@@ -412,15 +421,21 @@ const SLShip = (() => {
     for (const part of [hull, guards, walkLines, stern, roof, containers, crossing, crane, foredeck, ladder, laneCover]) part(t);
     WINCHES.forEach((at) => winch(t, at));
     const crew = SLShipInterior.build(t);
+    const relays = SLOperations.placeRelays(t, "ship");
     t.staticRoot.updateMatrixWorld(true);
     const { atlas } = mergeStatic(n, t, root);
+    for (const { object } of relays) {
+      object.remove(...object.children);
+      t.dynRoot.add(object);
+    }
     const at = (x, y, z) => new n.THREE.Vector3(x, y, z);
+    const objectives = relays.map(({ id, label, zone, x, y, z, object }) => ({ id, label, zone, pos: at(x, y, z), object }));
     return {
       root,
-      playerStart: { pos: at(-38.4, 0, 0), yaw: -Math.PI / 2 },
-      objectives: [],
-      relaysAll: [],
-      extraction: { pos: at(37.6, 0, 5.4), radius: 2.5 },
+      playerStart: { pos: at(START.x, 0, START.z), yaw: -Math.PI / 2 },
+      objectives,
+      relaysAll: objectives.slice(),
+      extraction: { pos: at(LADDER.x, 0, LADDER.z), radius: 2.5 },
       enemySpawns: spawns(at),
       zones: [
         { name: "stern", min: [STERN, -BEAM], max: [CREW.minX, BEAM] },
@@ -442,7 +457,7 @@ const SLShip = (() => {
       coverPoints: coverPoints(at),
       skylights: [],
       shedLights: crew.lights,
-      barrelSpots: [[-14.6, 4.2], [4, -4.2], [12, -10.4], [22.4, 8.2], [28.6, -6.4], [-34.4, -6.4]],
+      barrelSpots: [[-16.4, 6.6], [4, -4.2], [12, -10.4], [22.4, 8.2], [28.6, -6.4], [-34.4, -6.4]],
       disposables: atlas.material ? [atlas.material, atlas.material.map] : [],
       placed: t.placed,
       explosives: t.explosives,
@@ -454,7 +469,13 @@ const SLShip = (() => {
     };
   }
 
-  return { create, shape, sway, view, outline, hullPoint, flight, guardRail, solid, SPOTS, CREW };
+  return { create, shape, sway, view, outline, hullPoint, flight, guardRail, solid, SPOTS, CREW, START, LADDER };
 })();
 
-SLAreas.register("ship", { label: "Boarding the Kittiwake", shape: SLShip.shape, create: SLShip.create });
+SLAreas.register("ship", {
+  label: "Boarding the Kittiwake",
+  place: "MV Kittiwake",
+  exit: { name: "bow ladder", label: "Ladder", cue: "ladder", early: "the boat below will not leave yet" },
+  shape: SLShip.shape,
+  create: SLShip.create,
+});

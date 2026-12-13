@@ -12,13 +12,13 @@ module.exports = {
     const notes = [];
     const { page, errors } = await openGame(browser, { params: { unlockall: "1", step: "1" } });
 
-    const placement = await page.evaluate(() => {
+    const placement = await page.evaluate(async () => {
       const G = __G;
       const byOp = {};
       for (const op of SLOperations.OPS) {
         const table = (op.mods && op.mods.variants) || {};
         if (!Object.keys(table).length) continue;
-        T.start(op.id);
+        await T.start(op.id);
         SLVariants.reset();
         const got = new Set();
         for (let i = 0; i < 12; i++) {

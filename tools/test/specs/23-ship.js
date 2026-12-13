@@ -40,6 +40,38 @@ const deck = () => {
   };
 };
 
+const clearance = () => {
+  const STEP = 0.1;
+  const solid = __G.physics.boxes.filter((b) => !b.bulletOnly && b.max.y > 0.35 && b.min.y < 1.7);
+  const room = (x, z) => Math.min(...solid.map((b) => Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z))));
+  const passes = (grid, rows, radius) => {
+    const seen = new Set();
+    const todo = [];
+    const visit = (k) => grid[k] >= radius && !seen.has(k) && (seen.add(k), todo.push(k));
+    for (let j = 0; j < rows; j++) visit(j);
+    while (todo.length) {
+      const k = todo.pop();
+      if (k >= grid.length - rows) return true;
+      visit(k + rows);
+      visit(k - rows);
+      k % rows && visit(k - 1);
+      (k + 1) % rows && visit(k + 1);
+    }
+    return false;
+  };
+  const out = {};
+  for (const [side, x0, x1] of [["west", -17, -2.2], ["east", -0.4, 14.4]])
+    for (const [lane, z0, z1] of [["port outer", -12.9, -9.6], ["port inner", -4.7, -1.1], ["starboard inner", 1.1, 4.7], ["starboard outer", 9.6, 12.9]]) {
+      const rows = Math.round((z1 - z0) / STEP) + 1;
+      const columns = Math.round((x1 - x0) / STEP) + 1;
+      const grid = Array.from({ length: rows * columns }, (_, k) => room(x0 + Math.floor(k / rows) * STEP, z0 + (k % rows) * STEP));
+      let width = 0;
+      while (passes(grid, rows, width / 2 + 0.05)) width += 0.1;
+      out[`${side} ${lane}`] = +width.toFixed(1);
+    }
+  return out;
+};
+
 const rails = () => {
   const G = __G;
   const out = [];
@@ -205,7 +237,7 @@ const sway = (headings) => {
   const deg = 180 / Math.PI;
   const button = document.querySelector('[data-act="sway"]');
   const step = 1 / 30;
-  T.start("first-light", { quiet: true });
+  T.start("quiet-boarding", { quiet: true });
   T.god();
   T.place(-17, 0, 3);
   const watch = () => {
@@ -273,6 +305,7 @@ module.exports = {
       assert.equal(lanes.length, 4, `expected four lanes, found ${lanes}`);
       assert.ok(lanes.every((w) => w >= 3), `a lane is too narrow: ${lanes}`);
     }
+    for (const [lane, width] of Object.entries(await page.evaluate(clearance))) assert.ok(width >= 1.4, `cover and barrels leave only ${width} m in the ${lane} lane`);
     assert.ok(d.start && d.ladder > 0, "the start or the bow ladder is blocked");
     assert.equal(d.over, "water", "shots over the rail hit an invisible floor beside the hull");
     assert.ok(d.spawns.ground.length >= 12 && d.spawns.air.length >= 6, `too few spawns: ${d.spawns.ground.length} ground, ${d.spawns.air.length} air`);

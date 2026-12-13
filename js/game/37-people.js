@@ -2,6 +2,7 @@ const SLPeople = (() => {
   const LOOKS = {
     Mara: { skin: 0xc68d6b, lips: 0xa04f48, hair: 0x2b1a12, brow: 0x24160f, iris: 0x4a6b3a, jaw: 0.36, long: true, stubble: 0 },
     Ilya: { skin: 0xd2a182, lips: 0xa0645a, hair: 0x4a3524, brow: 0x3b2a1d, iris: 0x4b6f8c, jaw: 0.24, long: false, stubble: 0.42 },
+    Edda: { skin: 0xe0b496, lips: 0xa85f58, hair: 0x8a5a34, brow: 0x5c3b22, iris: 0x5d7d86, jaw: 0.31, long: true, stubble: 0 },
   };
   const HEAD = { x: 0.077, y: 0.116, z: 0.096 };
   const EYE = { x: 0.0305, y: 0.012, r: 0.0128 };

@@ -141,7 +141,7 @@ async function cL() {
     !i && (n.shot || n.autostart))
   )
     try {
-      t.game.start({ skipIntro: !0 });
+      await t.game.start({ skipIntro: !0 });
     } catch (p) {
       console.error("[boot] game.start failed", p);
     }

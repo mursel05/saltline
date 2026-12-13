@@ -59,7 +59,7 @@ const SLCues = (() => {
   }
 
   const VOWELS = { a: [730, 1090, 2440], e: [530, 1840, 2480], i: [290, 2250, 3000], o: [570, 840, 2410], u: [320, 870, 2240], x: [500, 1450, 2500] };
-  const SPEAKERS = { mara: { pitch: 208, tract: 1.16 }, ilya: { pitch: 118, tract: 1 } };
+  const SPEAKERS = { mara: { pitch: 208, tract: 1.16 }, ilya: { pitch: 118, tract: 1 }, edda: { pitch: 176, tract: 1.1 } };
   const WORDS = {
     hurt: [{ breath: 0.03 }, { from: "a", to: "x", time: 0.3, pitch: [1.6, 1.02], loud: 1 }],
     hey: [{ breath: 0.06 }, { from: "e", to: "i", time: 0.27, pitch: [1.28, 0.96], loud: 1 }],
@@ -132,6 +132,7 @@ const SLCues = (() => {
     spotted: { word: "hey", every: 16, lines: ["They've seen us!", "Contact! Over there!"] },
     lost: { word: "wait", every: 6, lines: ["Wait! Don't leave me!", "Slow down, I lost you!"] },
     boat: { word: "relief", every: 60, lines: ["There's the boat!", "Almost there. Keep going!"] },
+    ladder: { word: "relief", every: 60, lines: ["There's the ladder!", "That's the bow. Keep going!"] },
   };
 
   const TASK_CUE_DELAY = 2.8;

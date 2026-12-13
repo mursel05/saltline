@@ -51,8 +51,9 @@ async function installHelpers(page) {
     const T = {
       start(id, { quiet = false } = {}) {
         SLCampaign.state.op = id;
-        G.game.start({ skipIntro: true, mode: "mission" });
-        quiet || SLStealth.settle();
+        const settle = () => quiet || SLStealth.settle();
+        const loading = G.game.start({ skipIntro: true, mode: "mission" });
+        return loading ? loading.then(settle) : settle();
       },
       god() {
         G.player.invulnerable = true;
@@ -62,7 +63,7 @@ async function installHelpers(page) {
         const P = G.player.pos;
         P.x = x;
         P.z = z;
-        P.y = G.physics.groundHeight(x, z, 6);
+        P.y = G.physics.groundHeight(x, z, SLAreas.current === "ship" ? 2.4 : 6);
         G.player.hitPos && G.player.hitPos.copy(P);
       },
       tick(n, dt = 0.1) {

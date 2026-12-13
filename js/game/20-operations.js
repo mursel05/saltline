@@ -5,6 +5,9 @@ var SLOperations = (() => {
     { id: "relay_f", letter: "F", label: "Relay F — South Yard", zone: "yard", x: -7.5, z: 15.5, rot: -0.6 },
     { id: "relay_g", letter: "G", label: "Relay G — Shed Annex", zone: "shed", x: -19, z: -27, rot: 0.1 },
     { id: "relay_h", letter: "H", label: "Relay H — South Gate", zone: "gate", x: -32.5, z: 18, rot: 2.1 },
+    { id: "relay_s1", area: "ship", letter: "1", label: "Relay 1 \u2014 Control Room", zone: "crew", x: -19.75, z: 2.15, rot: 0, indoor: !0 },
+    { id: "relay_s2", area: "ship", letter: "2", label: "Relay 2 \u2014 Container Lanes", zone: "lanes", x: -3, z: 0, rot: Math.PI / 2, indoor: !0 },
+    { id: "relay_s3", area: "ship", letter: "3", label: "Relay 3 \u2014 Bridge", zone: "crew", x: -23, y: 5.8, z: -9.3, rot: 0, indoor: !0 },
   ];
 
   const OPS = [
@@ -207,6 +210,66 @@ var SLOperations = (() => {
       radio: { intro: "Control. Ilya Brandt is held at the south gate. Free him, then fuel the boat. Keep him breathing." },
     },
     {
+      id: "quiet-boarding",
+      area: "ship",
+      name: "Quiet Boarding",
+      chapter: "Act IV \u00B7 The Kittiwake",
+      clock: "23:10",
+      premise: "Past the minefield drifts the Kittiwake, a cargo ship that never made it to the berth. The Harbormaster runs it now and uses its antennas to call machines from up the coast. Climb over the stern unseen and cut its three relays.",
+      card: "Board unseen \u2014 control room, container lanes, bridge",
+      tasks: [{ type: "relays", ids: ["relay_s1", "relay_s2", "relay_s3"] }],
+      atmos: { rain: 0.7, exposure: 0.6, saturation: 0.74, sun: 0.28, thunder: 14 },
+      mods: { waveAdd: { gull: 1, hound: 0 }, variants: { sniper: 3 } },
+      par: [300, 450],
+      debrief: "The ship stopped calling",
+      radio: {
+        intro: "Control. You are on the Kittiwake\u2019s stern and nothing has noticed yet. Three relays: control room, container lanes, bridge.",
+        all: "All three dark. There is a ladder on the bow, and the boat is under it. Go.",
+        done: "Breacher is off the ship. Good work.",
+      },
+    },
+    {
+      id: "passenger",
+      area: "ship",
+      name: "Passenger",
+      chapter: "Act IV \u00B7 The Kittiwake",
+      clock: "23:55",
+      premise: "One of the crew is still on board. Edda Voss, the second mate, has been hiding in the crew cabins since the machines took the ship. Get them out and walk them through the container lanes to the bow ladder.",
+      card: "Rescue \u2014 from the cabins to the bow, through the lanes",
+      tasks: [{ type: "hostage", pos: [-29.5, 6.15], rot: 1.57, name: "Edda", where: "crew cabins", freed: "Edda: \u201CThey never search the cabins twice. Which way is off this ship?\u201D" }],
+      atmos: { rain: 0.85, exposure: 0.62, saturation: 0.76, sun: 0.3, thunder: 12 },
+      mods: { waveAdd: { gull: 0, hound: 1 }, variants: { shield: 3 } },
+      par: [280, 420],
+      debrief: "Edda is safe",
+      radio: {
+        intro: "Control. Somebody on that ship is still breathing: Edda Voss, second mate, in the crew cabins. Bring them home.",
+        all: "Edda is down the ladder. Your turn. Get to the bow.",
+        done: "You are both off the ship. Good work.",
+      },
+    },
+    {
+      id: "sink-the-signal",
+      area: "ship",
+      name: "Sink the Signal",
+      chapter: "Act IV \u00B7 The Kittiwake",
+      clock: "00:40",
+      premise: "With its relays cut, the Harbormaster shouts through the ship\u2019s own generators. Plant a charge on each, one in the control room and one beside the deck crane. The Mastiff that guards the foredeck will hear them go.",
+      card: "Blow both generators, then the Mastiff",
+      tasks: [
+        { type: "charges", targets: [[-23.6, 3.1, 1.57], [17.6, -8.4, 0]], fuse: 8 },
+        { type: "boss", kind: "mastiff", pos: [27, 2.6], yaw: -1.6 },
+      ],
+      atmos: { rain: 1, exposure: 0.64, saturation: 0.74, sun: 0.3, thunder: 9 },
+      mods: { maxAliveAdd: -1, pursuitAdd: -1, variants: { mines: 3, shield: 4 } },
+      par: [340, 500],
+      debrief: "The signal is gone",
+      radio: {
+        intro: "Control. Two generators keep that signal alive: control room and deck crane. Blow them both. Then expect company on the foredeck.",
+        all: "The Mastiff is scrap and the signal is gone. Bow ladder. Go.",
+        done: "Breacher is off the ship. The Kittiwake is just a ship again.",
+      },
+    },
+    {
       id: "saltline-zero",
       name: "Saltline Zero",
       chapter: "Finale",
@@ -243,8 +306,10 @@ var SLOperations = (() => {
   for (const op of OPS) {
     const r = op.tasks.find((t) => t.type === "relays");
     op.relays = r ? r.ids : [];
+    op.area = op.area || "yard";
   }
   const byId = Object.fromEntries(OPS.map((o) => [o.id, o]));
+  const ALL_DONE = "That is everything. The boat is holding at the quay ladder, south end. Run.";
   const NUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight"];
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   let current = OPS[0];
@@ -254,10 +319,11 @@ var SLOperations = (() => {
   let timerEl = null;
   let expired = !1;
 
-  function placeRelays(t) {
-    return RELAYS.map((d, k) => ({
+  function placeRelays(t, area = "yard") {
+    return RELAYS.filter((d) => (d.area || "yard") === area).map((d, k) => ({
       ...d,
-      object: t.place("relay_node", d.x, d.z, d.rot, { seed: 4 + k, id: d.letter }, 0),
+      y: d.y || 0,
+      object: t.place("relay_node", d.x, d.z, d.rot, { seed: 4 + k, id: d.letter, indoor: d.indoor }, d.y || 0),
     }));
   }
 
@@ -285,7 +351,7 @@ var SLOperations = (() => {
   }
 
   function radioLines(op, total) {
-    const r = { ...baseRadio, ...(op.radio || {}) };
+    const r = { ...baseRadio, ...(op.relays.length ? {} : { all: ALL_DONE }), ...(op.radio || {}) };
     const cut = [];
     for (let k = 1; k < total; k++) {
       const left = total - k;

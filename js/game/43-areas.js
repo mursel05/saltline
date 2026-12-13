@@ -73,6 +73,7 @@ const SLAreas = (() => {
     },
     register: (id, area) => areas.set(id, area),
     get: (id) => areas.get(id),
+    exit: (id = current) => areas.get(id).exit,
     ensure,
     dispose,
     get current() {
@@ -84,4 +85,10 @@ const SLAreas = (() => {
   };
 })();
 
-SLAreas.register("yard", { label: "Back to the terminal", shape: YARD_SHAPE, create: Pg });
+SLAreas.register("yard", {
+  label: "Back to the terminal",
+  place: "Berth 4",
+  exit: { name: "boat", label: "Boat", cue: "boat", early: "the boat will not leave yet" },
+  shape: YARD_SHAPE,
+  create: Pg,
+});
