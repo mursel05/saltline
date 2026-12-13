@@ -135,10 +135,136 @@ const wheelhouse = () => {
   return { sees: G.physics.lineOfSight(eye, target), x: pressed.x, y: pressed.y };
 };
 
+const sea = () => {
+  const G = __G;
+  const { THREE } = G;
+  const ray = new THREE.Raycaster();
+  const holes = [];
+  for (let x = -140; x <= 140; x += 20)
+    for (let z = -110; z <= 110; z += 10) {
+      if (SLShip.shape.groundAt(x, z)) continue;
+      ray.set(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
+      ray.intersectObject(G.ground.sea).length || holes.push(`${x} ${z}`);
+    }
+  const level = G.physics.raycast(new THREE.Vector3(0, 5, 20), new THREE.Vector3(0, -1, 0), 60);
+  ray.set(new THREE.Vector3(0, 40, 20), new THREE.Vector3(0, -1, 0));
+  const [drawn] = ray.intersectObject(G.ground.sea);
+  return { holes, quay: G.ground.seaUniforms && G.ground.seaUniforms.uQuay.value, freeboard: -level.point.y, drawn: drawn && -drawn.point.y, mirror: G.ground.planar.active };
+};
+
+const RAIN_VIEWS = {
+  deck: [[-2.4, 8, 3], [-2.4, 0, 3.01]],
+  wing: [[-28, 8.6, 11.6], [-28, 5.8, 11.61]],
+  overSea: [[0, -1, 24], [0, -5, 24.01]],
+  wheelhouse: [[-25, 8.4, 0], [-25, 0, 0.01]],
+  controlRoom: [[-22, 2.6, 5], [-22, 0, 5.01]],
+  underWing: [[-28, 5.2, 11.6], [-28, 0, 11.61]],
+  underDeck: [[0, -0.4, 0], [0, -5, 0.01]],
+};
+
+const rain = (views) => {
+  const G = __G;
+  const { THREE, ground, renderer, scene } = G;
+  ground.setRain(1);
+  for (let i = 0; i < 200; i++) ground.update(0.05);
+  const hidden = [...scene.children, ...ground.root.children].filter((o) => o !== ground.root && o !== ground.rain && o !== ground.splash && o.visible);
+  hidden.forEach((o) => (o.visible = false));
+  const background = scene.background;
+  scene.background = null;
+  const size = 96;
+  const target = new THREE.WebGLRenderTarget(size, size);
+  const pixels = new Uint8Array(size * size * 4);
+  const out = {};
+  for (const [name, [from, to]] of Object.entries(views)) {
+    const camera = new THREE.PerspectiveCamera(24, 1, 0.05, from[1] - to[1]);
+    camera.position.set(...from);
+    camera.up.set(0, 0, 1);
+    camera.lookAt(...to);
+    camera.updateMatrixWorld(true);
+    let lit = 0;
+    for (let k = 0; k < 6; k++) {
+      ground.update(0.21);
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0, 1);
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+      for (let i = 0; i < pixels.length; i += 4) lit += pixels[i] + pixels[i + 1] + pixels[i + 2] > 0 ? 1 : 0;
+    }
+    out[name] = lit;
+  }
+  renderer.setRenderTarget(null);
+  target.dispose();
+  scene.background = background;
+  hidden.forEach((o) => (o.visible = true));
+  return out;
+};
+
+const sway = (headings) => {
+  const G = __G;
+  const deg = 180 / Math.PI;
+  const button = document.querySelector('[data-act="sway"]');
+  const step = 1 / 30;
+  T.start("first-light", { quiet: true });
+  T.god();
+  T.place(-17, 0, 3);
+  const watch = () => {
+    const seen = { roll: 0, tilt: 0 };
+    for (const yaw of headings) {
+      G.player.yaw = yaw;
+      G.player.pitch = 0;
+      T.sim(30, step);
+      for (let i = 0; i < 600; i++) {
+        T.sim(1, step);
+        G.enemies.clear();
+        const { x, z } = G.camera.rotation;
+        seen.roll = Math.max(seen.roll, Math.abs(z) * deg);
+        seen.tilt = Math.max(seen.tilt, Math.abs(x) * deg);
+      }
+    }
+    return { ...seen, saved: JSON.parse(localStorage.getItem("saltline.settings.v1") || "{}").sway, pressed: button.getAttribute("aria-pressed") };
+  };
+  const misses = () => {
+    const scoped = SLArsenal.GUNS.find((g) => g.def && g.def.zoom);
+    SLArsenal.equip(G, scoped.id, "pac4");
+    G.weapon.equip(scoped.rig);
+    const canvas = G.renderer.domElement;
+    const mouse = (type, b) => canvas.dispatchEvent(new MouseEvent(type, { button: b, bubbles: true }));
+    const fired = [];
+    const shoot = G.combat.playerShot;
+    G.combat.playerShot = function (from, dir, ...rest) {
+      fired.push(dir.clone());
+      return shoot.call(this, from, dir, ...rest);
+    };
+    mouse("mousedown", 2);
+    T.sim(60, step);
+    const off = [];
+    for (let i = 0; i < 4; i++) {
+      T.sim(70, step);
+      const before = fired.length;
+      mouse("mousedown", 0);
+      for (let k = 0; k < 4 && fired.length === before; k++) T.sim(1, step);
+      const reticle = new G.THREE.Vector3(0, 0, -1).applyQuaternion(G.camera.quaternion);
+      fired.length > before && off.push(fired[before].angleTo(reticle) * deg);
+      mouse("mouseup", 0);
+    }
+    mouse("mouseup", 2);
+    T.sim(30, step);
+    G.combat.playerShot = shoot;
+    return off;
+  };
+  const on = watch();
+  const aim = misses();
+  button.click();
+  const off = watch();
+  button.click();
+  return { on, off, aim, again: button.getAttribute("aria-pressed") };
+};
+
 module.exports = {
   name: "ship",
   async run(browser) {
-    const { page, errors } = await openGame(browser, { viewport: { width: 480, height: 270 } });
+    const { page, errors } = await openGame(browser, { viewport: { width: 480, height: 270 }, params: { unlockall: "1", step: "1" } });
     assert.ok(await page.evaluate(() => SLAreas.ensure("ship")));
 
     const d = await page.evaluate(deck);
@@ -178,6 +304,23 @@ module.exports = {
     assert.ok(view.sees, "the lanes cannot be seen from the wheelhouse");
     assert.ok(view.x < -19 && view.y > 5, `the player can jump out of the wheelhouse window: ${JSON.stringify(view)}`);
     assert.equal(await page.evaluate(() => __G.level.interiorBoxes.length), 1);
+
+    const water = await page.evaluate(sea);
+    assert.deepEqual(water.holes, [], "the sea has holes around the ship");
+    assert.equal(water.quay, 0, "the quay's foam is drawn on the open sea");
+    assert.ok(water.freeboard > 5, `the deck is only ${water.freeboard} m above the water`);
+    assert.ok(Math.abs(water.freeboard - water.drawn) < 0.01, `shots hit the water at ${-water.freeboard}, it is drawn at ${-water.drawn}`);
+    const wet = await page.evaluate(rain, RAIN_VIEWS);
+    for (const open of ["deck", "wing", "overSea"]) assert.ok(wet[open] > 0, `no rain over the ${open}: ${JSON.stringify(wet)}`);
+    for (const dry of ["wheelhouse", "controlRoom", "underWing", "underDeck"]) assert.equal(wet[dry], 0, `it rains in ${dry}: ${JSON.stringify(wet)}`);
+
+    const rolling = await page.evaluate(sway, [0, -Math.PI / 2, 2.2]);
+    assert.ok(rolling.on.roll > 0.2 && rolling.on.roll <= 0.6, `the horizon sways by ${rolling.on.roll}°`);
+    assert.ok(rolling.on.tilt > 0.1 && rolling.on.tilt <= 0.6, `the horizon tilts by ${rolling.on.tilt}°`);
+    assert.equal(rolling.aim.length, 4, "the rifle did not fire");
+    assert.ok(rolling.aim.every((miss) => miss <= 0.02), `shots miss the reticle by ${rolling.aim}°`);
+    assert.ok(rolling.off.roll < 1e-6 && rolling.off.tilt < 1e-6, `the horizon still sways with the setting off: ${JSON.stringify(rolling.off)}`);
+    assert.deepEqual([rolling.on.pressed, rolling.off.pressed, rolling.off.saved, rolling.again], ["true", "false", false, "true"]);
 
     assert.deepEqual(errors, []);
     return [`${d.tris} triangles, lanes ${d.lanes.map((l) => l.join("/")).join(" and ")} m, ${d.spawns.ground.length}+${d.spawns.air.length} spawns`];

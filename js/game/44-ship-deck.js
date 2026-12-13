@@ -5,6 +5,9 @@ const SLShip = (() => {
   const TAPER = 20;
   const BEAM = 13;
   const KEEL = -8;
+  const SEA_Y = -5.6;
+  const DEGREE = Math.PI / 180;
+  const STERN_CUT = [11.5, 0.3];
   const BULWARK_FROM = 16;
   const BULWARK_TOP = 1.15;
   const RAIL_TOP = 1.1;
@@ -50,7 +53,7 @@ const SLShip = (() => {
     crossing: { foot: [CROSSING.stairX, 4], top: [CROSSING.stairX, 8.7], middle: [-1.4, 0] },
   };
 
-  const halfWidth = (x) => (x < -36 ? 11.5 + (x - STERN) * 0.3 : x < TAPER ? BEAM : BEAM * Math.sqrt(Math.max(0, 1 - ((x - TAPER) / (BOW - TAPER)) ** 2.1)));
+  const halfWidth = (x) => (x < -36 ? STERN_CUT[0] + (x - STERN) * STERN_CUT[1] : x < TAPER ? BEAM : BEAM * Math.sqrt(Math.max(0, 1 - ((x - TAPER) / (BOW - TAPER)) ** 2.1)));
   const range = (from, to, step) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
   const HULL_XS = [STERN, -36, ...range(TAPER, 40, 1), ...range(40.25, BOW, 0.25)];
   const EDGE_XS = [...range(STERN, -36, 1), BULWARK_FROM, ...range(TAPER, 37, 1), ...range(37.25, STEM, 0.25)];
@@ -59,7 +62,27 @@ const SLShip = (() => {
     grid: { minX: -42, maxX: 44, minZ: -14, maxZ: 14 },
     bounds: { min: [STERN, 0, -BEAM], max: [STEM, 30, BEAM] },
     groundAt: (x, z) => x >= STERN && x <= BOW && Math.abs(z) <= halfWidth(x),
+    seaY: SEA_Y,
+    land: { minX: STERN, maxX: BOW, halfZ: BEAM, taper: TAPER, stern: STERN_CUT },
+    surf: (x, z) => [x, SEA_Y, z],
   };
+
+  const STILL = { roll: 0, pitch: 0 };
+
+  function sway(time) {
+    const wave = (period, phase) => Math.sin((time / period) * Math.PI * 2 + phase);
+    return {
+      roll: DEGREE * (0.36 * wave(9.5, 0) + 0.14 * wave(6.1, 1.3)),
+      pitch: DEGREE * (0.21 * wave(7.3, 0.8) + 0.09 * wave(4.7, 2.1)),
+    };
+  }
+
+  function view(n, yaw, time) {
+    if (!n.sway || SLAreas.current !== "ship") return STILL;
+    const { roll, pitch } = sway(time);
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    return { roll: roll * sin + pitch * cos, pitch: roll * cos - pitch * sin };
+  }
 
   function hullPoint(angle, inset) {
     const reach = [Math.cos(angle) * BOW, Math.sin(angle) * BEAM];
@@ -406,6 +429,7 @@ const SLShip = (() => {
         { name: "foredeck", min: [14, -BEAM], max: [BOW, BEAM] },
       ],
       interiorBoxes: [crew.box],
+      shelters: crew.shelters,
       rooms: crew.rooms,
       cinematicPath: [
         { pos: [-39.5, 1.7, 2.5], look: [-20, 4, 0] },
@@ -430,7 +454,7 @@ const SLShip = (() => {
     };
   }
 
-  return { create, shape, outline, hullPoint, flight, guardRail, solid, SPOTS, CREW };
+  return { create, shape, sway, view, outline, hullPoint, flight, guardRail, solid, SPOTS, CREW };
 })();
 
 SLAreas.register("ship", { label: "Boarding the Kittiwake", shape: SLShip.shape, create: SLShip.create });

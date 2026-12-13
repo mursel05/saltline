@@ -132,6 +132,7 @@ function hT(n, e) {
         <div class="row" data-row="qrestart" hidden><label id="l-qr">New textures</label><button class="btn small" data-act="reload" aria-labelledby="l-qr l-qr-b"><span id="l-qr-b">Restart to load them</span></button></div>
         <div class="row"><label for="s-sens">Mouse sensitivity</label><div class="slider"><input id="s-sens" type="range" min="0.2" max="3" step="0.05"><output data-o="sens"></output></div></div>
         <div class="row"><label id="l-inv">Invert Y</label><button class="toggle" data-act="invert" aria-labelledby="l-inv" aria-pressed="false"><i></i><span>Off</span></button></div>
+        <div class="row"><label id="l-sway">Ship sway</label><button class="toggle" data-act="sway" aria-labelledby="l-sway" aria-pressed="true"><i></i><span>On</span></button></div>
         <div class="row"><label for="s-vol">Master volume</label><div class="slider"><input id="s-vol" type="range" min="0" max="100" step="1"><output data-o="vol"></output></div></div>
         <div class="row"><label for="s-fov">Field of view</label><div class="slider"><input id="s-fov" type="range" min="60" max="95" step="1"><output data-o="fov"></output></div></div>
         <div class="row" data-row="fs"><label id="l-fs">Display</label><button class="btn small" data-act="fullscreen" aria-labelledby="l-fs fs-t"><span id="fs-t">Enter fullscreen</span></button></div>
@@ -168,6 +169,7 @@ function hT(n, e) {
     if (
       ((!W || W === "sens") && (n.input.sensitivity = i.sens),
       (!W || W === "invertY") && (n.input.invertY = i.invertY),
+      (!W || W === "sway") && (n.sway = i.sway),
       !W || W === "volume")
     )
       try {
@@ -209,10 +211,11 @@ function hT(n, e) {
       (o('[data-o="sens"]').textContent = i.sens.toFixed(2) + "\xD7"),
       (o('[data-o="vol"]').textContent = Math.round(i.volume * 100) + "%"),
       (o('[data-o="fov"]').textContent = Math.round(i.fov) + "\xB0"));
-    let J = o('[data-act="invert"]');
-    (J.setAttribute("aria-pressed", String(i.invertY)),
-      (J.querySelector("span").textContent = i.invertY ? "On" : "Off"),
-      (c("qnote").textContent =
+    for (let [act, on] of [["invert", i.invertY], ["sway", i.sway]]) {
+      let J = o(`[data-act="${act}"]`);
+      (J.setAttribute("aria-pressed", String(on)), (J.querySelector("span").textContent = on ? "On" : "Off"));
+    }
+    ((c("qnote").textContent =
         i.quality === "auto"
           ? `Quality was picked for this device (${W || "default"}). Lower it if the frame rate struggles.`
           : "Effects and resolution change at once. Textures load when the game starts."),
@@ -311,6 +314,8 @@ function hT(n, e) {
           ? S()
           : G === "invert"
             ? ((i.invertY = !i.invertY), m("invertY"), x(), cc(i))
+          : G === "sway"
+            ? ((i.sway = !i.sway), m("sway"), x(), cc(i))
             : G === "fullscreen"
               ? _()
               : G === "legacy"

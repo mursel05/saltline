@@ -1524,6 +1524,9 @@ var hg = 0.42,
     grid: { minX: -40, maxX: 31, minZ: -32, maxZ: 30 },
     bounds: { min: Kn.min.toArray(), max: Kn.max.toArray() },
     groundAt: (x) => x <= Kn.quayX,
+    seaY: Kn.seaY,
+    land: { minX: -1e4, maxX: Kn.quayX, halfZ: 1e4, taper: Kn.quayX - 0.01, stern: [1e4, 0] },
+    surf: (x, z) => [33, -1, ks.clamp(z, -28, 26)],
   };
 function v_(n) {
   let e = [],
@@ -1542,6 +1545,9 @@ function v_(n) {
         area = shape;
         e.length = 0;
         fitGrid();
+      },
+      get area() {
+        return area;
       },
       groundTouches: (x, z, margin) =>
         area.groundAt(x - margin, z) || area.groundAt(x + margin, z) || area.groundAt(x, z - margin) || area.groundAt(x, z + margin),
@@ -1585,7 +1591,7 @@ function v_(n) {
           if (J > 0 && J < w)
             if (area.groundAt(L + C * J, k + F * J)) ((w = J), (I = 1));
             else {
-              let te = (Kn.seaY - U) / A;
+              let te = (area.seaY - U) / A;
               te > 0 && te < w && ((w = te), (I = 2));
             }
         }
@@ -1650,7 +1656,7 @@ function v_(n) {
         return T < 1e-4 ? !0 : (s.multiplyScalar(1 / T), !o.raycast(M, s, T - 0.05));
       },
       groundHeight(M, _, T = 50) {
-        let w = area.groundAt(M, _) ? Kn.groundY : Kn.seaY;
+        let w = area.groundAt(M, _) ? Kn.groundY : area.seaY;
         for (let S = 0; S < e.length; S++) {
           let R = e[S];
           R.bulletOnly ||

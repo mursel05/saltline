@@ -246,7 +246,7 @@ function xE(n) {
       ((c = 0), (u = 0), n.physics.groundSurrounds(A.pos.x, A.pos.z, 1.2) && A.pos.y > -0.5 && C.copy(A.pos));
     } else ((c += J), (u = Math.max(u, -A.vel.y)));
     ((l = A.onGround),
-      A.pos.y < Kn.seaY - 2.2 &&
+      A.pos.y < n.physics.area.seaY - 2.2 &&
         (A.pos.copy(C),
         A.vel.set(0, 0, 0),
         (A.onGround = !0),
@@ -295,7 +295,7 @@ function xE(n) {
       let G = n.physics.moveCapsule(A.pos, A.vel, J, zi.radius, 0.6, l);
       l = !!(G && G.onGround);
     } catch {}
-    (A.pos.y < Kn.seaY - 1 && ((A.pos.y = Kn.seaY - 1), (A.vel.y = 0)),
+    (A.pos.y < n.physics.area.seaY - 1 && ((A.pos.y = n.physics.area.seaY - 1), (A.vel.y = 0)),
       (A.speed = 0),
       (A.sprinting = !1),
       (h = j0(h, 0, 10, J)),
@@ -342,9 +342,10 @@ function xE(n) {
       ue = O * Nt.shakePitch * (Math.sin(q * 43.1) + 0.6 * Math.sin(q * 71.7 + 1.3)),
       de = O * Nt.shakeYaw * (Math.sin(q * 37.3 + 2.1) + 0.6 * Math.sin(q * 83.9)),
       $ = O * Nt.shakeRoll * (Math.sin(q * 29.7 + 0.7) + 0.5 * Math.sin(q * 61.3 + 4));
+    let swell = SLShip.view(n, j, _);
     if (
       (e.position.copy(A.eye),
-      e.rotation.set(xe + ue + oe + x.x * 0.12, j + de, m + $ + te + p * 0.35 - A.lean * LEAN_ROLL, "YXZ"),
+      e.rotation.set(xe + ue + oe + x.x * 0.12 + swell.pitch * (1 - A.ads), j + de, m + $ + te + p * 0.35 - A.lean * LEAN_ROLL + swell.roll, "YXZ"),
       !n.params || !n.params.fov)
     ) {
       let hip = A.baseFov + (A.sprinting ? Nt.fovSprint : 0),

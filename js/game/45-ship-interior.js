@@ -303,6 +303,10 @@ const SLShipInterior = (() => {
     const { THREE } = t;
     return {
       box: { min: new THREE.Vector3(minX, 0, -halfZ), max: new THREE.Vector3(maxX, roof, halfZ) },
+      shelters: [-1, 1].map((s) => ({
+        min: new THREE.Vector3(minX, 0, Math.min(s * halfZ, s * WING)),
+        max: new THREE.Vector3(maxX, BRIDGE - 0.4, Math.max(s * halfZ, s * WING)),
+      })),
       rooms: roomList(),
       lights: lamps(t),
     };

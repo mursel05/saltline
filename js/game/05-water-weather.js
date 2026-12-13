@@ -280,7 +280,7 @@ function Uw(n, e, t) {
     d = { target: s, camera: i, enabled: !0, active: !1 };
   function m(x, v, y, frame) {
     let b = n.quality.planar || 0;
-    if (!d.enabled || b <= 0) {
+    if (!d.enabled || b <= 0 || !t[0].visible) {
       ((e.uReflOn.value = 0), (d.active = !1));
       return;
     }
@@ -376,7 +376,7 @@ var CP = Og.map(
   ).join(`
 `),
   IP = `
-uniform float uTime; uniform sampler2D uDetail, uDetailN; uniform vec3 uHazeA, uHazeB, uSunDirW;
+uniform float uTime, uQuay; uniform sampler2D uDetail, uDetailN; uniform vec3 uHazeA, uHazeB, uSunDirW;
 varying vec3 vGWorld; varying float vSAmp;
 float gRough; vec2 gNxz; float gOcc; float gSDist; float gSpark;
 `,
@@ -396,7 +396,7 @@ ${PP}
   float dq = sxz.x - 30.0;
   vec2 hq = abs(sxz - vec2(41.0, -34.5)) - vec2(4.0, 21.5);
   float dh = length(max(hq, 0.0)) + min(max(hq.x, hq.y), 0.0) - 4.0;
-  float de = min(dq, dh);
+  float de = mix(1e3, min(dq, dh), uQuay);
   vec4 fn = texture2D(uDetail, sxz * 0.41 + uTime * vec2(-0.012, 0.007));
   vec4 fn2 = texture2D(uDetail, sxz * 0.093 + uTime * vec2(0.004, 0.003));
   float band = 1.0 - smoothstep(0.0, 0.2 + fn2.g * fn2.g * 2.2, de);
@@ -432,6 +432,31 @@ function Dv(n, e, t, i, s) {
     a = t;
   for (; r < e - 0.001;) ((r = Math.min(e, r + a)), o.push(r), (a = Math.min(s, a * i)));
   return o;
+}
+function openSea(y) {
+  let axis = (half, step) => {
+      let out = Dv(half, 880, step, 1.12, 120),
+        mid = Dv(-half, half, step, 1, step);
+      return out.map((v) => -v).reverse().concat(mid.slice(1, -1), out);
+    },
+    xs = axis(48, 2),
+    zs = axis(20, 2),
+    position = new Float32Array(xs.length * zs.length * 3),
+    normal = new Float32Array(position.length),
+    index = [];
+  zs.forEach((z, row) =>
+    xs.forEach((x, col) => {
+      let k = row * xs.length + col;
+      (position.set([x, y, z], k * 3), (normal[k * 3 + 1] = 1));
+      row && col && index.push(k - xs.length - 1, k - 1, k - xs.length, k - xs.length, k - 1, k);
+    }),
+  );
+  let geometry = new pt();
+  (geometry.setAttribute("position", new nt(position, 3)),
+    geometry.setAttribute("normal", new nt(normal, 3)),
+    geometry.setIndex(index),
+    (geometry.boundingSphere = new an(new K(0, y, 0), 1300)));
+  return geometry;
 }
 function Ow(n, e) {
   let t = Kn.seaY,
@@ -482,6 +507,7 @@ function Ow(n, e) {
       uHazeA: { value: x },
       uHazeB: { value: v },
       uSunDirW: { value: Z0.dir.clone() },
+      uQuay: { value: 1 },
     },
     b = new L0({ color: 16777215, roughness: 0.1, metalness: 0 });
   ((b.name = "sea"),
@@ -548,6 +574,12 @@ ${CP}
 }
 var Ww = `
 uniform vec3 uBoxMin[4]; uniform vec3 uBoxMax[4];
+uniform vec4 uLand; uniform vec3 uShore;
+bool wLand(vec2 p){
+  float taper = clamp((p.x - uLand.w) / (uLand.y - uLand.w), 0.0, 1.0);
+  float reach = min(uLand.z * sqrt(1.0 - pow(taper, 2.1)), uShore.x + (p.x - uLand.x) * uShore.y);
+  return p.x > uLand.x && p.x < uLand.y && abs(p.y) < reach;
+}
 bool wInside(vec3 p){
   for (int i = 0; i < 4; i++) { if (all(greaterThan(p, uBoxMin[i])) && all(lessThan(p, uBoxMax[i]))) return true; }
   return false;
@@ -582,7 +614,7 @@ void main(){
     if (fract(aSeed.w * 7.13 + aSeed.x) > uRain) kill = 1.0;
     if (wInside(p) && !wSky(p)) kill = 1.0;
   }
-  if (p.y < (p.x > 30.0 ? -1.6 : 0.0)) kill = 1.0;
+  if (p.y < (wLand(p.xz) ? 0.0 : uShore.z)) kill = 1.0;
   vec3 dir = normalize(vel);
   vec3 toP = p - cameraPosition; float dist = length(toP);
   vec3 side = normalize(cross(dir, toP));
@@ -623,7 +655,7 @@ void main(){
   float k = fract(aSeed.w * 5.3 + cyc * 0.17);
   if (pud < 0.5 && k > 0.3) kill = 1.0;
   if (k > 0.2 + 0.8 * uRain) kill = 1.0;
-  if (p.x > 29.7 || wInside(p + vec3(0.0, 0.2, 0.0))) kill = 1.0;
+  if (!wLand(p.xz + vec2(0.3, 0.0)) || wInside(p + vec3(0.0, 0.2, 0.0))) kill = 1.0;
   float sz = mix(0.04, 0.08, aSeed.z) * mix(0.65, 1.0, pud);
   float wd = sz * (0.7 + 1.5 * life), ht = sz * (0.4 + 1.3 * sin(life * 3.14159));
   vec3 toP = p - cameraPosition; float dist = length(toP);
@@ -677,6 +709,8 @@ function Gw(n, e) {
       uRain: { value: 0.6 },
       uBoxMin: { value: a },
       uBoxMax: { value: l },
+      uLand: { value: new Jt() },
+      uShore: { value: new K() },
       uSunDir: { value: Z0.dir.clone() },
       uSunCol: { value: c },
       uAmb: { value: u },
@@ -728,6 +762,9 @@ function Gw(n, e) {
     rain: m,
     splash: y,
     wind: p.uVel.value,
+    setArea({ land, seaY }) {
+      (f.uLand.value.set(land.minX, land.maxX, land.halfZ, land.taper), f.uShore.value.set(land.stern[0], land.stern[1], seaY));
+    },
     setRain(w) {
       g = Math.min(1, Math.max(0, w));
     },
@@ -746,15 +783,16 @@ function Gw(n, e) {
         (I && I.x > 8 ? _.copy(I) : n.renderer.getDrawingBufferSize(_),
           (p.uPix.value = (2 * Math.tan((S.fov * Math.PI) / 360)) / Math.max(1, _.y)));
       }
-      let R = (n.level && n.level.interiorBoxes) || [];
+      let R = (n.level && n.level.interiorBoxes) || [],
+        shelters = (n.level && n.level.shelters) || [];
       for (let I = 0; I < 4; I++) {
-        let L = R[I];
+        let L = R[I] || shelters[I - R.length];
         L && L.min && L.max
           ? (a[I].set(L.min.x - 0.15, L.min.y - 1, L.min.z - 0.15),
             l[I].set(L.max.x + 0.15, L.max.y + 0.3, L.max.z + 0.15))
           : (a[I].set(0, 0, 0), l[I].set(0, 0, 0));
       }
-      p.uDrip.value = R.length ? 1 : 0;
+      p.uDrip.value = R.length && n.physics.area === YARD_SHAPE ? 1 : 0;
       let z = (n.level && n.level.skylights) || [];
       for (let I = 0; I < 8; I++) {
         let L = z[I];
@@ -791,7 +829,7 @@ async function Vg(n) {
   let m = Nw(n, p),
     x = Ow(n, p),
     v = Gw(n, p);
-  (d.add(m.mesh, x.mesh, x.skirt, v.rain, v.splash), n.scene.add(d));
+  (v.setArea(YARD_SHAPE), d.add(m.mesh, x.mesh, x.skirt, v.rain, v.splash), n.scene.add(d));
   let y = Uw(n, m.uniforms, [m.mesh, x.mesh, v.rain, v.splash]);
   n.render && n.render.addPrePass && n.render.addPrePass(y.pass);
   let b = (_, T) => {
@@ -805,10 +843,14 @@ async function Vg(n) {
     },
     g = (_, T) => _ > Fi.x0 && _ < Fi.x0 + Fi.size && T > Fi.z0 && T < Fi.z0 + Fi.size,
     E = 0,
+    quaySea = x.mesh.geometry,
+    shipSea = null,
     M = {
       root: d,
       apron: m.mesh,
       sea: x.mesh,
+      seaUniforms: x.uniforms,
+      splash: v.splash,
       rain: v.rain,
       planar: y,
       reflectionTarget: y.target,
@@ -822,9 +864,10 @@ async function Vg(n) {
         return M.puddleDepth(_, T) > 0.015;
       },
       wetnessAt(_, T) {
-        if (_ > Kn.quayX) return 1;
         if (b(_, T)) return 0.12;
-        if (!m.mesh.visible || !g(_, T)) return 0.6;
+        if (!m.mesh.visible) return 0.6;
+        if (_ > Kn.quayX) return 1;
+        if (!g(_, T)) return 0.6;
         let w = 0.5 - Bg(s, i, _, T, 0);
         if (w > 0.015) return 1;
         let S = ks.smoothstep,
@@ -834,7 +877,7 @@ async function Vg(n) {
         return Math.min(0.95, 0.25 + (1 - I) * 0.4 + R * 0.3);
       },
       seaHeight(_, T) {
-        return Hw(_, T, E);
+        return Hw(_, T, E) - Kn.seaY + n.physics.area.seaY;
       },
       setRain(_) {
         v.setRain(_);
@@ -845,8 +888,12 @@ async function Vg(n) {
       setReflections(_) {
         y.enabled = !!_;
       },
-      setArea(id) {
-        m.mesh.visible = x.skirt.visible = id === "yard";
+      setArea(id, shape) {
+        let yard = id === "yard";
+        ((m.mesh.visible = x.skirt.visible = yard),
+          (x.mesh.geometry = yard ? quaySea : (shipSea ||= openSea(shape.seaY))),
+          (x.uniforms.uQuay.value = yard ? 1 : 0),
+          v.setArea(shape));
       },
       update(_) {
         ((E += _),

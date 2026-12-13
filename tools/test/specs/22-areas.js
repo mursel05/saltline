@@ -14,6 +14,8 @@ const snapshot = () => {
     explosives: named("explosives").length,
     moored: G.backdrop.root.visible,
     quay: G.ground.apron.visible,
+    foam: G.ground.seaUniforms.uQuay.value,
+    beyondQuay: G.physics.groundHeight(34, 0, 5),
     memory: { ...G.renderer.info.memory },
   };
 };
@@ -67,12 +69,14 @@ module.exports = {
         swim: G.physics.nav.isWalkable(0, 24),
       };
     });
-    assert.deepEqual(limits, { deck: 0, beside: -1.6, water: "water", walk: true, swim: false }, "the ship's outline is wrong");
+    assert.deepEqual(limits, { deck: 0, beside: -5.6, water: "water", walk: true, swim: false }, "the ship's outline is wrong");
 
     const back = await go(page, "yard");
     assert.equal(back.grid, boot.grid, "the yard's walkable grid changed");
     assert.equal(back.boxes, boot.boxes, "the yard's collision changed");
     assert.deepEqual([back.moored, back.quay, back.levels, back.explosives], [true, true, 1, 1]);
+    assert.deepEqual([back.foam, back.beyondQuay], [boot.foam, boot.beyondQuay], "the yard did not get its own water back");
+    assert.deepEqual([boot.foam, boot.beyondQuay], [1, -1.6]);
 
     await go(page, "ship");
     const first = await go(page, "yard");
