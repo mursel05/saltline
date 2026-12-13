@@ -170,15 +170,22 @@ const checks = {
       await page.setViewportSize(size);
       const hidden = await page.evaluate(() => {
         const box = document.querySelector(".sl-op-detail").getBoundingClientRect();
-        return [...document.querySelectorAll('.sl-op-detail [data-slot="primary"] .sl-gun, .sl-op-detail [data-slot="sidearm"] .sl-gun')].filter((b) => {
+        const guns = [...document.querySelectorAll('.sl-op-detail [data-slot="primary"] .sl-gun, .sl-op-detail [data-slot="sidearm"] .sl-gun')].filter((b) => {
           const r = b.getBoundingClientRect();
           return r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.right > box.right + 1;
-        }).map((b) => b.dataset.gun);
+        });
+        const areas = [...document.querySelectorAll("[data-area]")];
+        const unreachable = areas.filter((b) => {
+          const r = b.getBoundingClientRect();
+          return r.height < 32 || r.top < 0 || r.left < 0 || r.right > innerWidth || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        });
+        return { areas: areas.length, hidden: [...guns.map((b) => b.dataset.gun), ...unreachable.map((b) => b.dataset.area)] };
       });
-      assert.deepEqual(hidden, [], `guns hidden below the fold at ${size.width}x${size.height}: ${hidden}`);
+      assert.equal(hidden.areas, 2, "no Yard / Ship choice on the Holdout screen");
+      assert.deepEqual(hidden.hidden, [], `hidden or too small at ${size.width}x${size.height}: ${hidden.hidden}`);
     }
     await page.setViewportSize({ width: 412, height: 915 });
-    const spill = await page.evaluate(() => [...document.querySelectorAll(".sl-ops-foot .btn")].filter((b) => b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent));
+    const spill = await page.evaluate(() => [...document.querySelectorAll(".sl-ops-foot .btn, [data-area]")].filter((b) => b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent));
     assert.deepEqual(spill, [], `buttons run off a portrait phone: ${spill}`);
     await page.setViewportSize(normal);
     const picked = await page.evaluate(() => {

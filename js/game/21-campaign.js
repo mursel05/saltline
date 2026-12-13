@@ -5,7 +5,19 @@ var SLCampaign = (() => {
   const VERSION = 2;
   const FINALE = OPS[OPS.length - 1].id;
   const FINALE_USED_TO_FOLLOW = "black-water";
-  const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4" });
+  const HOLDOUT = {
+    yard: {
+      name: "Yard",
+      premise: "The yard never stops sending machines. Pick your guns and stay alive as long as you can.",
+      card: "Saltline Terminal \u00B7 Berth 4 \u00B7 05:42",
+    },
+    ship: {
+      name: "Ship",
+      premise: "The Kittiwake keeps calling machines from up the coast. Pick your guns and hold the deck as long as you can.",
+      card: "MV Kittiwake \u00B7 Open sea \u00B7 05:42",
+    },
+  };
+  const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4", holdoutArea: "yard" });
   const STORY =
     "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Thirteen operations to take the harbor back.";
   let st = load();
@@ -30,7 +42,7 @@ var SLCampaign = (() => {
       const s = JSON.parse(localStorage.getItem(KEY) || "null");
       if (s && typeof s === "object") {
         const cleared = knownOps(s.cleared);
-        return { ...fresh(), ...s, version: VERSION, cleared, open: alreadyOpen(s, cleared), best: s.best && typeof s.best === "object" ? s.best : {} };
+        return { ...fresh(), ...s, version: VERSION, cleared, open: alreadyOpen(s, cleared), best: s.best && typeof s.best === "object" ? s.best : {}, holdoutArea: HOLDOUT[s.holdoutArea] ? s.holdoutArea : "yard" };
       }
     } catch {}
     return fresh();
@@ -194,6 +206,9 @@ var SLCampaign = (() => {
       <div class="sl-ops-head">
         <div><span class="sl-k sl-head-k"></span><h2 class="sl-head-t"></h2></div>
         <div class="sl-progress"></div>
+        <div class="sl-areas seg" role="group" aria-label="Where to hold out">${Object.entries(HOLDOUT)
+          .map(([id, area]) => `<button type="button" data-area="${id}" aria-pressed="false">${area.name}</button>`)
+          .join("")}</div>
       </div>
       <div class="sl-ops-body">
         <div class="sl-op-list" role="listbox" aria-label="Operations"></div>
@@ -261,6 +276,7 @@ var SLCampaign = (() => {
       premise: main.querySelector(".m-premise"),
       list: panel.querySelector(".sl-op-list"),
       progress: panel.querySelector(".sl-progress"),
+      areas: [...panel.querySelectorAll("[data-area]")],
       d: {
         chapter: panel.querySelector(".sl-d-chapter"),
         name: panel.querySelector(".sl-d-name"),
@@ -284,15 +300,15 @@ var SLCampaign = (() => {
       unlockLine,
       deadK: root.querySelector('.m-screen[data-s="dead"] .m-k'),
     };
-    els.cardDefault = els.card.textContent;
     els.cardSubDefault = els.cardSub.textContent;
     els.deadDefault = els.deadK.textContent;
 
     root.addEventListener("click", (ev) => {
-      const b = ev.target.closest("[data-sl], [data-op], [data-gun]");
+      const b = ev.target.closest("[data-sl], [data-op], [data-gun], [data-area]");
       if (!b || !root.contains(b)) return;
       if (b.dataset.op) return selectOp(b.dataset.op);
       if (b.dataset.gun) return selectGun(b.dataset.gun);
+      if (b.dataset.area) return selectArea(b.dataset.area);
       const a = b.dataset.sl;
       a === "campaign"
         ? openOps()
@@ -379,6 +395,12 @@ var SLCampaign = (() => {
     render();
   }
 
+  function selectArea(id) {
+    st.holdoutArea = id;
+    save();
+    render();
+  }
+
   function renderList() {
     const cur = st.op;
     let html = "";
@@ -420,7 +442,7 @@ var SLCampaign = (() => {
 
   function holdoutBest() {
     try {
-      return +localStorage.getItem(cs.bestKey) || 0;
+      return +localStorage.getItem(cs.bestKey[st.holdoutArea]) || 0;
     } catch {
       return 0;
     }
@@ -432,7 +454,8 @@ var SLCampaign = (() => {
     els.headT.textContent = "Choose your loadout";
     els.d.chapter.textContent = "Endless waves · Score attack";
     els.d.name.textContent = "Holdout";
-    els.d.premise.textContent = "The yard never stops sending machines. Pick your guns and stay alive as long as you can.";
+    els.d.premise.textContent = HOLDOUT[st.holdoutArea].premise;
+    for (const b of els.areas) b.setAttribute("aria-pressed", String(b.dataset.area === st.holdoutArea));
     els.d.tasksK.textContent = "Rules";
     els.d.tasks.innerHTML = ["Every wave is bigger and tougher", `A boss leads every ${cs.bossEvery}th wave`, "Clearing a wave restores health and ammo"].map((t) => `<li>${esc(t)}</li>`).join("");
     els.d.threats.innerHTML = ["Gulls", "Hounds", "Mastiff", "Albatross"].map((t) => `<li>${t}</li>`).join("");
@@ -478,7 +501,7 @@ var SLCampaign = (() => {
       els.d.chapter.closest(".sl-op-detail").classList.toggle("locked", !open);
     }
     const cardOp = SLOperations.current;
-    els.card.textContent = holdout ? els.cardDefault : `${cardOp.name} · ${SLAreas.get(cardOp.area).place} · ${cardOp.clock}`;
+    els.card.textContent = holdout ? HOLDOUT[st.holdoutArea].card : `${cardOp.name} · ${SLAreas.get(cardOp.area).place} · ${cardOp.clock}`;
     els.cardSub.textContent = holdout ? els.cardSubDefault : cardOp.card;
     renderDebrief();
   }
@@ -521,6 +544,9 @@ var SLCampaign = (() => {
     beginRun,
     operation,
     setNotice,
+    get holdoutArea() {
+      return st.holdoutArea;
+    },
     setDeadReason,
     get deadReason() {
       return deadReason;

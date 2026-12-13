@@ -88,6 +88,7 @@ const SLAreas = (() => {
 SLAreas.register("yard", {
   label: "Back to the terminal",
   place: "Berth 4",
+  hold: "Hold the berth",
   exit: { name: "boat", label: "Boat", cue: "boat", early: "the boat will not leave yet" },
   shape: YARD_SHAPE,
   create: Pg,

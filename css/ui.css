@@ -621,6 +621,11 @@ html, body { overscroll-behavior: none; }
 .sl-view-holdout .sl-map { display: none; }
 .sl-view-holdout .sl-brief, .sl-view-holdout .sl-brief-text { display: contents; }
 @media (max-width: 760px) { .sl-brief { grid-template-columns: 1fr; } .sl-brief-text { grid-row: auto; } .sl-map { grid-column: 1; order: 1; max-width: 420px; } }
+.sl-areas { display: none; }
+.sl-areas button { flex: 0 0 auto; min-width: 84px; min-height: 36px; padding: 0 14px; font-size: 12px; background: rgba(11, 13, 15, .45); }
+.sl-areas button[aria-pressed="true"] { background: var(--bone); }
+.sl-view-holdout .sl-areas { display: flex; flex: 0 0 auto; }
+.sl-view-holdout .sl-progress { display: none; }
 .sl-view-holdout .sl-op-list { display: none; }
 .sl-view-holdout .sl-ops-body { grid-template-columns: 1fr; }
 .sl-view-holdout .sl-d-chapter, .sl-view-holdout .sl-op-detail .sl-d-name { display: none; }

@@ -42,6 +42,10 @@ const SLStats = (() => {
     return op ? { op: op.id, opName: op.name } : { op: null, opName: null };
   }
 
+  function holdoutInfo() {
+    return SLAreas.current === "ship" ? { op: "holdout-ship", opName: "Holdout \u00B7 Ship" } : { op: "holdout", opName: "Holdout" };
+  }
+
   function begin({ mode = "mission", attempt = 1 } = {}) {
     cur && finish("restart");
     const inp = n && n.input;
@@ -49,7 +53,7 @@ const SLStats = (() => {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       at: new Date().toISOString(),
       mode,
-      ...(mode === "holdout" ? { op: "holdout", opName: "Holdout" } : opInfo()),
+      ...(mode === "holdout" ? holdoutInfo() : opInfo()),
       diff: (n && n.game && n.game.difficulty) || "hard",
       attempt,
       device: inp ? (inp.touch ? "touch" : inp.device || "kbm") : "kbm",

@@ -97,9 +97,9 @@ function pT(n) {
       (g.waveOn = !0),
       (g.waveHot = 30));
     let Ve = ((Math.atan2(Te, -Re) * 180) / Math.PI + 360) % 360;
-    boss && SLBosses.spawn(boss, cs.bossPos[boss], { hp: cs.bossHp(Y) });
+    boss && SLBosses.spawn(boss, cs.bossPos[SLAreas.current][boss], { hp: cs.bossHp(Y) });
     (o.warn && o.warn(boss ? `Wave ${Y} \u2014 ${boss === "mastiff" ? "Mastiff" : "Albatross"}` : `Wave ${Y} \u2014 ${dT[Math.round(Ve / 45) % 8]}`, 3.6),
-      o.setObjective("Hold the berth"),
+      o.setObjective(SLAreas.get(SLAreas.current).hold),
       m(),
       n.events.emit("holdout:wave", { wave: Y, count: V, boss }));
   }
@@ -137,15 +137,16 @@ function pT(n) {
   });
   function b() {
     let Y = 0;
+    let key = cs.bestKey[SLAreas.current];
     try {
-      Y = +localStorage.getItem(cs.bestKey) || 0;
+      Y = +localStorage.getItem(key) || 0;
     } catch {}
     let he = Math.round(g.score),
       V = he > Y;
     if (V) {
       Y = he;
       try {
-        localStorage.setItem(cs.bestKey, String(Y));
+        localStorage.setItem(key, String(Y));
       } catch {}
     }
     return { waves: g.wavesCleared, kills: g.kills, score: he, best: Y, record: V };
@@ -359,7 +360,7 @@ function pT(n) {
   }
   function launch(options = {}) {
     if (loading) return loading;
-    const area = modeOf(options) === "holdout" ? "yard" : SLCampaign.operation().area;
+    const area = modeOf(options) === "holdout" ? SLCampaign.holdoutArea : SLCampaign.operation().area;
     if (area === SLAreas.current && !SLAreas.busy) return G(options);
     loading = SLAreas.ensure(area)
       .then((ready) => (ready ? G(options) : stayOnTitle(area)), yT)
@@ -401,7 +402,7 @@ function pT(n) {
     ((i.enabled = !0), o.show(!0), r.setGameplay && r.setGameplay(!0), o.setObjective(oe()), A("playing"), ee(!0));
   }
   function oe() {
-    if (p()) return g.waveOn ? "Hold the berth" : g.wave ? "Catch your breath" : "Machines inbound";
+    if (p()) return g.waveOn ? SLAreas.get(SLAreas.current).hold : g.wave ? "Catch your breath" : "Machines inbound";
     if (g.allCut) return `Get to the ${SLAreas.exit().name}`;
     if (SLMissions.text && SLMissions.taskType !== "relays") return SLMissions.text;
     let Y = g.relays.length - g.cut;

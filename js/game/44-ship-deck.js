@@ -475,6 +475,7 @@ const SLShip = (() => {
 SLAreas.register("ship", {
   label: "Boarding the Kittiwake",
   place: "MV Kittiwake",
+  hold: "Hold the deck",
   exit: { name: "bow ladder", label: "Ladder", cue: "ladder", early: "the boat below will not leave yet" },
   shape: SLShip.shape,
   create: SLShip.create,

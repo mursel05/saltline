@@ -529,11 +529,14 @@ var xi = {
     killScore: { gull: 100, hound: 250, mastiff: 2000, albatross: 2500 },
     bossEvery: 5,
     bossKinds: ["mastiff", "albatross"],
-    bossPos: { mastiff: [13, 7], albatross: [-3, 5] },
+    bossPos: {
+      yard: { mastiff: [13, 7], albatross: [-3, 5] },
+      ship: { mastiff: [27, 2.6], albatross: [0, 0] },
+    },
     bossHp: (n) => 1300 + 110 * n,
     bossEscort: 0.5,
     waveBonus: 500,
-    bestKey: "saltline.holdout.best",
+    bestKey: { yard: "saltline.holdout.best", ship: "saltline.holdout.best.ship" },
   },
   dT = ["NORTH", "NORTH-EAST", "EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST"],
   Vu = {
