@@ -48,11 +48,11 @@ var Oh = class {
           c = Tr(l, !1);
         return c.index ? c.toNonIndexed() : c;
       }),
-      s = Tr(i, !0);
+      s = SLWeld.weldGeometry(ut, Tr(i, !0));
     return (
       s.computeBoundingSphere(),
       s.computeBoundingBox(),
-      { geometry: s, slots: t, bones: this.bones, tris: s.attributes.position.count / 3 }
+      { geometry: s, slots: t, bones: this.bones, tris: (s.index || s.attributes.position).count / 3 }
     );
   }
 };

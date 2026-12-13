@@ -195,6 +195,9 @@ var SLCampaign = (() => {
       <div class="sl-ops-body">
         <div class="sl-op-list" role="listbox" aria-label="Operations"></div>
         <div class="sl-op-detail">
+          <div class="sl-brief">
+          <div class="sl-map"></div>
+          <div class="sl-brief-text">
           <div class="sl-k sl-d-chapter"></div>
           <h3 class="sl-d-name"></h3>
           <p class="sl-d-premise"></p>
@@ -203,6 +206,8 @@ var SLCampaign = (() => {
             <div><span class="sl-k">Threats</span><ul class="sl-d-threats"></ul><span class="sl-k">Conditions</span><ul class="sl-d-cond"></ul></div>
           </div>
           <div class="sl-goals"><div class="sl-d-best"></div><ul class="sl-d-goals"></ul></div>
+          </div>
+          </div>
           <div class="sl-loadout">
             <div class="sl-slot"><span class="sl-k">Primary</span><div class="sl-guns" data-slot="primary"></div></div>
             <div class="sl-slot"><span class="sl-k">Sidearm</span><div class="sl-guns" data-slot="sidearm"></div></div>
@@ -267,6 +272,7 @@ var SLCampaign = (() => {
         chapter: panel.querySelector(".sl-d-chapter"),
         name: panel.querySelector(".sl-d-name"),
         premise: panel.querySelector(".sl-d-premise"),
+        map: panel.querySelector(".sl-map"),
         tasksK: panel.querySelector(".sl-d-tasks-k"),
         tasks: panel.querySelector(".sl-d-tasks"),
         threats: panel.querySelector(".sl-d-threats"),
@@ -542,6 +548,7 @@ var SLCampaign = (() => {
       els.d.tasks.innerHTML = taskLines(op).map((t) => `<li>${esc(t)}</li>`).join("");
       els.d.threats.innerHTML = threats(op).map((t) => `<li>${esc(t)}</li>`).join("");
       els.d.cond.innerHTML = conditions(op).map((t) => `<li>${esc(t)}</li>`).join("");
+      els.d.map.innerHTML = SLBriefing.markup(op);
       const best = st.best[op.id];
       els.d.best.textContent = best
         ? `Best ${SLOperations.fmt(best.time)} · Rating ${best.rating} · Par ${SLOperations.fmt(op.par[0])}`

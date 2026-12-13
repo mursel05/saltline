@@ -2726,7 +2726,7 @@ async function Pg(n) {
   } catch (R) {
     console.error("[level] label atlas failed", R);
   }
-  let h = ig(t.staticRoot);
+  let h = SLWeld.weld(n.THREE, ig(t.staticRoot));
   ((h.name = "level-merged"), e.add(h), e.add(t.dynRoot));
   for (let R of [o, r, a, ...xr.map((q) => q.object)]) {
     for (let z = R.children.length - 1; z >= 0; z--) R.remove(R.children[z]);

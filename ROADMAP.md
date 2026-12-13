@@ -10,13 +10,13 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 
 | Area | State |
 |---|---|
-| Codebase | 38 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
+| Codebase | 42 classic scripts in `js/game/`, single-file build via `node tools/build.js` |
 | Campaign | 10 operations, 3 acts + finale, unlock by progress |
 | Mission types | relays, fuel, hostage, demolition, boss, clear area, hunt, destroy docks, timed defuse, scope recon, Mule escort (hold zone still exists, no op uses it) |
 | Bosses | Mastiff (Op 5), Albatross (Op 10) |
 | Guns | 9 (PAC-9, VX-7, Breaker-12, LR-3, TR-3, B-90, PAC-4, Skiff, Harbor .44) |
 | Version control | ✅ git, private GitHub repo `mursel05/saltline` |
-| Automated tests | ✅ `npm test`: 16 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants, stealth, stars-upgrades, equipment, player-reports) + `npm test -- dist` |
+| Automated tests | ✅ `npm test`: 19 headless specs (ui, missions, bosses, failures, systems, regressions, mobile, accuracy, mission-types, melee-stats, throwables, variants, stealth, stars-upgrades, equipment, player-reports, briefing, cues, weld) + `npm test -- dist` |
 | Playtest data | ✅ Every run is logged on the device (Stats screen, Export); `node tools/analyze.js` makes a balance report |
 | CI | ✅ GitHub Actions on every push / PR |
 | Hosting | ✅ https://saltline.mursal.dev on Vercel, auto-deploy from `main`, Cloudflare CNAME (DNS only). A production build is promoted only after the CI `test` job passes (Vercel Deployment Check `Vercel - saltline: test`) |
@@ -109,6 +109,11 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 - ✅ Frame-rate governor (`38-governor.js`): aims at the screen's refresh rate, lowers resolution before it drops a preset, settles for a steady 60 when 90 is out of reach
 - ✅ Run log records average FPS, share of slow frames, refresh rate, preset and resolution per run; `tools/analyze.js` has a Frame rate table
 
+### Phase 8: Content and polish (M5, in progress)
+- ✅ Briefing map on the op card (`39-briefing.js`): yard outline, start and boat, pins numbered like the objectives; fits a phone without scrolling
+- ✅ Boss music layer, next-objective and missed-star cues, hostage voices with subtitles (`40-cues.js`): freed, hit, low health, spotted, left behind, near the boat
+- ✅ Low-end GPU pass, first round (`41-weld.js`): duplicate vertices are merged, see §6
+
 ---
 
 ## 3. Known issues
@@ -155,6 +160,8 @@ Status legend: ✅ done and verified · 🟡 done, only partly verified · ❌ n
 | 🐞38 | (Mursal, phone) Install prompt stopped showing | ✅ Fixed: an **Install app** button on the title and in Settings (`36-install.js`). Opens the browser's prompt when there is one, otherwise shows the steps; hidden once installed |
 | 🐞39 | (Mursal, phone) Ultra ran at about 45 FPS and did not look better | 🟡 Fixed in code, needs a check on the phone. Root causes: the governor accepted anything above 46 FPS on every screen; Ultra drew the scene three times per frame; Ultra loaded the same 1024 textures as High and rendered the same pixels on phones. See §6 |
 | 🐞40 | (found while working) GEAR covered the ammo readout on phones; at 780×360 the Install button pushed the title off the screen; on portrait phones the Holdout button ran off the edge | ✅ Fixed before release. `16-equipment-bosses.js` and `17-player-reports.js` check the sizes |
+| 🐞41 | (found while working) Relay labels, radio lines and hostage locations said north for south and the other way round | ✅ Fixed in the op text; `18-briefing.js` checks the words against the compass |
+| 🐞42 | (found by the suite) Refreshing twice within about a second of the game loading reset the saved graphics preset, because the crash marker was cleared too late | ✅ Fixed: the marker clears as soon as the game is ready (`99-boot.js`) |
 
 Open issues: 🐞39 waits for a check on the S25 Ultra (Settings › Performance overlay shows "FPS n of 120 Hz").
 
@@ -207,9 +214,9 @@ Order chosen for impact per effort: give the player new tools first, then enemie
 | Idea | Why |
 |---|---|
 | Second map area (ship deck or warehouse interior) | Variety; ops no longer all on one yard |
-| Boss music layer, hostage voice barks, objective stingers | Feedback and atmosphere |
-| Mission intro briefing card with map pins | Clearer goals before deploy |
-| Performance pass on low-end GPUs | Stable frame rate in boss fights |
+| ✅ Boss music layer, hostage voice barks, objective stingers | Feedback and atmosphere |
+| ✅ Mission intro briefing card with map pins | Clearer goals before deploy |
+| 🟡 Performance pass on low-end GPUs | Stable frame rate in boss fights. First round done (§6); the next step needs frame-rate logs from a phone |
 
 ---
 
@@ -320,6 +327,17 @@ Mursal tested it step by step on a real phone and confirmed it on 2026-12-08.
 - The sea reflection and the shadow map now redraw on alternate frames instead of both every frame
 - Ultra loads 2048 textures for asphalt, concrete and paint (208 MB instead of 112 MB, same load time) and may render up to 3× pixel density on phones. Textures load at start, so Settings offers a restart after a preset change
 - The governor was checked with a simulated 120 Hz phone (45 FPS before → 87 FPS at 65% resolution) and not yet on a real one. The run log now carries the FPS, so the next export shows the truth
+
+**2026-12-13, Low preset on a weak GPU** (Intel UHD laptop, 1830×824)
+| Finding | Number |
+|---|---|
+| A quarter of the pixels saves only | 2.3 of 31.6 ms, so Low is limited by geometry, not resolution |
+| Static level | 825k triangles, about 13 ms even at a tiny resolution |
+| Duplicate vertices merged | level 2.01M → 0.96M vertices (86 → 46 MB), largest enemy 52k → 12k; about 0.4 s more loading |
+| Frame time after the merge | 2–9% lower in all 12 views (Low 5–8%) |
+
+- Tried and dropped: splitting the level into 16–30 m cells. Triangles fell by up to 18%, draw calls doubled, frame time did not improve
+- What is left is triangle count, spread over hundreds of props (containers are the largest group at about a third). Cheaper distant containers are the next candidate, if phone logs show the same limit
 
 **2026-12-07, Mursal, Galaxy S25 Ultra (mobile build)**
 - Editor panel covered buttons so they could not be moved → 🐞9, fixed

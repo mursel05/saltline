@@ -8,7 +8,7 @@ Browser FPS on a procedurally generated container port. There's no build step: o
 
 - Play: open `index.html` (file:// works).
 - Single-file build for sharing: `npm run build` writes `dist/Saltline.html`.
-- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`, `throwables`, `variants`, `stealth`, `stars-upgrades`, `equipment`, `player-reports`); `npm run test:dist` builds and checks the single file.
+- Tests: `npm install` once, then `npm test` (headless Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`). `npm test -- <spec>` runs one spec (`ui`, `missions`, `bosses`, `failures`, `systems`, `regressions`, `mobile`, `accuracy`, `mission-types`, `melee-stats`, `throwables`, `variants`, `stealth`, `stars-upgrades`, `equipment`, `player-reports`, `briefing`, `cues`, `weld`); `npm run test:dist` builds and checks the single file.
 - Plan and status: [ROADMAP.md](ROADMAP.md).
 - Tools: `node tools/accuracy.js [gunId...]` prints hit % and camera climb per gun while holding fire (standing, walking, hip, aimed); `node tools/boss-shots.js <outDir> [names...]` renders boss screenshots with the AI frozen; `node tools/analyze.js <saltline-log.json> [--diff=hard]` turns a log exported from the in-game Stats screen into a balance report (win rate and losses per op, task durations, per-gun hit %, trigger pulls and seconds to kill each enemy type, damage taken by source, flags).
 - URL params:
@@ -71,6 +71,9 @@ Read only the file you need. Don't open `js/vendor/three.js` (minified Three.js)
 | `36-install.js` | Install app button and the steps for browsers without a prompt | `SLInstall` |
 | `37-people.js` | Hostage models (head, face texture, body) | `SLPeople.build` |
 | `38-governor.js` | Measures the screen's refresh rate and adjusts resolution and preset to hold it; loads the saved preset at boot | `SLGovernor` |
+| `39-briefing.js` | Map on the op card: yard outline from the level boxes, pins numbered like the objectives | `SLBriefing` |
+| `40-cues.js` | Boss music loop, next-objective and missed-star cues, hostage voices (all synthesised) | `SLCues` |
+| `41-weld.js` | Merges identical vertices after static geometry, enemies and the skyline are built | `SLWeld` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 The tuning constants in `15-menu.js`:
@@ -131,7 +134,7 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 
 | Type | Spec |
 |---|---|
-| `relays` | `{type: "relays", relays: ["relay_a", ...]}` |
+| `relays` | `{type: "relays", ids: ["relay_a", ...]}` |
 | `fuel` | `{type: "fuel", cans: [[x, z], ...]}`: carry each can (sidearm only, slower) and pour it at the boat |
 | `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; enemies with line of sight and explosions hurt them |
 | `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio}`: hold the zone |

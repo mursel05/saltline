@@ -1,10 +1,10 @@
 var SLOperations = (() => {
   const RELAYS = [
-    { id: "relay_d", letter: "D", label: "Relay D — South Lane", zone: "yard", x: 16, z: -19, rot: 0.4 },
+    { id: "relay_d", letter: "D", label: "Relay D — North Lane", zone: "yard", x: 16, z: -19, rot: 0.4 },
     { id: "relay_e", letter: "E", label: "Relay E — Gatehouse", zone: "gate", x: -30, z: -5.5, rot: 1.25 },
-    { id: "relay_f", letter: "F", label: "Relay F — North Yard", zone: "yard", x: -7.5, z: 15.5, rot: -0.6 },
+    { id: "relay_f", letter: "F", label: "Relay F — South Yard", zone: "yard", x: -7.5, z: 15.5, rot: -0.6 },
     { id: "relay_g", letter: "G", label: "Relay G — Shed Annex", zone: "shed", x: -19, z: -27, rot: 0.1 },
-    { id: "relay_h", letter: "H", label: "Relay H — North Gate", zone: "gate", x: -32.5, z: 18, rot: 2.1 },
+    { id: "relay_h", letter: "H", label: "Relay H — South Gate", zone: "gate", x: -32.5, z: 18, rot: 2.1 },
   ];
 
   const OPS = [
@@ -48,7 +48,7 @@ var SLOperations = (() => {
       par: [300, 440],
       goals: [["time"], ["quiet"], ["accuracy", 45]],
       debrief: "Tanks full",
-      radio: { intro: "Control. That boat is bone dry. Three cans out there \u2014 gatehouse, north yard, south lane. Bring them home." },
+      radio: { intro: "Control. That boat is bone dry. Three cans out there \u2014 gatehouse, south yard, north lane. Bring them home." },
     },
     {
       id: "dockworker",
@@ -81,7 +81,7 @@ var SLOperations = (() => {
           ping: 9,
           roam: 8,
           escorts: ["hound"],
-          radio: "Three alphas: south lane, shed annex, north yard. Their pings refresh every nine seconds. Armored \u2014 aim for the head.",
+          radio: "Three alphas: north lane, shed annex, south yard. Their pings refresh every nine seconds. Armored \u2014 aim for the head.",
         },
       ],
       atmos: { rain: 0.3, exposure: 0.55, saturation: 0.74, sun: 0.3 },
@@ -108,7 +108,7 @@ var SLOperations = (() => {
           hp: 380,
           every: 13,
           maxOut: 2,
-          radio: "Three kennel docks \u2014 gatehouse lane, the main road, north yard. They print Hounds while you are near. Shoot them to scrap. Grenades and barrels do the most damage.",
+          radio: "Three kennel docks \u2014 gatehouse lane, the main road, south yard. They print Hounds while you are near. Shoot them to scrap. Grenades and barrels do the most damage.",
         },
         { type: "boss", kind: "mastiff", pos: [13, 7], yaw: -1.6 },
       ],
@@ -127,7 +127,7 @@ var SLOperations = (() => {
       name: "Storm Surge",
       chapter: "Act II \u00B7 The Kennels",
       clock: "17:05",
-      premise: "Under cover of the storm the Harbormaster planted surge charges in the north yard, the shed and on the south quay. If one blows, the berth floods and the boat goes with it. Each charge has its own timer.",
+      premise: "Under cover of the storm the Harbormaster planted surge charges in the south yard, the shed and on the north quay. If one blows, the berth floods and the boat goes with it. Each charge has its own timer.",
       card: "Three bombs, three timers \u2014 pick your route",
       tasks: [
         {
@@ -136,7 +136,7 @@ var SLOperations = (() => {
           hold: 3.2,
           label: "surge charge",
           failText: "A surge charge flooded the berth",
-          radio: "Surge charges \u2014 north yard, inside the shed, south quay. The north one blows first. Each defuse takes a few seconds of steady hands.",
+          radio: "Surge charges \u2014 south yard, inside the shed, north quay. The south one blows first. Each defuse takes a few seconds of steady hands.",
         },
       ],
       atmos: { rain: 1, exposure: 0.82, saturation: 0.86, sun: 0.55, thunder: 13 },
@@ -165,7 +165,7 @@ var SLOperations = (() => {
       goals: [["time"], ["quiet"], ["accuracy", 50]],
       debrief: "Beat the reboot",
       radio: {
-        intro: "Control. Three generators \u2014 gatehouse lane, shed, south lane. Plant, get clear, get out. Seven minutes.",
+        intro: "Control. Three generators \u2014 gatehouse lane, shed, north lane. Plant, get clear, get out. Seven minutes.",
         all: "Grid is dead. Clock is still running. Boat. Now.",
       },
     },
@@ -183,7 +183,7 @@ var SLOperations = (() => {
           time: 1.3,
           range: 80,
           unit: "Roost",
-          radio: "Four roost masts \u2014 gatehouse, main yard, north pier, south quay. Aim down sights on the top of each mast and hold it until it is painted.",
+          radio: "Four roost masts \u2014 gatehouse, main yard, south pier, north quay. Aim down sights on the top of each mast and hold it until it is painted.",
         },
         { type: "elim", pos: [-3, -2], radius: 14, enemies: { gull: 5 }, label: "flock", reveal: 8, radio: "Strike hit the roosts. The rest of the flock is circling the main yard. Bring them down." },
       ],
@@ -202,10 +202,10 @@ var SLOperations = (() => {
       name: "Black Water",
       chapter: "Act III \u00B7 Black Water",
       clock: "22:40",
-      premise: "The harbor pilot, Ilya Brandt, is the only one who can steer through the minefield the Harbormaster laid. Free him at the north gate, then fuel the boat while he follows you.",
+      premise: "The harbor pilot, Ilya Brandt, is the only one who can steer through the minefield the Harbormaster laid. Free him at the south gate, then fuel the boat while he follows you.",
       card: "Rescue and refuel \u2014 Ilya follows you everywhere",
       tasks: [
-        { type: "hostage", pos: [-31, 18], rot: 1.6, name: "Ilya", where: "north gate", freed: "Ilya: \u201CYou came for me? Then let\u2019s not die here.\u201D" },
+        { type: "hostage", pos: [-31, 18], rot: 1.6, name: "Ilya", where: "south gate", freed: "Ilya: \u201CYou came for me? Then let\u2019s not die here.\u201D" },
         { type: "fuel", cans: [[8, 16], [19, -19]], radio: "Two more cans for the long run. Ilya stays with you \u2014 watch his back." },
       ],
       atmos: { rain: 0.6, exposure: 0.56, saturation: 0.7, sun: 0.25 },
@@ -213,7 +213,7 @@ var SLOperations = (() => {
       par: [420, 600],
       goals: [["time"], ["quiet"], ["unhurt"]],
       debrief: "Pilot aboard",
-      radio: { intro: "Control. Ilya Brandt is held at the north gate. Free him, then fuel the boat. Keep him breathing." },
+      radio: { intro: "Control. Ilya Brandt is held at the south gate. Free him, then fuel the boat. Keep him breathing." },
     },
     {
       id: "saltline-zero",

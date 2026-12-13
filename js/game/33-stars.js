@@ -54,7 +54,9 @@ const SLStars = (() => {
       const live = KINDS[g.id].live;
       if (!live || lost.has(g.id) || !live(run, g.value)) continue;
       lost.add(g.id);
-      SLCampaign.starsOf(op).includes(g.id) || n.hud.message(`Star missed: ${g.text}`, 2.6);
+      if (SLCampaign.starsOf(op).includes(g.id)) continue;
+      n.hud.message(`Star missed: ${g.text}`, 2.6);
+      n.events.emit("star:missed", { id: g.id });
     }
   }
 

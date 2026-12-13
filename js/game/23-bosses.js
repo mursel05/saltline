@@ -797,6 +797,7 @@ var SLBosses = (() => {
     n.enemies.list.push(b);
     bar = bar || topBar(b.title);
     play("mus_riser", b.pos, 1);
+    n.events.emit("boss:spawn", { boss: b });
     return b;
   }
 

@@ -235,6 +235,7 @@ var SLMissions = (() => {
           follow(dt);
           threats(dt);
           recover(dt);
+          call(dt);
           st.bar && st.bar.set(`${name.toUpperCase()}`, st.hp / 100);
           if (dist2(st.pos, boat) < 4.6) board();
         },
@@ -265,6 +266,7 @@ var SLMissions = (() => {
         st.lastCrumb = player().pos.clone();
         st.trail = [player().pos.clone()];
         st.bar = makeBar("hostage");
+        SLCues.bark(name, "freed", st.pos);
         api.message(`${name} freed — they will follow you. Keep them out of the line of fire.`, 3.4);
         api.radio(spec.freed || `${name}: "Thank god. Get me out of here."`, 3.2);
         api.objectiveDone("hostage-free", 1, 2);
@@ -282,12 +284,29 @@ var SLMissions = (() => {
         st.hp -= v;
         st.safeT = 0;
         n.events.emit("mission:hostagehit", { amount: v });
+        st.hp > 0 && say(st.hp < 40 ? "low" : "hit");
         st.hurtT = 0.25;
         if (st.hp <= 0) {
           st.hp = 0;
           model.rotation.z = Math.PI / 2;
           api.fail(`${name} was killed`);
         }
+      }
+      function say(kind) {
+        const line = SLCues.bark(name, kind, st.pos);
+        line && api.radio(line, 2.6);
+      }
+      function call(dt) {
+        st.callT = (st.callT || 0) - dt;
+        if (st.callT > 0) return;
+        st.callT = 0.5;
+        if (!st.boatSaid && dist2(st.pos, boat) < 16) {
+          st.boatSaid = !0;
+          say("boat");
+        }
+        const hunter = n.enemies.list.find((e) => e.alive && !e.passive && !e.isBoss && e.mode === "engage" && e.pos.distanceTo(st.pos) < 20);
+        hunter && !st.hunted && say("spotted");
+        st.hunted = !!hunter;
       }
       function recover(dt) {
         st.safeT += dt;
@@ -330,6 +349,7 @@ var SLMissions = (() => {
           st.speed = 0;
           if (!st.waitSaid) {
             st.waitSaid = !0;
+            say("lost");
             api.message(`${name} lost you — go back for them`, 3);
           }
           return;
@@ -640,6 +660,7 @@ var SLMissions = (() => {
       return;
     }
     task.spec.type !== "relays" && api.setRelaysActive(!1);
+    index > 0 && n.events.emit("mission:next", { type: task.spec.type, index });
     task.start && task.start();
     api.setObjective(task.text());
     api.refreshMarkers();

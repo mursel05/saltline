@@ -1,0 +1,74 @@
+const assert = require("assert");
+const { openGame } = require("../harness");
+
+const EXPECTED = {
+  "first-light": ["A", "B", "C"],
+  "dry-tanks": ["1", "1", "1", "2"],
+  dockworker: ["1"],
+  "last-light": ["1", "1", "1"],
+  "kennel-master": ["1", "1", "1", "2"],
+  "storm-surge": ["1", "1", "1"],
+  blackout: ["1", "1", "1"],
+  "iron-gulls": ["1", "1", "1", "1", "2"],
+  "black-water": ["1", "2", "2"],
+  "saltline-zero": ["1", "1", "2"],
+};
+
+module.exports = {
+  name: "briefing",
+  async run(browser) {
+    const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: 1366, height: 768 } });
+    await page.click('[data-sl="campaign"]');
+    const ops = await page.evaluate(() =>
+      SLOperations.OPS.map((op, i) => {
+        document.querySelectorAll(".sl-opc")[i].click();
+        const svg = document.querySelector(".sl-map svg");
+        const box = svg.getBoundingClientRect();
+        const panel = document.querySelector(".sl-op-detail").getBoundingClientRect();
+        const pins = [...svg.querySelectorAll(".sl-map-pin")];
+        return {
+          id: op.id,
+          walls: svg.querySelectorAll(".sl-map-yard rect").length,
+          labels: pins.map((p) => p.textContent),
+          outside: pins.filter((p) => {
+            const r = p.getBoundingClientRect();
+            return r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom;
+          }).length,
+          fits: box.left >= panel.left && box.right <= panel.right && box.width > 150,
+        };
+      }),
+    );
+    for (const op of ops) {
+      assert.deepEqual(op.labels, EXPECTED[op.id], `${op.id}: pins ${op.labels}`);
+      assert.equal(op.outside, 0, `${op.id}: a pin is off the map`);
+      assert.ok(op.walls > 20, `${op.id}: the map shows ${op.walls} walls`);
+      assert.ok(op.fits, `${op.id}: the map does not fit the panel`);
+    }
+
+    const compass = await page.evaluate(() => {
+      const wrong = [];
+      const check = (text, z, where) => {
+        const word = /\b(north|south)\b/i.exec(text || "");
+        word && (word[1].toLowerCase() === "north") !== z < 0 && wrong.push(`${where}: "${text}" is at z ${z}`);
+      };
+      for (const r of __G.level.relaysAll) check(r.label, r.pos.z, r.id);
+      for (const op of SLOperations.OPS) for (const t of op.tasks) t.where && check(t.where, t.pos[1], op.id);
+      return wrong;
+    });
+    assert.deepEqual(compass, [], "directions in the text do not match the compass");
+
+    await page.setViewportSize({ width: 915, height: 412 });
+    const phone = await page.evaluate(() => {
+      const m = document.querySelector(".sl-map").getBoundingClientRect();
+      const d = document.querySelector(".sl-op-detail").getBoundingClientRect();
+      return { w: Math.round(m.width), shown: m.top >= d.top && m.bottom <= d.bottom + 1 };
+    });
+    assert.ok(phone.shown && phone.w >= 150, `map on a phone: ${JSON.stringify(phone)}`);
+    await page.click('[data-sl="back"]');
+    await page.click('[data-sl="holdout"]');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".sl-map")).display), "none");
+    assert.deepEqual(errors, []);
+    await page.close();
+    return ["every op shows a map with pins numbered like its objectives", "north and south in the text match the compass", `the map fits a phone without scrolling (${phone.w} px wide)`];
+  },
+};

@@ -4525,7 +4525,8 @@ function oE(n, e, t = wz, i = {}) {
       (i.music_ticks = o * (0.7 + 0.3 * r)),
       (i.music_drums = r),
       (i.music_brass = r * (1 - 0.15 * a)),
-      (i.music_lift = a));
+      (i.music_lift = a),
+      (i.music_boss = t.boss ? 1 : 0));
   }
   for (let o of $l) i[o] *= s[o] * ji.music.trim;
   return i;
@@ -4542,6 +4543,7 @@ function rE(n) {
       live: "title",
       tier: 0,
       final: !1,
+      boss: !1,
       gate: 1,
       gateT: -1,
       wave: null,
@@ -4589,6 +4591,7 @@ function rE(n) {
     m = (R, z) => (
       (p.gate = l.gate),
       (p.final = l.final),
+      (p.boss = l.boss),
       (p.after = l.completeT >= 0 ? z - l.completeT : null),
       oE(l.live, R, p, d)
     );
@@ -4654,7 +4657,7 @@ function rE(n) {
       k.voices.push(x("mus_riser", 0, F, a.riser, { offset: Ci.riserPeak - (U - F), fadeIn: 0.1, kind: "wave" }));
     }
     k.voices.push(x("mus_impact", 0, U, a.impact, { kind: "wave" }));
-    let C = oE("playing", 1, { gate: 1, final: l.final }),
+    let C = oE("playing", 1, { gate: 1, final: l.final, boss: l.boss }),
       A = R < l.duckUntil ? a.relayDuck : 1;
     for (let F of $l) {
       let H = l.layers[F];
@@ -4693,6 +4696,7 @@ function rE(n) {
   }
   function M() {
     ((l.final = !1),
+      (l.boss = !1),
       (l.gate = 1),
       (l.gateT = -1),
       (l.wave = null),
@@ -4726,6 +4730,9 @@ function rE(n) {
           y("objective", z, a.relay, "sting"),
           (l.duckUntil = z + 3.4),
           (l.muteUntil = Math.max(l.muteUntil, z + 4.2)));
+      },
+      boss(R) {
+        l.boss = !!R;
       },
       finalRun() {
         if (l.final || ((l.final = !0), !o() || !l.on)) return;
@@ -4786,6 +4793,7 @@ function rE(n) {
           live: l.live,
           tier: l.tier,
           final: l.final,
+          boss: l.boss,
           gate: l.gate,
           plan: l.plan,
           voices: l.voices.length,

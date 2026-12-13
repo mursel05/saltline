@@ -1779,7 +1779,7 @@ function Rw(n, e) {
     c(Pe(U + C - F / 2, 2.2, A - N / 2, U + C + F / 2, 2.2 + H, A + N / 2), [0.34, 0.36, 0.38]);
   for (let C = 0; C < 26; C++)
     e.add(Rn(U - 300 + s() * 600, 6 + s() * 26, -436 + s() * 6, 0.55), s() > 0.3 ? o : [3, 3.4, 3.8], 0);
-  let k = t.build({ cast: !1, recv: !1 });
+  let k = SLWeld.weld(ut, t.build({ cast: !1, recv: !1 }));
   return ((k.name = "skyline"), { root: k, tris: t.tris });
 }
 function Cw(n, e, t = 12) {
