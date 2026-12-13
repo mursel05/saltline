@@ -17,7 +17,7 @@ module.exports = {
     const q = (fn, arg) => page.evaluate(fn, arg);
 
     const home = await q(() => [...document.querySelectorAll(".sl-home-actions .btn")].filter((e) => e.offsetParent).map((e) => e.textContent));
-    assert.deepEqual(home, ["Campaign", "Holdout", "Settings", "Stats"]);
+    assert.deepEqual(home, ["Campaign", "Holdout", "How to play", "Settings", "Stats"]);
     assert.equal(await q(() => document.querySelector("#l-tm").offsetParent), null, "mode selector should be hidden");
 
     await page.click('[data-sl="campaign"]');
@@ -45,6 +45,28 @@ module.exports = {
     await page.keyboard.press("Escape");
     assert.equal(await q(() => SLCampaign.view), "home");
     assert.notEqual(await q(() => SLCampaign.state.op), "last-light", "locked selection must be reverted");
+
+    const normalSize = page.viewportSize();
+    for (const [width, height] of [[1280, 720], [1536, 703], [1920, 1080], [2560, 1440]]) {
+      await page.setViewportSize({ width, height });
+      const home = await q(() => {
+        const left = (s) => Math.round(document.querySelector(`.m-title ${s}`).getBoundingClientRect().left);
+        const title = document.querySelector(".m-title");
+        return { word: left(".m-word"), premise: left(".m-premise"), button: left(".m-actions .btn"), align: getComputedStyle(title).textAlign, keys: title.querySelectorAll("kbd").length };
+      });
+      assert.ok(home.premise < width * 0.1 && home.button === home.premise && Math.abs(home.word - home.premise) < 12, `title is not on the left at ${width}x${height}: ${JSON.stringify(home)}`);
+      assert.notEqual(home.align, "center");
+      assert.equal(home.keys, 0, "the title screen lists keys");
+    }
+    await page.setViewportSize(normalSize);
+    await page.click('.m-title [data-act="controls"]');
+    const guide = await q(() => {
+      const pane = document.querySelector('[data-pane="controls"]');
+      return { open: !pane.hidden && !pane.closest(".panel").hidden, tab: document.querySelector('[data-tab="controls"]').textContent, basics: pane.querySelectorAll(".how li").length, text: pane.textContent };
+    });
+    assert.ok(guide.open && guide.tab === "How to play" && guide.basics >= 4, `How to play: ${JSON.stringify({ ...guide, text: "" })}`);
+    assert.match(guide.text, /Reload[\s\S]*Touch[\s\S]*Controller/);
+    await page.click('[data-act="close-panel"]');
 
     await page.click('[data-sl="holdout"]');
     assert.equal(await q(() => SLCampaign.view), "holdout");

@@ -185,6 +185,7 @@ var SLCampaign = (() => {
     actions.innerHTML = `
       <button class="btn primary" data-sl="campaign">Campaign</button>
       <button class="btn" data-sl="holdout">Holdout</button>
+      <button class="btn" data-act="controls">How to play</button>
       <button class="btn" data-act="settings">Settings</button>
       <button class="btn" data-sl="stats">Stats</button>
       <button class="sl-hidden-deploy" data-act="deploy" tabindex="-1" aria-hidden="true"></button>`;

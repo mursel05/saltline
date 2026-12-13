@@ -164,9 +164,9 @@ module.exports = {
     assert.deepEqual(layers.bad, [], "gun parts are drawn by the world camera, so they float off the hands");
     notes.push(`all ${layers.guns} guns draw on the viewmodel layer`);
 
-    const legend = await page.evaluate(() => document.querySelector(".lg-pad").textContent);
+    const legend = await page.evaluate(() => document.querySelector('[data-pane="controls"]').textContent);
     assert.match(legend, /Lean/);
-    assert.doesNotMatch(legend, /Sidearm|cut/);
+    assert.doesNotMatch(legend, /Sidearm/);
     assert.deepEqual(errors, []);
     await page.close();
 

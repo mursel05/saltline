@@ -75,12 +75,6 @@ function hT(n, e) {
         </div>
         <p class="m-note">Every surface, machine and sound is generated in your browser. Nothing is downloaded.</p>
       </div>
-      <aside class="m-legend" aria-label="Controls at a glance">
-        <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>LMB</kbd> Fire</span><span><kbd>RMB</kbd> Aim</span><span><kbd>R</kbd> Reload</span></div>
-        <div><span><kbd>Q</kbd><kbd>E</kbd> Lean</span><span><kbd>F</kbd> Interact</span><span><kbd>X</kbd> Swap</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>C</kbd> Crouch</span><span><kbd>V</kbd> Melee</span><span><kbd>G</kbd><kbd>H</kbd> Frag · smoke</span><span><kbd>Esc</kbd> Pause</span></div>
-        <div class="lg-pad"><em>Controller</em><span>Sticks move and look</span><span><kbd>RT</kbd> Fire</span><span><kbd>LT</kbd> Aim</span><span><kbd>X</kbd> Reload · hold to interact</span><span><kbd>Y</kbd> Swap</span><span><kbd>D-pad</kbd> Lean</span><span><kbd>A</kbd> Jump</span><span><kbd>RB</kbd> Melee</span><span><kbd>LB</kbd> Frag</span></div>
-        <div class="lg-touch"><em>Touch</em><span>Left thumb moves</span><span>Right thumb looks</span><span>Fire \xB7 Aim \xB7 Reload \xB7 Jump on screen</span></div>
-      </aside>
     </section>
 
     <section class="m-screen m-card" data-s="paused" aria-label="Paused">
@@ -114,11 +108,11 @@ function hT(n, e) {
       <div class="m-actions col"><button class="btn primary" data-act="redeploy">Redeploy</button></div>
     </section>
 
-    <div class="panel" role="dialog" aria-modal="true" aria-label="Settings and controls" tabindex="-1" hidden>
+    <div class="panel" role="dialog" aria-modal="true" aria-label="Settings and how to play" tabindex="-1" hidden>
       <header class="panel-h">
         <div class="tabs" role="tablist">
           <button class="tab" role="tab" data-tab="settings" aria-selected="true">Settings</button>
-          <button class="tab" role="tab" data-tab="controls" aria-selected="false">Controls</button>
+          <button class="tab" role="tab" data-tab="controls" aria-selected="false">How to play</button>
         </div>
         <button class="btn small" data-act="close-panel">Close</button>
       </header>
@@ -144,6 +138,14 @@ function hT(n, e) {
         <p class="panel-note" data-f="qnote"></p>
       </div>
       <div class="panel-b" data-pane="controls" hidden>
+        <h3>The basics</h3>
+        <ul class="how">
+          <li>Follow the marker to each objective and hold the interact button there.</li>
+          <li>The machines start unaware in most operations. Crouch, stay out of sight and strike from behind to keep it that way.</li>
+          <li>When you are hurt, take cover. Your health comes back after a few seconds without damage.</li>
+          <li>Finish every objective, then reach the marked way out.</li>
+          <li>Clear operations to unlock more guns.</li>
+        </ul>
         <h3>Keyboard \xB7 Mouse</h3>${sL}
         <p class="panel-note">If the browser will not capture the mouse, hold a mouse button and drag to look (left also fires, right also aims). Arrow keys or <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> turn, <kbd>Enter</kbd> fires.</p>
         <h3>Touch</h3>${rL}
