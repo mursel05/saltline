@@ -5,7 +5,7 @@ README.md is for players and visitors. Technical details go here. This repositor
 ## Rules
 
 - There is no build step and no module system. The scripts are classic `<script>` tags that share one global scope, loaded in the order `index.html` lists them. `99-boot.js` must stay last. Add a new file to `index.html` before it.
-- Don't open `js/vendor/three.js` (minified Three.js) or `legacy/` (archived v8 build).
+- Don't open `js/vendor/three.js` (minified Three.js).
 - Write no code comments.
 - Cover behaviour changes with a spec in `tools/test/specs/`, and run `npm test` before a release.
 - Every push to `main` is a release: Vercel promotes it to https://saltline.mursal.dev only after the CI `test` job passes. CI takes 20–25 minutes and a new push cancels the run in progress, so push finished work together.

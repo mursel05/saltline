@@ -470,29 +470,6 @@ function sT(n) {
   }
   return (B(), X);
 }
-var oT = "legacy-v8";
-function aT(n) {
-  let e = document.getElementById(oT);
-  if (!e) return !1;
-  let t = atob(e.textContent.replace(/\s+/g, "")),
-    i = new Uint8Array(t.length);
-  for (let o = 0; o < t.length; o++) i[o] = t.charCodeAt(o);
-  let s = new TextDecoder("utf-8").decode(i);
-  n.dead = !0;
-  try {
-    n.renderer.setAnimationLoop(null);
-  } catch {}
-  try {
-    n.audio && n.audio.ctx && n.audio.ctx.close && n.audio.ctx.close();
-  } catch {}
-  try {
-    document.pointerLockElement && document.exitPointerLock();
-  } catch {}
-  try {
-    n.renderer.forceContextLoss();
-  } catch {}
-  return (document.open(), document.write(s), document.close(), !0);
-}
 var lT = "saltline.settings.v1",
   tL = {
     quality: "auto",

@@ -318,11 +318,7 @@ function hT(n, e) {
             ? ((i.sway = !i.sway), m("sway"), x(), cc(i))
             : G === "fullscreen"
               ? _()
-              : G === "legacy"
-                  ? ((J.disabled = !0),
-                    (J.textContent = "Loading version 8"),
-                    requestAnimationFrame(() => setTimeout(() => aT(n), 30)))
-                  : G && e[G] && e[G](W);
+              : G && e[G] && e[G](W);
   }),
     s.addEventListener("mouseover", (W) => {
       let J = W.target.closest("button");
