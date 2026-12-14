@@ -152,15 +152,24 @@ const sinkTheSignal = () => {
   const boss = SLBosses.list[0];
   out.boss = boss && boss.kind;
   T.place(14.4, 0, 0);
-  let least = 99;
+  const start = boss.pos.clone();
+  const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  let attacks = 0;
+  let winding = false;
+  let farthest = 0;
+  let roamed = 0;
   let outside = 0;
   for (let i = 0; i < 400; i++) {
     S.quell();
     T.sim(2);
-    least = Math.min(least, Math.hypot(boss.pos.x - G.player.pos.x, boss.pos.z - G.player.pos.z));
+    farthest = Math.max(farthest, apart(boss.pos, G.player.pos));
+    roamed = Math.max(roamed, apart(boss.pos, start));
+    const wind = boss.state.endsWith("-wind");
+    wind && !winding && attacks++;
+    winding = wind;
     (boss.pos.y < -0.1 || !SLShip.shape.groundAt(boss.pos.x, boss.pos.z)) && outside++;
   }
-  Object.assign(out, { least: +least.toFixed(1), outside });
+  Object.assign(out, { farthest: +farthest.toFixed(1), roamed: +roamed.toFixed(1), attacks, outside });
   for (let i = 0; i < 40 && boss.alive; i++) boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
   S.quell();
   T.sim(20);
@@ -197,7 +206,9 @@ async function playAct(browser) {
   assert.equal(signal.through, false, "charges can be planted through the floor above");
   assert.deepEqual(signal.planted, [true, true]);
   assert.equal(signal.boss, "mastiff");
-  assert.ok(signal.least < 9, `the Mastiff never comes closer than ${signal.least} m`);
+  assert.ok(signal.roamed > 3, `the Mastiff stays within ${signal.roamed} m of where it lands`);
+  assert.ok(signal.farthest < 22, `the Mastiff loses the player: ${signal.farthest} m away`);
+  assert.ok(signal.attacks >= 5, `the Mastiff attacks only ${signal.attacks} times in 40 s`);
   assert.equal(signal.outside, 0, "the Mastiff leaves the deck");
 
   for (const [id, { said, goals, labels }] of Object.entries(played)) {

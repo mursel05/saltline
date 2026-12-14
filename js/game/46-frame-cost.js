@@ -2,7 +2,7 @@ const SLDepthFirst = (() => {
   const WORLD_LAYER = 5;
   const GUN_LAYER = 6;
   const HAND_LAYER = 1;
-  const desktop = matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const desktop = !matchMedia("(pointer: coarse)").matches;
 
   let material = null;
   let count = 0;

@@ -153,11 +153,12 @@ module.exports = {
 
     const layers = await page.evaluate(() => {
       const bad = [];
+      const onlyInHand = (o) => o.layers.isEnabled(1) && !o.layers.isEnabled(0) && !o.layers.isEnabled(5);
       for (const g of SLArsenal.GUNS) {
         SLCampaign.state[g.slot] = g.id;
         T.start("first-light");
         const rig = Object.values(__G.weapon.rigs)[g.slot === "primary" ? 0 : 1];
-        rig.root.traverse((o) => o.isMesh && o.visible && o.layers.mask !== 2 && bad.push(`${g.id}: ${o.name || o.geometry.type}`));
+        rig.root.traverse((o) => o.isMesh && o.visible && !onlyInHand(o) && bad.push(`${g.id}: ${o.name || o.geometry.type}`));
       }
       return { bad: [...new Set(bad)].slice(0, 8), guns: SLArsenal.GUNS.length };
     });
