@@ -108,16 +108,47 @@ async function skipping(page) {
     const tooEarly = G.game.state;
     T.sim(10);
     press({ repeat: true });
-    window.__leaked = 0;
-    window.addEventListener("keydown", () => window.__leaked++);
-    return { replay, tooEarly, held: G.game.state };
+    const held = G.game.state;
+    window.__leaked = [];
+    for (const type of ["keydown", "click", "contextmenu"]) window.addEventListener(type, () => window.__leaked.push(type));
+    const ignored = [];
+    const shortcuts = [{ key: "Tab", code: "Tab", altKey: true }, { key: "r", code: "KeyR", ctrlKey: true }];
+    for (const key of ["Alt", "Shift", "Control", "Meta", "F5", "F11", "AudioVolumeUp", "MediaPlayPause"]) shortcuts.push({ key, code: key });
+    for (const init of shortcuts) {
+      if (G.game.state !== "scene") break;
+      press(init);
+      G.game.state === "scene" && ignored.push(init.key);
+    }
+    window.__leaked.length = 0;
+    return { replay, tooEarly, held, ignored, shortcuts: shortcuts.map((k) => k.key) };
   });
   assert.equal(early.replay.state, "playing");
   assert.deepEqual([early.replay.boat.z, early.replay.ropes], [21, true], "a replay starts without the boat");
   assert.deepEqual([early.tooEarly, early.held], ["scene", "scene"], "an early or held key skips");
+  assert.deepEqual(early.ignored, early.shortcuts, "a modifier, function or media key skips");
   await page.keyboard.press("Space");
   const skipped = await page.evaluate(() => ({ ...S.look(), leaked: window.__leaked }));
-  assert.deepEqual([skipped.state, skipped.boat.z, skipped.ropes, skipped.leaked], ["complete", 21, true, 0]);
+  assert.deepEqual([skipped.state, skipped.boat.z, skipped.ropes, skipped.leaked], ["complete", 21, true, []]);
+
+  for (const button of ["left", "right"]) {
+    await page.evaluate(() => {
+      S.toExit("black-water");
+      S.board();
+      T.sim(20);
+    });
+    await page.mouse.click(240, 135, { button });
+    const clicked = await page.evaluate(() => ({ state: __G.game.state, leaked: window.__leaked }));
+    assert.deepEqual(clicked, { state: "complete", leaked: [] }, `a ${button} click does not skip cleanly`);
+  }
+  for (const key of ["Escape", "Enter", "g"]) {
+    await page.evaluate(() => {
+      S.toExit("black-water");
+      S.board();
+      T.sim(20);
+    });
+    await page.keyboard.press(key);
+    assert.equal(await page.evaluate(() => __G.game.state), "complete", `${key} does not skip`);
+  }
 
   const pad = await page.evaluate(() => {
     const G = __G;
@@ -222,14 +253,34 @@ async function lateShaders(page) {
       await frames(3);
     }
     const state = G.game.state;
-    return { state, late: programs().filter((k) => !seen.has(k)).length };
+    return { state, late: programs().filter((k) => !seen.has(k)).length, depthFirst: SLDepthFirst.enabled };
   });
+}
+
+async function heldThumb(page, act) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const thumb = { x: 120, y: 250, id: 1 };
+  await page.evaluate(() => {
+    S.toExit("black-water");
+    window.__held = "";
+    window.addEventListener("touchstart", (ev) => (window.__held ||= ev.target.id), { capture: true, once: true });
+  });
+  await touch("touchStart", [thumb]);
+  await page.evaluate(() => {
+    S.board();
+    T.sim(20);
+  });
+  assert.equal(await page.evaluate(() => window.__held), "view", "the thumb is not on the game");
+  const state = await act(touch, thumb);
+  await cdp.detach();
+  return state;
 }
 
 async function phone(browser) {
   const { page, errors } = await openGame(browser, { storage: save("black-water"), viewport: { width: 780, height: 360 }, touch: true });
   await installSceneHelpers(page);
-  assert.deepEqual(await lateShaders(page), { state: "scene", late: 0 }, "shaders compile during the scene");
+  assert.deepEqual(await lateShaders(page), { state: "scene", late: 0, depthFirst: false }, "shaders compile during the scene");
 
   await page.touchscreen.tap(400, 100);
   const next = await page.evaluate(() => {
@@ -247,6 +298,10 @@ async function phone(browser) {
     return S.look();
   });
   assert.deepEqual([scene.state, scene.hint], ["scene", "Tap to skip"]);
+  await page.evaluate(() => {
+    window.__leaked = [];
+    for (const type of ["mousedown", "click", "contextmenu"]) window.addEventListener(type, () => window.__leaked.push(type));
+  });
   await page.touchscreen.tap(next.x, next.y);
   assert.equal(await page.evaluate(() => __G.game.state), "complete", "a tap does not skip");
   await page.waitForTimeout(1000);
@@ -257,6 +312,23 @@ async function phone(browser) {
   });
   assert.deepEqual([settled.soon.op, settled.soon.state], ["black-water", "complete"], "the tap also pressed Next");
   assert.deepEqual([settled.results.op, settled.results.screen], ["black-water", "complete"]);
+
+  const lifted = await heldThumb(page, async (touch, thumb) => {
+    await touch("touchEnd", [thumb]);
+    return page.evaluate(() => __G.game.state);
+  });
+  assert.equal(lifted, "scene", "lifting the thumb that steered the player skips");
+  const second = { x: next.x, y: next.y, id: 2 };
+  const tapped = await heldThumb(page, async (touch, thumb) => {
+    await touch("touchStart", [thumb, second]);
+    await touch("touchEnd", [second]);
+    const state = await page.evaluate(() => __G.game.state);
+    await touch("touchEnd", [thumb]);
+    return state;
+  });
+  assert.equal(tapped, "complete", "a second finger does not skip");
+  await page.waitForTimeout(500);
+  assert.deepEqual(await page.evaluate(() => window.__leaked), [], "a tap that skips reaches what is under the scene");
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -266,6 +338,7 @@ module.exports = {
   async run(browser) {
     const { page, errors } = await openGame(browser, { storage: save("black-water"), viewport: { width: 480, height: 270 } });
     await installSceneHelpers(page);
+    assert.deepEqual(await lateShaders(page), { state: "scene", late: 0, depthFirst: true }, "shaders compile during the scene");
     await wholeScene(page);
     await skipping(page);
     assert.deepEqual(errors, []);

@@ -2,6 +2,8 @@ const SLScenes = (() => {
   const SKIP_AFTER = 0.5;
   const FADE_IN = 0.6;
   const FADE_OUT = 0.9;
+  const RIGHT = 2;
+  const SYSTEM_KEY = /^(Alt|AltGraph|Shift|Control|Meta|Fn|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|F\d+|(Audio|Media|Launch|Browser|Brightness)\w*)$/;
 
   const scenes = new Map();
   let n = null;
@@ -17,14 +19,26 @@ const SLScenes = (() => {
     hint = document.createElement("p");
     cover.append(hint);
     document.getElementById("ui").append(cover);
-    for (const type of ["click", "auxclick", "contextmenu"]) cover.addEventListener(type, consume);
-    addEventListener("keydown", (ev) => playing && consume(ev), !0);
+    for (const type of ["click", "contextmenu"]) cover.addEventListener(type, consumeAndSkip);
+    cover.addEventListener("touchend", consumeAndSkip, { passive: !1 });
+    cover.addEventListener("auxclick", (ev) => (ev.button === RIGHT ? consume(ev) : consumeAndSkip(ev)));
+    addEventListener("keydown", onKey, !0);
+  }
+
+  function onKey(ev) {
+    if (!playing || ev.ctrlKey || ev.altKey || ev.metaKey || SYSTEM_KEY.test(ev.key)) return;
+    consume(ev);
+    ev.repeat || skip();
   }
 
   function consume(ev) {
     ev.stopPropagation();
-    if (!ev.ctrlKey && !ev.altKey && !ev.metaKey && !/^F\d+$/.test(ev.code || "")) ev.preventDefault();
-    ev.repeat || skip();
+    ev.preventDefault();
+  }
+
+  function consumeAndSkip(ev) {
+    consume(ev);
+    skip();
   }
 
   function play(id, onDone) {
