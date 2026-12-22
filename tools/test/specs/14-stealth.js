@@ -104,7 +104,7 @@ module.exports = {
       out.holdout = { phase: SLStealth.phase };
       return out;
     });
-    for (const id of ["first-light", "last-light", "dockworker", "quiet-boarding", "passenger"]) {
+    for (const id of ["first-light", "storm-surge", "dockworker", "quiet-boarding", "passenger"]) {
       assert.ok(supported[id], `no op "${id}" in ${Object.keys(supported)}`);
       assert.equal(supported[id].phase, "quiet", `${id} should open quietly`);
       assert.ok(supported[id].patrol >= 2, `${id} has ${supported[id].patrol} patrols`);

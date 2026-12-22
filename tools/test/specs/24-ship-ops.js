@@ -1,9 +1,8 @@
 const assert = require("assert/strict");
 const { openGame, reloadGame } = require("../harness");
 
-const SAVE = "saltline.campaign.v1";
-const ACT_IV = ["quiet-boarding", "passenger", "sink-the-signal"];
-const BEFORE = ["first-light", "dry-tanks", "dockworker", "last-light", "kennel-master", "storm-surge", "blackout", "iron-gulls", "black-water"];
+const ACT_IV = ["quiet-boarding", "passenger", "bad-cargo", "dead-drift", "sink-the-signal"];
+const BEFORE = ["first-light", "dry-tanks", "dockworker", "kennel-master", "storm-surge", "iron-gulls", "saltline-zero", "black-water"];
 
 const TO_THE_BOW = [[6, 2.6], [9, 3.1], [14.4, 3.1], [16, 0.4], [24, 1.4], [30, 4.6], [33, 5.4], [37, 5]];
 
@@ -14,18 +13,7 @@ const unlocked = () => {
   return open;
 };
 
-async function saves(browser) {
-  const old = await openGame(browser, { storage: { [SAVE]: { cleared: BEFORE, best: {}, op: "black-water", primary: "pac9", sidearm: "pac4" } } });
-  assert.deepEqual(await old.page.evaluate(unlocked), [...BEFORE, "quiet-boarding", "saltline-zero"], "an old save that had reached the finale lost it");
-  await old.page.evaluate(() => {
-    document.querySelector('[data-sl="campaign"]').click();
-    document.querySelector('[data-op="dry-tanks"]').click();
-  });
-  await reloadGame(old.page);
-  assert.ok((await old.page.evaluate(unlocked)).includes("saltline-zero"), "the finale locks again after the old save is written once");
-  assert.deepEqual(old.errors, []);
-  await old.page.close();
-
+async function acts(browser) {
   const fresh = await openGame(browser);
   const run = await fresh.page.evaluate((before) => {
     for (const id of before) {
@@ -380,11 +368,11 @@ module.exports = {
     const ids = await probe.page.evaluate(() => SLOperations.OPS.map((o) => o.id));
     await probe.page.close();
     for (const id of ACT_IV) assert.ok(ids.includes(id), `unknown operation ${id}`);
-    assert.deepEqual(ids, [...BEFORE, ...ACT_IV, "saltline-zero"]);
-    await saves(browser);
+    assert.deepEqual(ids, [...BEFORE, ...ACT_IV]);
+    await acts(browser);
     await playAct(browser);
     await switching(browser);
     await hulls(browser);
-    return ["Hounds stay out of the hull, walls and stairs, and cannot bite a player above them","all three operations can be walked and finished", "old saves keep the finale, new ones earn it", "yard and ship alternate from the menu, and a failed load comes back with a message"];
+    return ["Hounds stay out of the hull, walls and stairs, and cannot bite a player above them","all three operations can be walked and finished", "a new save earns Act IV after Black Water", "yard and ship alternate from the menu, and a failed load comes back with a message"];
   },
 };

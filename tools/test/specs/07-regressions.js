@@ -12,11 +12,11 @@ module.exports = {
     const notes = [];
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
 
-    await startOp(page, "kennel-master");
+    await startOp(page, "saltline-zero");
     const boss = await page.evaluate(() => {
       const G = __G;
       G.enemies.clear();
-      while (SLMissions.taskType && SLMissions.taskType !== "boss") SLMissions.debugSkip();
+      SLBosses.spawn("mastiff", [13, 7], { yaw: -1.6 });
       const B = SLBosses.list[0];
       const dir = new G.THREE.Vector3(0, 0, -1);
       const h0 = B.hp;
@@ -39,7 +39,7 @@ module.exports = {
       const G = __G;
       const P = G.player;
       G.enemies.clear();
-      while (SLMissions.taskType && SLMissions.taskType !== "boss") SLMissions.debugSkip();
+      SLBosses.spawn("albatross", [-3, 5]);
       let inEx = false;
       const ex = G.combat.explode.bind(G.combat);
       G.combat.explode = (...a) => {

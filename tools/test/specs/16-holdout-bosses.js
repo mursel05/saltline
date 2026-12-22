@@ -129,7 +129,7 @@ module.exports = {
         "saltline.campaign.v1": {
           cleared: ["first-light", "dry-tanks", "dockworker"],
           best: { "first-light": { time: 200, rating: "Sharp" } },
-          op: "last-light",
+          op: "kennel-master",
           primary: "pac9",
           sidearm: "pac4",
           equip: "turret",
@@ -150,7 +150,7 @@ module.exports = {
       return out;
     });
     assert.equal(kept.progress, "3 / 13 cleared");
-    assert.equal(kept.op, "last-light");
+    assert.equal(kept.op, "kennel-master");
     assert.equal(kept.best, 200);
     assert.ok(!/★|upgrade|equipment|turret/i.test(kept.text), "the operation screen still mentions stars, upgrades or equipment");
     assert.deepEqual([kept.max, kept.mag, kept.nades], [100, 30, { frag: 2, smoke: 2 }], "an old save still gets bought upgrades");

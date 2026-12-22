@@ -29,12 +29,10 @@ module.exports = {
         }
         byOp[op.id] = { table: Object.keys(table).sort(), got: [...got].sort() };
       }
-      T.start("kennel-master");
+      await T.start("kennel-master");
       const patrol = G.enemies.list.filter((e) => e.alive).map((e) => e.variant || e.type);
-      const alpha = (() => {
-        T.start("last-light");
-        return G.enemies.list.filter((e) => e.alive && e.elite).map((e) => e.variant || "plain");
-      })();
+      SLMissions.debugSkip();
+      const alpha = G.enemies.list.filter((e) => e.alive && e.elite).map((e) => e.variant || "plain");
       G.game.start({ skipIntro: true, mode: "holdout" });
       const holdout = {};
       for (const w of [1, 3, 4, 5]) {

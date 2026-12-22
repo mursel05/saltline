@@ -29,7 +29,10 @@ module.exports = {
       .catch(() => null);
     assert.ok(top, "objective bars stay on screen after death");
 
-    await page.evaluate(() => T.start("blackout"));
+    await page.evaluate(() => {
+      T.start("storm-surge");
+      Object.assign(SLOperations.current, { timeLimit: 420, failText: "The grid rebooted" });
+    });
     await page.waitForFunction(() => __G.game.state === "playing" && __G.player.alive, null, { timeout: 90000 });
     await page.waitForFunction(() => { const t = document.querySelector(".sl-timer"); return t && !t.hidden; }, null, { timeout: 90000 });
     await page.evaluate(() => (__G.game.run.time = SLOperations.current.timeLimit - 0.2));

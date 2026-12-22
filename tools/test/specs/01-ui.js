@@ -29,7 +29,7 @@ module.exports = {
     }));
     assert.deepEqual(ops, { cards: 13, locked: 10, on: "dockworker", deploy: "Deploy · Op 03" });
 
-    await page.click('[data-op="last-light"]');
+    await page.click('[data-op="kennel-master"]');
     assert.equal(await q(() => document.querySelector('[data-sl="deploy"]').disabled), true, "locked op must disable deploy");
 
     await page.click('[data-op="dry-tanks"]');
@@ -41,10 +41,10 @@ module.exports = {
     assert.equal(await q(() => document.querySelector('.sl-home-pick [data-d="brutal"]').getAttribute("aria-pressed")), "true");
     await page.click('.sl-diff [data-d="hard"]');
 
-    await page.click('[data-op="last-light"]');
+    await page.click('[data-op="kennel-master"]');
     await page.keyboard.press("Escape");
     assert.equal(await q(() => SLCampaign.view), "home");
-    assert.notEqual(await q(() => SLCampaign.state.op), "last-light", "locked selection must be reverted");
+    assert.notEqual(await q(() => SLCampaign.state.op), "kennel-master", "locked selection must be reverted");
 
     const normalSize = page.viewportSize();
     for (const [width, height] of [[1280, 720], [1536, 703], [1920, 1080], [2560, 1440]]) {

@@ -227,7 +227,7 @@ var SLMissionTypes = (() => {
     };
     return {
       spec,
-      text: () => `Hunt the pack ${name.toLowerCase()}s (${killed}/${total})`,
+      text: () => (total === 1 ? `Hunt the ${name.toLowerCase()}` : `Hunt the pack ${name.toLowerCase()}s (${killed}/${total})`),
       start() {
         spawnPending();
         api().radio(spec.radio || `Three ${name.toLowerCase()}s are running the packs. Their positions ping every few seconds. Put them down.`, 4.6);
