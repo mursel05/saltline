@@ -94,19 +94,15 @@ var SLGunModels = (() => {
     }
   }
 
-  function optic(B, style) {
+  const LONG_SCOPE = { front: -0.265, bell: 0.0235, mounts: [-0.155, -0.05], turret: -0.102 };
+  const SHORT_SCOPE = { front: -0.215, bell: 0.0205, mounts: [-0.125, -0.045], turret: -0.085 };
+
+  function optic(B, style, scope = LONG_SCOPE) {
     const lensZ0 = -0.045;
     const lensZ1 = -0.015;
     B.ano.push(box(-0.0125, 0.0125, 0.0345, 0.046, -0.07, 0.045, { bev: 0.002 }));
     B.ano.push(box(-0.009, 0.009, 0.046, 0.054, -0.01, 0.045, { bev: 0.002 }));
-    if (style === "prism") {
-      B.ano.push(box(-0.023, -0.0168, 0.046, 0.091, -0.075, -0.005, { bev: 0.002 }));
-      B.ano.push(box(0.0168, 0.023, 0.046, 0.091, -0.075, -0.005, { bev: 0.002 }));
-      B.ano.push(box(-0.023, 0.023, 0.0855, 0.093, -0.075, -0.005, { bev: 0.002 }));
-      B.ano.push(box(-0.023, 0.023, 0.046, 0.0525, -0.075, -0.005, { bev: 0.0015 }));
-      B.plain.push(box(-0.025, -0.022, 0.056, 0.08, -0.045, -0.015, { bev: 0.001 }));
-      B.plain.push(cylX(0.009, 0.023, 0.031, 0.072, -0.03, { seg: 12 }));
-    } else if (style === "tube") {
+    if (style === "tube") {
       tubeRing(B.ano, 0.0235, 0.0188, lensZ0 - 0.03, lensZ1 + 0.03, 0, 0.069, 18);
       tubeRing(B.ano, 0.0255, 0.0188, lensZ0 - 0.034, lensZ0 - 0.022, 0, 0.069, 18);
       tubeRing(B.ano, 0.0255, 0.0188, lensZ1 + 0.02, lensZ1 + 0.032, 0, 0.069, 18);
@@ -114,19 +110,27 @@ var SLGunModels = (() => {
       B.plain.push(cylY(0.0055, 0.091, 0.1, 0, 0.0, { seg: 10 }));
     } else if (style === "scope") {
       const y = 0.069;
-      B.ano.push(cylZ(0.0135, 0.0, -0.2, 0, y, { seg: 20 }));
-      B.ano.push(SLGeo.lathe([[0, -0.265], [0.0215, -0.265], [0.0235, -0.262], [0.0235, -0.222], [0.0135, -0.188], [0, -0.188]].reverse(), 0, y, { seg: 24 }));
+      const { front, bell, mounts, turret } = scope;
+      B.ano.push(cylZ(0.0135, 0.0, front + 0.065, 0, y, { seg: 20 }));
+      B.ano.push(
+        SLGeo.lathe(
+          [[0, front], [bell - 0.002, front], [bell, front + 0.003], [bell, front + 0.043], [0.0135, front + 0.077], [0, front + 0.077]].reverse(),
+          0,
+          y,
+          { seg: 24 },
+        ),
+      );
       B.ano.push(SLGeo.lathe([[0, -0.03], [0.0135, -0.03], [0.0185, -0.012], [0.0185, 0.03], [0.0165, 0.034], [0, 0.034]].reverse(), 0, y, { seg: 24 }));
-      B.accent.push(cylZ(0.0205, -0.2645, -0.2662, 0, y, { seg: 24 }));
+      B.accent.push(cylZ(bell - 0.003, front + 0.0005, front - 0.0012, 0, y, { seg: 24 }));
       B.accent.push(cylZ(0.0145, 0.0332, 0.0352, 0, y, { seg: 24 }));
-      for (const z of [-0.155, -0.05]) {
+      for (const z of mounts) {
         B.steel.push(cylZ(0.0158, z - 0.011, z + 0.011, 0, y, { seg: 20 }));
         B.steel.push(box(-0.0115, 0.0115, 0.034, 0.058, z - 0.011, z + 0.011, { bev: 0.0015 }));
         B.plain.push(cylX(0.0038, 0.0115, 0.0165, 0.043, z, { seg: 8 }));
       }
-      B.plain.push(cylY(0.0085, y + 0.011, y + 0.026, 0, -0.102, { seg: 16 }));
-      B.plain.push(cylX(0.0085, 0.011, 0.026, y, -0.102, { seg: 16 }));
-      B.plain.push(box(-0.0118, 0.0118, y - 0.0118, y + 0.0118, -0.116, -0.088, { bev: 0.003 }));
+      B.plain.push(cylY(0.0085, y + 0.011, y + 0.026, 0, turret, { seg: 16 }));
+      B.plain.push(cylX(0.0085, 0.011, 0.026, y, turret, { seg: 16 }));
+      B.plain.push(box(-0.0118, 0.0118, y - 0.0118, y + 0.0118, turret - 0.014, turret + 0.014, { bev: 0.003 }));
     } else {
       B.ano.push(box(-0.0215, -0.0165, 0.046, 0.089, -0.055, -0.012, { bev: 0.002 }));
       B.ano.push(box(0.0165, 0.0215, 0.046, 0.089, -0.055, -0.012, { bev: 0.002 }));
@@ -312,10 +316,10 @@ var SLGunModels = (() => {
     B.steel.push(cylY(0.0035, 0.008, 0.026, 0, 0.2, { seg: 8 }));
     B.steel.push(cylY(0.0035, 0.008, 0.026, 0, 0.29, { seg: 8 }));
     B.plain.push(box(-0.018, 0.018, -0.104, 0.014, 0.37, 0.386, { bev: 0.004 }));
-    optic(B, "prism");
+    optic(B, "scope", SHORT_SCOPE);
     B.mag.push(box(-0.0142, 0.0142, -0.142, 0.006, -0.062, 0.026, { bev: 0.003 }));
     B.magPlain.push(box(-0.0165, 0.0165, -0.152, -0.138, -0.068, 0.032, { bev: 0.003 }));
-    return { B, muzzle: [0, 0, -0.652], magRound: !0 };
+    return { B, muzzle: [0, 0, -0.652], magRound: !0, ownSight: !0 };
   }
 
   function scoped() {

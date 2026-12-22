@@ -98,6 +98,8 @@ module.exports = {
 
     const scoped = await page.evaluate(() => SLArsenal.GUNS.filter((g) => g.def && g.def.zoom).map((g) => ({ id: g.id, zoom: g.def.zoom })));
     assert.deepEqual(scoped, [{ id: "lr3", zoom: 2 }, { id: "sr6", zoom: 3 }]);
+    const boxSights = await page.evaluate(() => SLArsenal.GUNS.filter((g) => g.def && g.def.zoom && !SLGunModels[g.model]().ownSight).map((g) => g.id));
+    assert.deepEqual(boxSights, [], "a gun with a round scope picture carries a square sight");
     const gun = scoped[1];
     const labels = await page.evaluate(() => [
       ...SLArsenal.GUNS.flatMap((g) => [g.name, g.kind, g.blurb, SLArsenal.statLine(g)]).filter((text) => /scope|zoom/i.test(text)),
