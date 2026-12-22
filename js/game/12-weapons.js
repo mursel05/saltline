@@ -2109,6 +2109,7 @@ async function I5(n) {
     let he = E.spread,
       Te = n.fx,
       pellets = Math.max(1, Y.pellets | 0);
+    n.events.emit("weapon:trigger", { gun: Y.gunId || re.id, ads: a.adsE > 0.5 });
     S(A);
     for (let k = 0; k < pellets; k++) {
       let V = r() * Math.PI * 2,
