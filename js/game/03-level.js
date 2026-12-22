@@ -75,7 +75,7 @@ function uw(n) {
   }
   function b(C, A, F, H, N, Z, Q = "z+", W = 0) {
     let J = new w0(A, F),
-      G = new ht(J, C);
+      G = new ht(J, f(C));
     return (
       (G.castShadow = !1),
       (G.receiveShadow = !0),

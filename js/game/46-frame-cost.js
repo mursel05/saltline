@@ -85,6 +85,12 @@ const SLDepthFirst = (() => {
 const SLWarmup = (() => {
   let stage = null;
 
+  async function programsReady(renderer) {
+    const { programs } = renderer.info;
+    while (!programs.every((program) => program.isReady())) await new Promise((done) => setTimeout(done, 10));
+    programs.forEach((program) => program.getUniforms());
+  }
+
   function showEverything(scene) {
     const lit = new Set();
     scene.traverseVisible((o) => o.isLight && lit.add(o));
@@ -131,11 +137,12 @@ const SLWarmup = (() => {
     return built;
   }
 
-  function run(scene, drawFrame) {
+  async function run(scene, compile, drawFrame) {
     stage ||= buildStage();
     scene.add(stage);
     const restore = showEverything(scene);
     try {
+      await compile();
       drawFrame();
       drawFrame();
     } finally {
@@ -145,5 +152,5 @@ const SLWarmup = (() => {
     }
   }
 
-  return { run };
+  return { run, programsReady };
 })();

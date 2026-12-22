@@ -14,18 +14,21 @@ async function launch() {
   return chromium.launch(opts);
 }
 
-function gameUrl({ dist = false, params = {} } = {}) {
-  const file = path.join(root, dist ? "dist/Saltline.html" : "index.html");
+const BUILDS = { source: "index.html", dist: "dist/Saltline.html", site: "site/index.html" };
+
+function gameUrl({ build = process.env.SALTLINE_BUILD || "source", params = {} } = {}) {
+  const file = path.join(root, BUILDS[build]);
   const q = new URLSearchParams({ noaudio: "1", q: "low", ...params });
   return `${pathToFileURL(file).href}?${q}`;
 }
 
-async function openGame(browser, { dist = false, params = {}, viewport = { width: 960, height: 540 }, storage = null, touch = false } = {}) {
+async function openGame(browser, { build, params = {}, viewport = { width: 960, height: 540 }, storage = null, touch = false } = {}) {
   const page = await browser.newPage(touch ? { viewport, hasTouch: true, isMobile: true } : { viewport });
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text().slice(0, 300)}`));
-  const url = gameUrl({ dist, params });
+  page.on("request", (r) => /^(https?|wss?):/.test(r.url()) && errors.push(`outside request: ${r.url()}`));
+  const url = gameUrl({ build, params });
   if (storage) {
     await page.addInitScript((s) => {
       if (!sessionStorage.getItem("__seeded")) {
@@ -85,6 +88,10 @@ async function installHelpers(page) {
           for (const k of ["player", "weapon", "enemies", "explosives"]) G[k] && G[k].update && G[k].update(dt);
           G.input.endFrame();
         }
+      },
+      finishIntro() {
+        for (let i = 0; i < 100 && G.game.state === "intro"; i++) T.sim(1);
+        return G.game.state;
       },
       holdAt(pos, sec) {
         T.tp(pos.x + 0.6, pos.z + 0.3);

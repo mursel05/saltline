@@ -4,11 +4,12 @@ README.md is for players and visitors. Technical details go here. This repositor
 
 ## Rules
 
-- There is no build step and no module system. The scripts are classic `<script>` tags that share one global scope, loaded in the order `index.html` lists them. `99-boot.js` must stay last. Add a new file to `index.html` before it.
+- There is no build step while developing and no module system. The scripts are classic `<script>` tags that share one global scope, loaded in the order `index.html` lists them. `99-boot.js` must stay last. Add a new file to `index.html` before it.
 - Don't open `js/vendor/three.js` (minified Three.js).
 - Write no code comments.
-- Cover behaviour changes with a spec in `tools/test/specs/`, and run `npm test` before a release.
-- Every push to `main` is a release: Vercel promotes it to https://saltline.mursal.dev only after the CI `test` job passes. CI takes 20–25 minutes and a new push cancels the run in progress, so push finished work together.
+- Load nothing from other servers. A stalled Google Fonts request used to stop the game from starting, so the fonts live in `fonts/`. Every spec fails if the page makes an outside request.
+- Cover behaviour changes with a spec in `tools/test/specs/`, and run all of them before a release. The full suite slows a laptop down for half an hour, so push a branch, open a pull request and let CI run it; run only the specs you need locally.
+- Every push to `main` is a release: Vercel promotes it to https://saltline.mursal.dev only after the CI `test` job passes. CI runs the specs against the published build, in the parallel groups listed in `tools/test/groups.js` (add new specs there), and a new push cancels the run in progress, so push finished work together.
 
 ## Commands
 
@@ -17,7 +18,8 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `npm test` | All specs in a headless browser (Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`) |
 | `npm test -- <spec> [spec...]` | Only those specs, named after the files in `tools/test/specs/` without the number |
 | `npm run test:dist` | Builds `dist/Saltline.html` and checks it |
-| `npm run build:site` | Copies `index.html`, `manifest.webmanifest`, `icons/`, `css/` and `js/` into `site/`, which is all that gets published |
+| `npm run build:site` | Writes `site/`, which is all that gets published: the game scripts joined and minified into one file, Three.js, the CSS and the fonts as their own files, each with a content hash in its name so browsers can cache it for a year |
+| `npm run test:site` | Builds `site/` and checks it. Set `SALTLINE_BUILD=site` to run any other spec against it |
 | `node tools/accuracy.js [gunId...]` | Hit % and camera climb per gun while holding fire |
 | `node tools/boss-shots.js <outDir> [names...]` | Boss screenshots with the AI frozen |
 | `node tools/analyze.js <log.json> [--diff=hard]` | Balance report from a log exported on the in-game Stats screen |
@@ -107,7 +109,7 @@ Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at th
 - **Saves:** `localStorage`, under `saltline.campaign.v1`, `saltline.settings.v1`, `saltline.runs` and `saltline.holdout.best` (`.ship` for the ship). Old saves must keep working. Saves from before Act IV that had reached Saltline Zero keep it unlocked through the `open` list.
 - **Variants:** `SLVariants.assign` turns every Nth spawn of the base type into a variant, from `mods.variants` in an operation (`{ shield: 3 }` is every third Hound) or from `HOLDOUT` by wave.
 - **Graphics:** the governor aims at the screen's refresh rate. It lowers the resolution first (down to 65%), then settles for 60 FPS, then drops the preset. Texture size is fixed at start, so a preset change can need a restart.
-- **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`.
+- **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`. Compile shaders together before drawing with them (`compileFor` in `00-render.js`, `compileBakers` in `01-materials.js`): one at a time, a first visit takes over 30 seconds. Texture shaders write one output per pass, because Direct3D compiles shaders with several outputs a second time on first draw. Mark a texture set `rare` in `p_` if neither area uses it; the `startup-shaders` spec checks this.
 - **Phones:** the first tap enters full screen and locks landscape. iPhone Safari has no full-screen API for pages, so it needs Add to Home Screen.
 - **Campaign hooks:** the director calls into the campaign at these points.
 

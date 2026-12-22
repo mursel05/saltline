@@ -1213,14 +1213,32 @@ async function ov(n) {
     )
       throw new Error("a post shader failed to compile");
   }
-  function warmUp() {
-    if (!M) return;
+  function compileFor(camera, environment = r.environment) {
+    const before = r.environment;
+    const drawn = { traverse: (visit) => r.traverse((o) => o.layers.test(camera.layers) && visit(o)), traverseVisible() {} };
+    r.environment = environment;
+    i.setRenderTarget(M ? g : null);
+    try {
+      i.compile(drawn, camera, r);
+    } finally {
+      r.environment = before;
+      i.setRenderTarget(null);
+    }
+  }
+  async function compileWorld() {
+    compileFor(a);
+    compileFor(l);
+    Q.interiorEnv && compileFor(l, Q.interiorEnv);
+    await SLWarmup.programsReady(i);
+  }
+  async function warmUp() {
+    if (!M) return compileWorld();
     const copiedDepth = T;
     try {
       ((T = !0),
         E.ensureDepthCopy(),
         A(),
-        SLWarmup.run(r, () => {
+        await SLWarmup.run(r, compileWorld, () => {
           ((i.shadowMap.needsUpdate = !0), Z(0.016));
         }));
     } catch (G) {
@@ -1286,22 +1304,18 @@ async function ov(n) {
       async onLevelReady() {
         i.shadowMap.needsUpdate = !0;
         try {
+          const probe = probeCamera();
+          if (probe) {
+            compileFor(probe);
+            await SLWarmup.programsReady(i);
+          }
           J();
         } catch (G) {
           console.error("[render] interior probe failed: " + ((G && G.stack) || G));
         }
-        try {
-          if ((M && i.setRenderTarget(g), await i.compileAsync(r, a), Q.interiorEnv)) {
-            let G = r.environment;
-            r.environment = Q.interiorEnv;
-            try {
-              i.compile(r, l);
-            } finally {
-              r.environment = G;
-            }
-          }
-        } catch {}
-        (SLDepthFirst.mark(n.level, r), warmUp(), i.setRenderTarget(null), S.restart());
+        SLDepthFirst.mark(n.level, r);
+        await warmUp();
+        (i.setRenderTarget(null), S.restart());
       },
       setQuality(G, auto = !1) {
         n.quality = G;
@@ -1386,17 +1400,21 @@ async function ov(n) {
       },
     },
     W = null;
-  function J() {
-    let G = n.level && n.level.interiorBoxes;
-    if (!G || !G.length) return;
-    let te = G[0],
-      oe = (te.min.x + te.max.x) / 2,
-      ee = (te.min.z + te.max.z) / 2,
-      le = te.min.y + Math.min(2.4, (te.max.y - te.min.y) * 0.4);
+  function probeCamera() {
+    if (!n.level || !n.level.interiorBoxes || !n.level.interiorBoxes.length) return null;
     if (!W) {
       let q = new Lc(128, { type: ro, generateMipmaps: !1 });
       ((W = { cubeRT: q, cam: new Dc(0.15, 300, q), pmrem: new Pa(i), out: null }), W.cam.layers.set(Ia));
     }
+    return W.cam.children[0];
+  }
+  function J() {
+    if (!probeCamera()) return;
+    let G = n.level.interiorBoxes;
+    let te = G[0],
+      oe = (te.min.x + te.max.x) / 2,
+      ee = (te.min.z + te.max.z) / 2,
+      le = te.min.y + Math.min(2.4, (te.max.y - te.min.y) * 0.4);
     (W.cam.position.set(oe, le, ee), W.cam.updateMatrixWorld(!0));
     let xe = i.toneMapping;
     ((i.toneMapping = Cs), (u.material.uniforms.uEnv.value = 1), (i.shadowMap.needsUpdate = !0));
@@ -1567,7 +1585,7 @@ void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0,
 precision highp float; precision highp int;
 uniform vec4 uP; uniform float uSeed; uniform float uTexel;
 in vec2 vUv;
-layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+uniform int uOut; out vec4 o;
 #define TAU 6.28318530718
 #define sat(x) clamp(x, 0.0, 1.0)
 #define OV(D, k) { float k_ = sat(k); nt = mix(nt, D, k_); ta = mix(ta, 0.0, k_); }
@@ -1609,9 +1627,10 @@ float scr(vec2 uv, float f, float s, float w, float ang, float spread, float den
   return m;
 }
 void emit(vec3 c, float a, float h, float ao, float r, float m){
-  o0 = vec4(sqrt(clamp(c, 0.0, 1.0)), sat(a));
-  o1 = vec4(sat(ao), clamp(r, 0.03, 1.0), sat(m), 1.0);
-  float hh = sat(h) * 255.0; float fl = floor(hh); o2 = vec4(fl / 255.0, hh - fl, 0.0, 1.0);
+  float hh = sat(h) * 255.0; float fl = floor(hh);
+  o = uOut == 0 ? vec4(sqrt(clamp(c, 0.0, 1.0)), sat(a))
+    : uOut == 1 ? vec4(sat(ao), clamp(r, 0.03, 1.0), sat(m), 1.0)
+    : vec4(fl / 255.0, hh - fl, 0.0, 1.0);
 }
 // soft, grainy rust patch mask: f = patch frequency, th = threshold (higher = rarer)
 float rustMask(vec2 uv, vec2 f, float th, float s){

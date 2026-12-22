@@ -234,8 +234,12 @@ async function deploy(page, id, { twice = false } = {}) {
   }, twice);
 }
 
+async function play(page) {
+  assert.equal(await page.evaluate(() => T.finishIntro()), "playing", "the mission does not start after its intro");
+}
+
 async function quit(page) {
-  await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
+  await play(page);
   await page.evaluate(() => __G.game.pause());
   await page.click('.m-screen[data-s="paused"] [data-act="totitle"]');
   await page.waitForFunction(() => T.screen() === "title", null, { timeout: 60000 });
@@ -261,7 +265,7 @@ async function switching(browser) {
   assert.deepEqual(await now(), ["ship", "quiet-boarding", 1, 1], "a double tap on Deploy loads or starts twice");
   const card = await page.evaluate(() => document.querySelector(".loc-card b").textContent);
   assert.match(card, /Kittiwake/, `the location card reads "${card}"`);
-  await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
+  await play(page);
   await page.evaluate(() => {
     __G.input.locked = false;
     __G.events.emit("input:lock", { locked: false });

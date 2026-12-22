@@ -4,12 +4,14 @@ const path = require("path");
 const root = path.resolve(__dirname, "..");
 const out = path.join(root, "dist", "Saltline.html");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
+const inlineFonts = (css) =>
+  css.replace(/url\(\.\.\/(fonts\/[^)]+)\)/g, (match, rel) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(root, rel)).toString("base64")})`);
 const isLocal = (ref) => !/^[a-z]+:\/\//i.test(ref);
 const safe = (code) => code.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
 
 let html = read("index.html").replace(/<link rel="(?:manifest|apple-touch-icon)" href="[^"]+">\n?/g, "");
 html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (tag, href) =>
-  isLocal(href) ? `<style>\n${read(href)}\n</style>` : tag,
+  isLocal(href) ? `<style>\n${inlineFonts(read(href))}\n</style>` : tag,
 );
 html = html.replace(/<script src="([^"]+)"><\/script>/g, (tag, src) =>
   isLocal(src) ? `<script>\n${safe(read(src))}\n</script>` : tag,
