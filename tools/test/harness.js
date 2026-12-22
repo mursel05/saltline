@@ -89,6 +89,10 @@ async function installHelpers(page) {
           G.input.endFrame();
         }
       },
+      finishIntro() {
+        for (let i = 0; i < 100 && G.game.state === "intro"; i++) T.sim(1);
+        return G.game.state;
+      },
       holdAt(pos, sec) {
         T.tp(pos.x + 0.6, pos.z + 0.3);
         window.__hold = true;
