@@ -8,7 +8,7 @@ function step() {
   const t = SLMissions.taskType;
   if (G.game.run.allCut) return "done";
   if (G.game.state !== "playing") return "state:" + G.game.state;
-  if (!t) {
+  if (!t || (t === "uplink" && SLMissions.escortPending)) {
     if (!SLMissions.escortPending) return "idle";
     const hm = T.marker("hostage");
     if (hm && Math.hypot(hm.pos.x - G.player.pos.x, hm.pos.z - G.player.pos.z) > 15) {

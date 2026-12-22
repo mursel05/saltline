@@ -419,13 +419,21 @@ var SLMissions = (() => {
       let waveI = 0;
       let bar = null;
       let started = !1;
+      const awaitingEscort = () => !!spec.afterEscort && !!pendingEscort();
       return {
         spec,
-        text: () => (started ? `${spec.holdText || "Hold the uplink"} — ${Math.ceil(secs - t)}s` : spec.reachText || "Reach the uplink terminal"),
+        text: () =>
+          awaitingEscort()
+            ? spec.afterEscort
+            : started
+              ? `${spec.holdText || "Hold the uplink"} — ${Math.ceil(secs - t)}s`
+              : spec.reachText || "Reach the uplink terminal",
         start() {
           api.radio(spec.radio || "Get to the uplink and hold the zone while the kill code uploads.", 4);
         },
         update(dt) {
+          spec.afterEscort && !started && api.setObjective(this.text());
+          if (awaitingEscort()) return;
           const p = player();
           const inside = p && p.alive && dist2(p.pos, center) < radius && Math.abs(p.pos.y - y) < 3;
           if (inside && !started) {
@@ -444,7 +452,7 @@ var SLMissions = (() => {
           }
           api.setObjective(this.text());
         },
-        markers: () => [{ id: "uplink", short: spec.short || "UP", label: spec.label || "Uplink", pos: center, kind: "task" }],
+        markers: () => (awaitingEscort() ? [] : [{ id: "uplink", short: spec.short || "UP", label: spec.label || "Uplink", pos: center, kind: "task" }]),
         isDone: () => t >= secs,
         dispose() {
           bar && bar.remove();

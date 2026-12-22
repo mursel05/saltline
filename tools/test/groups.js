@@ -1,5 +1,5 @@
 module.exports = [
-  ["ship-ops"],
+  ["ship-ops", "storyline"],
   ["first-use", "startup-shaders", "stealth", "ship"],
   ["mobile", "player-reports", "ui"],
   ["melee-stats", "throwables", "areas"],

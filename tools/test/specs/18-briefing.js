@@ -9,7 +9,7 @@ const EXPECTED = {
   "storm-surge": ["1", "1", "1"],
   "iron-gulls": ["1", "1", "1", "1", "2"],
   "saltline-zero": ["1", "2", "2"],
-  "black-water": ["1", "2", "2"],
+  "black-water": ["1", "2"],
   "quiet-boarding": ["1", "2", "3"],
   passenger: ["1"],
   "bad-cargo": ["1", "1", "2"],

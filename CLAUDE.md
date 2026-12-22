@@ -160,7 +160,7 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 | `relays` | `{type: "relays", ids: ["relay_a", ...]}` |
 | `fuel` | `{type: "fuel", cans: [[x, z], ...]}`: carry each can (sidearm only, slower) and pour it at the boat |
 | `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; explosions and enemy shots that pass close to them hurt them, up to a limit per second (`ESCORT` in `22-missions.js`) |
-| `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio}`: hold the zone |
+| `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio, afterEscort}`: hold the zone. With `afterEscort`, the hold does not start, sends no waves and shows that text while a freed hostage is still walking to the exit |
 | `charges` | `{type: "charges", targets: [[x, z, rot], ...], fuse}` |
 | `boss` | `{type: "boss", kind: "mastiff" \| "albatross", pos: [x, z], yaw}` |
 | `elim` | `{type: "elim", pos: [x, z], radius, enemies: {hound, gull}, label, reveal, enterMsg, radio}`: a group guards the area; kill them all. Markers show each one after `reveal` seconds in the area or when two are left |
