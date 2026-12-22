@@ -85,6 +85,7 @@ var SLArsenal = (() => {
       unlock: 3,
       model: "dmr",
       def: {
+        zoom: 2,
         magSize: 12,
         reserve: 72,
         rpm: 300,
@@ -111,8 +112,8 @@ var SLArsenal = (() => {
       slot: "primary",
       rig: "rifle",
       name: "SR-6 Fathom",
-      kind: "3\xD7 Scoped Rifle",
-      blurb: "Heavy .338 with a 3\xD7 scope. One body hit drops a Hound. Five rounds, slow to fire.",
+      kind: "Sniper Rifle",
+      blurb: "Heavy .338 for long sight lines. One body hit drops a Hound. Five rounds, slow to fire.",
       unlock: 4,
       model: "scoped",
       def: {
@@ -520,7 +521,7 @@ var SLArsenal = (() => {
     const d = { ...(g.rig === "rifle" ? { rpm: 720, damage: 26, magSize: 30, auto: !0 } : { rpm: 420, damage: 34, magSize: 15 }), ...(g.def || {}) };
     const mode = d.burst ? d.burst + "-round burst" : d.auto ? "Full auto" : "Semi auto";
     const dmg = d.pellets ? `${d.pellets}\xD7${d.damage}` : String(d.damage);
-    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak ? ` \xB7 ${d.weak}\xD7 weak point` : ""}${d.zoom ? ` \xB7 ${d.zoom}\xD7 scope` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
+    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak ? ` \xB7 ${d.weak}\xD7 weak point` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
   }
 
   return { GUNS, byId, equip, init, statLine };

@@ -1,4 +1,12 @@
 var SLMissions = (() => {
+  const ESCORT = {
+    shot: { hound: 4, gull: 6 },
+    nearMiss: 1.1,
+    range: 40,
+    maxPerSecond: 10,
+    regenDelay: 4,
+    regenRate: 25,
+  };
   let n = null;
   let api = null;
   let root = null;
@@ -210,6 +218,7 @@ var SLMissions = (() => {
         speed: 0,
         hurtT: 0,
         safeT: 0,
+        allowance: 0,
         bar: null,
         waitSaid: !1,
       };
@@ -234,7 +243,7 @@ var SLMissions = (() => {
           animate(dt);
           if (st.state !== "follow") return;
           follow(dt);
-          threats(dt);
+          st.allowance = Math.min(ESCORT.maxPerSecond * toughness(), st.allowance + ESCORT.maxPerSecond * toughness() * dt);
           recover(dt);
           call(dt);
           st.bar && st.bar.set(`${name.toUpperCase()}`, st.hp / 100);
@@ -257,6 +266,7 @@ var SLMissions = (() => {
           const r = (e.size || 1) * 3.2;
           d < r && hurt(55 * (1 - d / r));
         },
+        onEnemyFire: shotAt,
         dispose() {
           st.bar && st.bar.remove();
         },
@@ -310,26 +320,22 @@ var SLMissions = (() => {
       }
       function recover(dt) {
         st.safeT += dt;
-        if (st.safeT > Nt.regenDelay && st.hp < 100) st.hp = Math.min(100, st.hp + Nt.regenRate * dt);
+        if (st.safeT > ESCORT.regenDelay && st.hp < 100) st.hp = Math.min(100, st.hp + ESCORT.regenRate * dt);
       }
-      function threats(dt) {
-        st.tick = (st.tick || 0) - dt;
-        if (st.tick > 0) return;
-        st.tick = 0.5;
-        const eye = V3(st.pos.x, st.pos.y + 1.4, st.pos.z);
-        let dmg = 0;
-        for (const e of n.enemies.list) {
-          if (!e.alive || e.passive || e.isBoss) continue;
-          if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
-          const d = e.pos.distanceTo(st.pos);
-          if (d > 24) continue;
-          let los = !1;
-          try {
-            los = n.physics.lineOfSight(V3(e.pos.x, e.pos.y + 1, e.pos.z), eye);
-          } catch {}
-          los && (dmg += (e.type === "hound" ? 2.4 : 1.6) * (d < 8 ? 1.5 : 1));
-        }
-        dmg && hurt(dmg * (api.hostageDamageMul ? api.hostageDamageMul() : 1));
+      function shotAt({ enemy, pos, dir, type }) {
+        if (st.state !== "follow" || !ESCORT.shot[type] || (enemy && enemy.isBoss)) return;
+        const chest = V3(st.pos.x, st.pos.y + 1, st.pos.z);
+        const reach = chest.clone().sub(pos);
+        const along = reach.dot(dir);
+        if (along < 0 || along > ESCORT.range) return;
+        if (reach.addScaledVector(dir, -along).length() > ESCORT.nearMiss) return;
+        if (!n.physics.lineOfSight(pos, chest)) return;
+        const dmg = Math.min(ESCORT.shot[type] * toughness(), st.allowance);
+        st.allowance -= dmg;
+        dmg > 0 && hurt(dmg);
+      }
+      function toughness() {
+        return api.hostageDamageMul ? api.hostageDamageMul() : 1;
       }
       function follow(dt) {
         const p = player();
@@ -571,6 +577,9 @@ var SLMissions = (() => {
       if (!e || !e.pos) return;
       const hit = new Set([task, ...background()]);
       for (const t of hit) t && t.onExplosion && t.onExplosion(e);
+    });
+    n.events.on("enemy:fire", (e) => {
+      for (const t of new Set([task, ...background()])) t && t.onEnemyFire && t.onEnemyFire(e);
     });
   }
 

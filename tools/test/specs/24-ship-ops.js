@@ -311,6 +311,64 @@ async function switching(browser) {
   await page.close();
 }
 
+const houndsByTheStairs = () => {
+  const G = __G;
+  const nav = G.physics.nav;
+  const out = { spawns: G.level.enemySpawns.filter((s) => s.type === "ground" && !nav.isWalkable(s.pos.x, s.pos.z)).map((s) => s.pos.toArray()), inside: [], lunges: 0, bites: {} };
+  const hounds = [[-22, 11.5], [-24, 12.3], [-27, 12], [-20, 12.4], [-18, 11], [-28.5, 11.6]];
+  const stands = [[-23, 0, 11.6], [-26.6, 5.8, 12], [-22.5, 3.6, 10.5], [-20, 1.3, 10.5], [-17, 0, 11.5]];
+  for (const s of [-1, 1])
+    for (const [px, py, pz] of stands) {
+      G.enemies.clear();
+      T.place(px, py, s * pz);
+      for (const [x, z] of hounds) G.enemies.spawn("hound", new G.THREE.Vector3(x, 0, s * z), { state: "alert" });
+      for (let i = 0; i < 300; i++) {
+        T.god();
+        T.sim(1);
+        for (const e of G.enemies.list) {
+          if (!e.alive || e.type !== "hound") continue;
+          e.es === "lunge" && out.lunges++;
+          nav.isWalkable(e.pos.x, e.pos.z) || out.inside.length > 5 || out.inside.push(e.pos.toArray().map((v) => +v.toFixed(2)));
+        }
+      }
+    }
+  for (const [name, x, y, z] of [["stairs", -24.5, 5.4, 10.5], ["deck", -24.5, 0, 12.2]]) {
+    G.enemies.clear();
+    T.place(x, y, z);
+    const feet = G.player.pos.y;
+    let bites = 0;
+    const bite = () => bites++;
+    G.events.on("enemy:melee", bite);
+    for (const [hx, hz] of [[-24.5, 11.6], [-23.5, 12.2], [-25.5, 11.8]]) G.enemies.spawn("hound", new G.THREE.Vector3(hx, 0, hz), { state: "alert" });
+    for (let i = 0; i < 600; i++) {
+      T.god();
+      G.player.invulnerable = false;
+      G.player.health = G.player.maxHealth;
+      G.player.pos.set(x, feet, z);
+      G.player.vel.set(0, 0, 0);
+      T.sim(1);
+    }
+    G.events.off("enemy:melee", bite);
+    out.bites[name] = bites;
+  }
+  G.enemies.clear();
+  T.god();
+  return out;
+};
+
+async function hulls(browser) {
+  const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: 480, height: 270 } });
+  await page.evaluate(() => T.start("passenger"));
+  const r = await page.evaluate(houndsByTheStairs);
+  assert.deepEqual(r.spawns, [], "a Hound spawn point is inside a blocked cell");
+  assert.deepEqual(r.inside, [], "Hounds were pushed into the hull, a wall or the outer stairs");
+  assert.ok(r.lunges > 0, "no Hound lunged, so the stairs check proves nothing");
+  assert.equal(r.bites.stairs, 0, "Hounds on the deck bite a player high on the outer stairs");
+  assert.ok(r.bites.deck > 0, "Hounds no longer bite a player beside them on the deck");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 module.exports = {
   name: "ship-ops",
   async run(browser) {
@@ -322,6 +380,7 @@ module.exports = {
     await saves(browser);
     await playAct(browser);
     await switching(browser);
-    return ["all three operations can be walked and finished", "old saves keep the finale, new ones earn it", "yard and ship alternate from the menu, and a failed load comes back with a message"];
+    await hulls(browser);
+    return ["Hounds stay out of the hull, walls and stairs, and cannot bite a player above them","all three operations can be walked and finished", "old saves keep the finale, new ones earn it", "yard and ship alternate from the menu, and a failed load comes back with a message"];
   },
 };

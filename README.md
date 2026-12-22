@@ -13,7 +13,7 @@ Saltline Terminal's security AI has locked down the port and turned its machines
 - **Campaign:** 13 operations in four acts and a finale. You cut relays, rescue people, defuse charges, escort cargo and fight two bosses.
 - **Two places to fight in:** a container yard, and a cargo ship at sea with cabins, stairs and a bridge you can walk through.
 - **Holdout:** endless waves on the yard or the ship, with a boss every fifth wave and a best score for each.
-- **10 guns:** seven primaries and three sidearms, including a rifle with a 3× scope. You unlock them by clearing operations.
+- **10 guns:** seven primaries and three sidearms, including two rifles with magnifying scopes. You unlock them by clearing operations.
 - **Stealth, if you want it:** most operations start with the machines unaware of you. Crouch, use a suppressed gun and strike from behind to keep it that way.
 - **Three difficulty levels:** Standard, Hard and Brutal.
 

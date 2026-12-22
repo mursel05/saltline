@@ -57,14 +57,25 @@ module.exports = {
     await page.evaluate(() => T.start("first-light"));
     const notes = [];
 
-    const scoped = await page.evaluate(() => SLArsenal.GUNS.filter((g) => g.def && g.def.zoom).map((g) => ({ id: g.id, zoom: g.def.zoom, line: SLArsenal.statLine(g) })));
-    assert.equal(scoped.length, 1, "exactly one scoped gun");
-    const gun = scoped[0];
-    assert.ok(gun.zoom >= 2 && gun.zoom <= 4, `zoom ${gun.zoom}`);
-    assert.match(gun.line, new RegExp(`${gun.zoom}× scope`));
+    const scoped = await page.evaluate(() => SLArsenal.GUNS.filter((g) => g.def && g.def.zoom).map((g) => ({ id: g.id, zoom: g.def.zoom })));
+    assert.deepEqual(scoped, [{ id: "lr3", zoom: 2 }, { id: "sr6", zoom: 3 }]);
+    const gun = scoped[1];
+    const labels = await page.evaluate(() => [
+      ...SLArsenal.GUNS.flatMap((g) => [g.name, g.kind, g.blurb, SLArsenal.statLine(g)]).filter((text) => /scope|zoom/i.test(text)),
+      document.querySelector(".h-scope").textContent.trim(),
+    ].filter(Boolean));
+    assert.deepEqual(labels, [], "the zoom is written on a gun or in the scope");
 
-    const plain = await aimWith(page, "lr3");
-    assert.ok(magnification(plain) < 1.8, `LR-3 magnifies ${magnification(plain)}`);
+    const low = await aimWith(page, "lr3");
+    assert.ok(Math.abs(magnification(low) - 2) < 0.05, `LR-3 magnifies ${magnification(low)}`);
+    assert.equal(low.aimed.scope, 1, "LR-3 has no scope picture");
+    assert.equal(low.aimed.gunShown, false, "the LR-3 model blocks its scope picture");
+    const lowTurn = (low.aimed.look / low.hip.look) * 2;
+    assert.ok(lowTurn > 0.7 && lowTurn < 1.1, `LR-3 aim speed on screen changes by ${lowTurn.toFixed(2)}`);
+    await release(page);
+
+    const plain = await aimWith(page, "tr3");
+    assert.ok(magnification(plain) < 1.8, `TR-3 magnifies ${magnification(plain)}`);
     assert.equal(plain.aimed.gunShown, true);
     assert.equal(plain.aimed.scope, 0, "the scope picture shows on a gun without a scope");
     await release(page);
@@ -99,7 +110,7 @@ module.exports = {
     assert.equal(aimed.aimed.cross, false, "the hip crosshair shows inside the scope");
     const turn = (aimed.aimed.look / aimed.hip.look) * gun.zoom;
     assert.ok(turn > 0.7 && turn < 1.1, `aim speed on screen changes by ${turn.toFixed(2)}`);
-    notes.push(`${gun.id}: ${mag.toFixed(2)}× on screen (LR-3 ${magnification(plain).toFixed(2)}×), aim speed ${turn.toFixed(2)} of hip`);
+    notes.push(`${gun.id}: ${mag.toFixed(2)}× on screen (LR-3 ${magnification(low).toFixed(2)}×, TR-3 ${magnification(plain).toFixed(2)}×), aim speed ${turn.toFixed(2)} of hip`);
 
     const shot = await page.evaluate(() => {
       const G = __G;

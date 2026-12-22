@@ -33,11 +33,9 @@ var SLScope = (() => {
       '<div class="h-scope-glass"></div>' +
       '<svg viewBox="-100 -100 200 200"><path class="fine" d="M-34 0H-2.5M2.5 0H34M0 -34V-2.5M0 2.5V34"/>' +
       `<path class="fine" d="${ticks()}"/>` +
-      '<path class="post" d="M-97 0H-34M34 0H97M0 34V97"/><circle r="0.9"/></svg><b></b>';
+      '<path class="post" d="M-97 0H-34M34 0H97M0 34V97"/><circle r="0.9"/></svg>';
     const glass = el.firstChild;
-    const label = el.lastChild;
     let shown = 0;
-    let labelled = 0;
     return {
       el,
       draw(ads, zoom) {
@@ -46,10 +44,6 @@ var SLScope = (() => {
         shown = r;
         el.style.opacity = String(clamp01(r / SWAP_AT));
         glass.style.opacity = String(r < SWAP_AT ? 1 : clamp01((1 - r) / (1 - SWAP_AT)));
-        if (r > 0 && zoom !== labelled) {
-          labelled = zoom;
-          label.textContent = `${zoom}\xD7`;
-        }
       },
     };
   }

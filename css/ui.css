@@ -82,7 +82,6 @@ body { background: var(--ink); color: var(--bone); overflow: hidden; font-family
 .h-scope path { fill: none; stroke: #050607; vector-effect: non-scaling-stroke; }
 .h-scope .fine { stroke-width: 1.5px; } .h-scope .post { stroke-width: 4px; }
 .h-scope circle { fill: var(--alarm); }
-.h-scope b { position: absolute; left: calc(50% + var(--r) * .5); top: calc(50% + var(--r) * .58); font: 600 13px/1 var(--f-mono); color: var(--bone); }
 
 /* crosshair + hit marker */
 .h-cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity .1s; }

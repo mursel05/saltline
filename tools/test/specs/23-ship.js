@@ -257,7 +257,7 @@ const sway = (headings) => {
     return { ...seen, saved: JSON.parse(localStorage.getItem("saltline.settings.v1") || "{}").sway, pressed: button.getAttribute("aria-pressed") };
   };
   const misses = () => {
-    const scoped = SLArsenal.GUNS.find((g) => g.def && g.def.zoom);
+    const scoped = SLArsenal.byId.sr6;
     SLArsenal.equip(G, scoped.id, "pac4");
     G.weapon.equip(scoped.rig);
     const canvas = G.renderer.domElement;

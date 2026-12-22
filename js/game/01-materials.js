@@ -1806,6 +1806,11 @@ function v_(n) {
           let T = u(M.x, M.z);
           return T >= 0 ? c(T) : new K(M.x, 0, M.z);
         },
+        nearest(M, _) {
+          r();
+          let T = u(M, _);
+          return T >= 0 ? c(T) : null;
+        },
         clearLine(M, _) {
           r();
           let T = l(M.x, M.z),

@@ -156,7 +156,7 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 |---|---|
 | `relays` | `{type: "relays", ids: ["relay_a", ...]}` |
 | `fuel` | `{type: "fuel", cans: [[x, z], ...]}`: carry each can (sidearm only, slower) and pour it at the boat |
-| `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; enemies with line of sight and explosions hurt them |
+| `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; explosions and enemy shots that pass close to them hurt them, up to a limit per second (`ESCORT` in `22-missions.js`) |
 | `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio}`: hold the zone |
 | `charges` | `{type: "charges", targets: [[x, z, rot], ...], fuse}` |
 | `boss` | `{type: "boss", kind: "mastiff" \| "albatross", pos: [x, z], yaw}` |

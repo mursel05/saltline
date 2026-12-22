@@ -1118,6 +1118,18 @@ var tb = {
 function ll(n, e, t, i, s) {
   return ((n.v += ((e - n.x) * t - n.v * i) * s), (n.x += n.v * s), n.x);
 }
+var BITE_REACH = 1.2;
+var CLIMB_OUT_SPEED = 4;
+function navStep(nav, pos, x, z, dt) {
+  if (nav.isWalkable(x, pos.z)) return [x, pos.z];
+  if (nav.isWalkable(pos.x, z)) return [pos.x, z];
+  if (nav.isWalkable(pos.x, pos.z)) return [pos.x, pos.z];
+  const out = nav.nearest(pos.x, pos.z);
+  if (!out) return [pos.x, pos.z];
+  const [dx, dz] = [out.x - pos.x, out.z - pos.z];
+  const share = Math.min(1, (CLIMB_OUT_SPEED * dt) / (Math.hypot(dx, dz) || 1));
+  return [pos.x + dx * share, pos.z + dz * share];
+}
 function jS(n, e, t, i) {
   let s = n.G,
     o = n.rng,
@@ -1338,6 +1350,12 @@ function jS(n, e, t, i) {
     }
     ((g.path = k && k.length ? k : null), (g.wp = 0));
   }
+  function canBite(hound, target) {
+    if (Math.abs(target.pos.y - hound.pos.y) > BITE_REACH) return !1;
+    _s.set(hound.pos.x, hound.pos.y + Yn.stand, hound.pos.z);
+    Gh.set(target.pos.x, target.pos.y + 1, target.pos.z);
+    return s.physics.lineOfSight(_s, Gh);
+  }
   function cornerDone(corner, next) {
     let away = Math.hypot(corner.x - g.pos.x, corner.z - g.pos.z);
     return away < 0.2 || (away < 0.55 && s.physics.nav.clearLine(g.pos, next));
@@ -1450,6 +1468,7 @@ function jS(n, e, t, i) {
           Q < c0.lungeRange &&
           g.lungeCd <= 0 &&
           C.alive &&
+          canBite(g, C) &&
           ((g.es = "wind"),
           (g.esT = 0.28),
           n.releaseToken(g),
@@ -1519,6 +1538,7 @@ function jS(n, e, t, i) {
             (g.speed = c0.lungeSpeed),
             Q < 1.35 &&
               C.alive &&
+              canBite(g, C) &&
               (C.damage(c0.lungeDamage, g.pos, "hound"),
               s.events.emit("enemy:melee", { enemy: g, pos: g.pos }),
               (g.esT = 0),
@@ -1580,6 +1600,7 @@ function jS(n, e, t, i) {
         ((g.stuckT = 0),
         (g.planT = 0),
         g.mode === "engage" && g.es === "move" ? w() : g.mode === "patrol" && (g.hasGoal = !1))),
+      xe.isWalkable && !xe.isWalkable(ee, le) && ([ee, le] = navStep(xe, g.pos, ee, le, k)),
       (g.pos.x = ee),
       (g.pos.z = le),
       (g.pos.y += (s.physics.groundHeight(ee, le, g.pos.y + 0.6) - g.pos.y) * (1 - Math.exp(-12 * k))),
