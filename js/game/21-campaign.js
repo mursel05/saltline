@@ -43,11 +43,15 @@ var SLCampaign = (() => {
     return V2_ORDER.filter((id, i) => i === 0 || cleared.includes(V2_ORDER[i - 1]) || open.includes(id));
   }
 
+  function wholeCount(value) {
+    return Number.isFinite(+value) && +value > 0 ? Math.floor(+value) : 0;
+  }
+
   function migrate(saved) {
     const cleared = list(saved.cleared);
     const best = { ...(saved.best && typeof saved.best === "object" ? saved.best : {}) };
     const state = { ...fresh(), ...saved, version: VERSION, cleared: knownOps(cleared), best, holdoutArea: HOLDOUT[saved.holdoutArea] ? saved.holdoutArea : "yard" };
-    if (saved.version === VERSION) return { ...state, open: knownOps(saved.open) };
+    if (saved.version === VERSION) return { ...state, open: knownOps(saved.open), gunCredit: wholeCount(saved.gunCredit) };
     for (const id of CHANGED_OPS) delete best[id];
     return { ...state, open: knownOps(unlockedInV2(saved, cleared)), gunCredit: CUT_OPS.filter((id) => cleared.includes(id)).length };
   }
@@ -185,7 +189,8 @@ var SLCampaign = (() => {
   }
 
   function gunLock(g) {
-    return `Unlocks after ${g.unlock} op${g.unlock > 1 ? "s" : ""} cleared`;
+    const need = g.unlock - st.gunCredit;
+    return `Unlocks after ${need} op${need > 1 ? "s" : ""} cleared`;
   }
 
   function attach(n, m) {

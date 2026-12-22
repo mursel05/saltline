@@ -1,5 +1,9 @@
 const assert = require("assert/strict");
-const { openGame } = require("../harness");
+const path = require("path");
+const { openGame, root } = require("../harness");
+
+const SAVE = "saltline.campaign.v1";
+const CAMPAIGN = path.join(root, "js", "game", "21-campaign.js");
 
 async function blackWater(page) {
   const run = await page.evaluate(() => {
@@ -60,13 +64,43 @@ async function blackWater(page) {
   assert.equal(end.state, "complete");
 }
 
+async function gunCredit(page) {
+  const locks = await page.evaluate(() => {
+    document.querySelector('[data-sl="campaign"]').click();
+    return SLArsenal.GUNS.map((g) => {
+      const button = document.querySelector(`.sl-gun[data-gun="${g.id}"]`);
+      return { unlock: g.unlock || 0, locked: button.classList.contains("locked"), text: button.querySelector("small").textContent };
+    });
+  });
+  const credit = await page.evaluate(() => SLCampaign.state.gunCredit);
+  const cleared = await page.evaluate(() => SLCampaign.state.cleared.length);
+  assert.equal(credit, 2, "a stored credit is not a whole number");
+  for (const gun of locks) {
+    assert.equal(gun.locked, gun.unlock > cleared + credit, `unlock ${gun.unlock} with ${cleared} cleared`);
+    const need = gun.unlock - credit;
+    gun.locked && assert.equal(gun.text, `Unlocks after ${need} op${need > 1 ? "s" : ""} cleared`);
+  }
+  for (const need of [1, 2]) assert.ok(locks.some((g) => g.locked && g.unlock - credit === need), `no gun is ${need} ops away`);
+  await page.click('[data-sl="back"]');
+
+  await page.evaluate(() => (window.__campaign = SLCampaign));
+  for (const [stored, expected] of [[-3, 0], ["many", 0], ["1e999", 0], [null, 0], ["2", 2], [1.9, 1]]) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify({ version: 3, gunCredit: value })), [SAVE, stored]);
+    await page.addScriptTag({ path: CAMPAIGN });
+    assert.equal(await page.evaluate(() => SLCampaign.state.gunCredit), expected, `stored credit ${JSON.stringify(stored)}`);
+  }
+  await page.evaluate(() => (window.SLCampaign = window.__campaign));
+}
+
 module.exports = {
   name: "storyline",
   async run(browser) {
-    const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
+    const save = { version: 3, open: ["black-water"], cleared: [], best: {}, op: "black-water", gunCredit: "2.7" };
+    const { page, errors } = await openGame(browser, { storage: { [SAVE]: save } });
+    await gunCredit(page);
     await blackWater(page);
     assert.deepEqual(errors, []);
     await page.close();
-    return ["the quay hold waits for Ilya, then sends waves until the engine is warm"];
+    return ["the quay hold waits for Ilya, then sends waves until the engine is warm", "earned gun credit is a whole number and counts in the unlock text"];
   },
 };
