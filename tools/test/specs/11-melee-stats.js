@@ -99,6 +99,49 @@ module.exports = {
       window.__target = G.enemies.spawn("hound", at, { passive: !0, state: "patrol" });
     });
     await frames(page, 2);
+    const fired = await page.evaluate(() => {
+      const G = __G;
+      const { Vector3 } = G.THREE;
+      const at = window.__target.pos.clone();
+      SLArsenal.equip(G, "breaker", "pac4");
+      const shoot = (rig) => {
+        G.weapon.equip(rig);
+        T.sim(90, 1 / 60);
+        G.enemies.clear();
+        const h = G.enemies.spawn("hound", at.clone(), { passive: !0, state: "patrol" });
+        T.sim(1, 1 / 60);
+        const d = h.pos.clone().add(new Vector3(0, 0.55, 0)).sub(G.player.eye || G.camera.position);
+        G.player.yaw = Math.atan2(-d.x, -d.z);
+        G.player.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+        T.sim(1, 1 / 60);
+        G.renderer.domElement.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+        T.sim(1, 1 / 60);
+        dispatchEvent(new MouseEvent("mouseup", { button: 0, bubbles: true }));
+        T.sim(2, 1 / 60);
+        return JSON.parse(JSON.stringify(SLStats.current.guns));
+      };
+      T.god();
+      const first = shoot("rifle");
+      const second = shoot("pistol");
+      dispatchEvent(new KeyboardEvent("keydown", { code: "KeyR", key: "r" }));
+      T.sim(2, 1 / 60);
+      dispatchEvent(new KeyboardEvent("keyup", { code: "KeyR", key: "r" }));
+      const guns = JSON.parse(JSON.stringify(SLStats.current.guns));
+      T.sim(200, 1 / 60);
+      G.enemies.clear();
+      window.__target = G.enemies.spawn("hound", at, { passive: !0, state: "patrol" });
+      return { first, second, guns };
+    });
+    const { breaker, pac4 } = fired.guns;
+    assert.deepEqual([fired.first.breaker.shots, fired.first.breaker.hits], [1, 1], `first shotgun shot ${JSON.stringify(fired.first)}`);
+    assert.deepEqual([pac4.shots, pac4.hits], [1, 1], `the first pistol hit went to another gun ${JSON.stringify(fired.guns)}`);
+    assert.equal(breaker.hits, 1, "the pistol hit was added to the shotgun");
+    assert.equal(breaker.spec, "20x9/140/8");
+    assert.ok(breaker.dmg >= 20 && breaker.dmg <= 180 && breaker.held > 0, `shotgun damage and time ${JSON.stringify(breaker)}`);
+    assert.deepEqual(breaker.range.near[0], 1, `hit distance ${JSON.stringify(breaker.range)}`);
+    assert.deepEqual([breaker.ads.shots, pac4.reloads, pac4.emptyReloads], [0, 1, 0], `aim and reloads ${JSON.stringify(fired.guns)}`);
+    notes.push(`each hit goes to the gun that fired it: shotgun ${breaker.dmg} damage, pistol ${pac4.dmg}`);
+    await frames(page, 2);
     const run = await page.evaluate(() => {
       const G = __G;
       const eye = new G.THREE.Vector3(G.player.pos.x, G.player.pos.y + 1.6, G.player.pos.z);
@@ -108,7 +151,7 @@ module.exports = {
       const dir = target.sub(eye).normalize();
       let pulls = 0;
       while (h.alive && pulls < 30) {
-        G.events.emit("weapon:fire", { gun: "lr3", weapon: "rifle" });
+        G.events.emit("weapon:trigger", { gun: "lr3", ads: true });
         G.combat.playerShot(eye, dir, { damage: 75, weak: 3 });
         pulls++;
       }
@@ -126,6 +169,8 @@ module.exports = {
     assert.equal(last.op, "first-light");
     assert.ok(last.melee.swings >= 2 && last.melee.hits >= 2 && last.melee.takedowns === 1, `melee stats ${JSON.stringify(last.melee)}`);
     assert.ok(last.guns.lr3 && last.guns.lr3.kills === 1 && last.guns.lr3.stk.hound[0] === run.pulls, `gun stats ${JSON.stringify(last.guns.lr3)}`);
+    assert.ok(last.guns.lr3.dmg > 0 && last.guns.lr3.ads.shots === run.pulls && last.guns.lr3.range.near[1] === 1, `LR-3 details ${JSON.stringify(last.guns.lr3)}`);
+    assert.equal(last.lastGun, "pac4");
     assert.ok(last.dmg.gull >= 12, "damage source was not recorded");
     notes.push(`run log: died to ${last.reason.replace("Killed by ", "")}, LR-3 took ${run.pulls} pulls for a Hound, melee ${last.melee.hits}/${last.melee.swings}`);
 
@@ -150,6 +195,7 @@ module.exports = {
     fs.unlinkSync(file);
     assert.match(text, /Weapons/);
     assert.match(text, /lr3/);
+    assert.match(text, /Handling/);
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.querySelector(".sl-stats").hidden), !0, "Escape did not close the Stats panel");
     notes.push("Stats screen lists the run; Export downloads a log that tools/analyze.js reads");
