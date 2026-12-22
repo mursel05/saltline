@@ -275,7 +275,7 @@ function pT(n) {
       (e.fade = Math.max(1 - ou(0, 1.8, F.t), ou(he - 1.6, he, F.t))));
   }
   function Q() {
-    (SLCampaign.beginRun(), SLCampaign.setDeadReason(null), SLOperations.beforeReset(n, p() ? "holdout" : "mission"));
+    (SLScenes.stop(), SLCampaign.beginRun(), SLCampaign.setDeadReason(null), SLOperations.beforeReset(n, p() ? "holdout" : "mission"));
     try {
       SLArsenal.equip(n, SLCampaign.primary(), SLCampaign.sidearm());
     } catch (Y) {
@@ -700,20 +700,24 @@ function pT(n) {
       r.exitLock(),
       o.setPrompt && o.setPrompt(null),
       o.show(!1),
-      n.events.emit("extraction:reached", {}),
-      o.clearRadio && o.clearRadio(),
-      o.radio && o.radio(Vu.done, 2.2));
+      o.clearRadio && o.clearRadio());
     let Y = (n.combat && n.combat.stats) || { shots: 0, hits: 0, kills: 0 },
       he = Y.shots > 0 ? Hn(Y.hits / Y.shots, 0, 1) : null,
       V = SLOperations.ratingPoints(g.time) + (he >= 0.5 ? 2 : he >= 0.3 ? 1 : 0) + (g.retries === 0 ? 1 : 0),
       ne = ["Messy", "Loud", "Steady", "Clean", "Sharp", "Surgical"][V];
     (l.setDebrief({ time: g.time, accuracy: he, kills: Y.kills || 0, retries: g.retries, rating: ne }),
       SLCampaign.complete(g.time, ne),
-      SLStats.finish("complete", { rating: ne, accuracy: he, time: g.time }),
-      A("complete"));
+      SLStats.finish("complete", { rating: ne, accuracy: he, time: g.time }));
+    let scene = SLOperations.current.scene;
+    if (!scene) return debrief();
+    (clearField(), A("scene"), SLScenes.play(scene, debrief));
+  }
+  function debrief() {
+    (n.events.emit("extraction:reached", {}), o.radio && o.radio(Vu.done, 2.2), A("complete"));
   }
   function clearField() {
-    (a(n.enemies, "clear"), a(n.fx, "clear"), SLMissions.reset([], !0), SLPickups.clear(), SLThrow.clear(), SLVariants.clear());
+    (SLScenes.stop(),
+      a(n.enemies, "clear"), a(n.fx, "clear"), SLMissions.reset([], !0), SLPickups.clear(), SLThrow.clear(), SLVariants.clear());
   }
   function areaChanged() {
     (H(), (F.t = 0));
@@ -799,7 +803,7 @@ function pT(n) {
       case "playing": {
         if (((g.time += Y), SLStats.tick(Y), (e.fade = j0(e.fade || 0, 0, 6, Y)), w > 0 && (w -= Y), r.pressed("pause")))
           return (le(), !1);
-        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLVariants.update(Y), SLCues.tick(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return !0;
+        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLVariants.update(Y), SLCues.tick(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return C.state !== "scene";
         ($(Y), p() && y(Y), (g.alertT = Math.max(0, g.alertT - Y)), (g.waveHot = Math.max(0, g.waveHot - Y)));
         let he = se();
         g.waveHot > 0 && he === 0 && !g.queue.length && g.waveHot < 24 && (g.waveHot = 0);
@@ -827,9 +831,11 @@ function pT(n) {
           E > 1.5 && l.screen !== "dead" && (l.show("dead"), a(n.audio, "setIntensity", 0.15)),
           !0
         );
+      case "scene":
+        return (SLScenes.update(Y), !1);
       case "complete":
         return (
-          (e.fade = j0(e.fade || 0, 0.72, 0.9, Y)),
+          (e.fade = j0(e.fade || 0, SLOperations.current.scene ? 1 : 0.72, 0.9, Y)),
           (e.saturation = j0(e.saturation ?? 1, t * 0.7, 1, Y)),
           E > 3.3 && l.screen !== "complete" && (l.show("complete"), a(n.audio, "setIntensity", 0.15)),
           !0
@@ -847,6 +853,7 @@ function pT(n) {
   SLThrow.init(n);
   SLVariants.init(n);
   SLStealth.init(n);
+  SLScenes.init(n);
   SLMissions.bind(n, {
     relayText: () => {
       let Y = g.relays.length - g.cut;

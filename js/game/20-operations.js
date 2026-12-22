@@ -207,6 +207,7 @@ var SLOperations = (() => {
       mods: { waveAdd: { gull: 0, hound: 1 }, variants: { shield: 3, mines: 4 } },
       par: [420, 600],
       debrief: "Out of the harbor",
+      scene: "departure",
       radio: {
         intro: "Control. Ilya Brandt is held at the south gate. Free them, get them to the boat and hold the quay.",
         all: "Engine is running. Get aboard.",

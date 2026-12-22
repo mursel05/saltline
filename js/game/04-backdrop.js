@@ -1855,7 +1855,7 @@ function kw(n, { only: e = null, showcase: t = !1 } = {}) {
       g = n.mats.get("rope");
     (b.add(g, ia(Ua(Ft(3.2, 0.95, 0.05), Ft(4.6, 2.12, 2.3), 0.22, 7), 0.016, 5)),
       b.add(g, ia(Ua(Ft(-3.25, 0.82, 0.95), Ft(-4.6, 2.12, 2.3), 0.2, 7), 0.016, 5)),
-      a.root.add(b.build({ cast: !1, recv: !1 })));
+      a.root.add(Object.assign(b.build({ cast: !1, recv: !1 }), { name: "mooring" })));
   }
   (i("crane") && ((l = Dg(n, o)), s.add(l.root)),
     i("ship") && ((c = ww(n, o)), s.add(c.root)),

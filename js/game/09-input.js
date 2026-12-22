@@ -44,6 +44,7 @@ function gE(n) {
     device: "kbm",
     assist: 1,
     padName: "",
+    padPress: !1,
     uiPressed(ne) {
       return h.has(ne);
     },
@@ -464,7 +465,7 @@ function gE(n) {
     m.device === "pad" && d("kbm");
   }
   function re(ne) {
-    if (((O = q = 0), h.clear(), !j)) return;
+    if (((O = q = 0), h.clear(), (m.padPress = !1), !j)) return;
     let ye = B();
     if (!ye) {
       m.gamepad && X();
@@ -488,7 +489,7 @@ function gE(n) {
     } else $ = !1;
     for (let _e = 0; _e < ye.buttons.length && _e < 20; _e++) {
       let Ne = D(ye.buttons[_e]) ? 1 : 0;
-      (Ne && !fe[_e] && ((ze = !0), !r && xe[_e] && h.add(xe[_e])), (fe[_e] = Ne));
+      (Ne && !fe[_e] && ((ze = m.padPress = !0), !r && xe[_e] && h.add(xe[_e])), (fe[_e] = Ne));
     }
     let Ge = D(ye.buttons[2]);
     (Ge && !se && (se = p ? "interact" : "reload"),

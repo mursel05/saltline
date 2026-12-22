@@ -91,6 +91,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `44-ship-deck.js` | The Kittiwake: hull, containers, crane, rails, spawns, nav shape, sway | `SLShip`, `SPOTS`, `outline` |
 | `45-ship-interior.js` | Crew block of the ship: rooms, doors, stairs, bridge | `SLShipInterior.build` |
 | `46-frame-cost.js` | Depth-only first pass, so hidden surfaces are not shaded (desktop only), and the warm-up that draws everything once behind the loading screen so no shader compiles during play | `SLDepthFirst`, `SLWarmup` |
+| `48-scenes.js` | Short camera scenes between the exit and the results (game state `scene`): player, skipping, `departure` | `SLScenes.register`, `play`, `stop` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 Tuning constants in `15-menu.js`:
@@ -148,6 +149,7 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 | `atmos` (optional) | `{rain, exposure, saturation, sun, thunder}` |
 | `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound", gullShare, maxAliveAdd, pursuitAdd, hpMul, dmgMul}` |
 | `timeLimit` (optional) | Seconds |
+| `scene` (optional) | Id of a scene in `48-scenes.js` that plays before the results |
 | `failText` (optional) | Death reason when the time limit runs out |
 | `radio` (optional) | `{intro, all, done}` |
 

@@ -1050,7 +1050,7 @@ function uE(n, e, t) {
       vi.wind.setPitch(0.9 + 0.25 * q0),
       vi.sea.setGain(B * (1 - 0.5 * se) * 1),
       vi.sea.setPos(n.physics.area.surf(j.x, j.z)),
-      !q && (Ce || de === "title" || de === "complete") && $t(ie, de === "title" ? 0.7 : 1),
+      !q && (Ce || de === "title" || de === "scene" || de === "complete") && $t(ie, de === "title" ? 0.7 : 1),
       q || Vs(ie),
       (me = Math.max(0, me - ie * (Sn.size ? 0.045 : 0.14))));
     let rt = Ce || q ? Math.max(fe, _e.autoIntensity ? Math.max(0.15, me) : 0) : 0;

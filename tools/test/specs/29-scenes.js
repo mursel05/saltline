@@ -1,0 +1,278 @@
+const assert = require("assert/strict");
+const { openGame } = require("../harness");
+
+const SAVE = "saltline.campaign.v1";
+const save = (op) => ({ [SAVE]: { version: 3, open: ["black-water"], cleared: [], best: {}, op, gunCredit: 0 } });
+
+async function installSceneHelpers(page) {
+  await page.evaluate((key) => {
+    const G = __G;
+    const S = {
+      states: [],
+      stings: 0,
+      lines: [],
+      look() {
+        const { boat } = G.backdrop;
+        const rope = boat.getObjectByName("mooring");
+        return {
+          state: G.game.state,
+          active: SLScenes.active,
+          screen: T.screen(),
+          op: SLOperations.current.id,
+          cleared: JSON.parse(localStorage.getItem(key)).cleared,
+          boat: { x: boat.position.x, z: boat.position.z, turn: boat.rotation.toArray().slice(0, 3) },
+          ropes: rope.visible,
+          camera: G.camera.position.toArray(),
+          eye: G.player.eye.toArray(),
+          fov: G.camera.fov,
+          hud: document.querySelector(".hud").classList.contains("on"),
+          gun: G.weapon.rigs.rifle.root.visible || G.weapon.rigs.pistol.root.visible,
+          enemies: G.enemies.aliveCount(),
+          hint: document.querySelector(".sl-scene:not([hidden])")?.textContent.trim() || "",
+        };
+      },
+      toExit(op) {
+        T.start(op);
+        const replay = S.look();
+        while (SLMissions.active) SLMissions.debugSkip();
+        T.god();
+        T.sim(3);
+        return replay;
+      },
+      board() {
+        const { x, z } = G.level.extraction.pos;
+        T.place(x - 1, 0, z);
+        T.god();
+        T.sim(1);
+      },
+    };
+    window.S = S;
+    G.events.on("game:state", (ev) => S.states.push(ev.state));
+    G.events.on("extraction:reached", () => S.stings++);
+    const { radio } = G.hud;
+    G.hud.radio = (text, secs) => (S.lines.push(text), radio.call(G.hud, text, secs));
+  }, SAVE);
+}
+
+async function wholeScene(page) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    S.toExit("black-water");
+    G.enemies.spawn("hound", G.player.pos.clone().setX(10), { state: "alert", target: G.player.pos });
+    const before = { ...S.look(), exit: G.game.run.allCut };
+    S.states.length = S.lines.length = 0;
+    S.board();
+    const first = S.look();
+    G.game.pause();
+    window.dispatchEvent(new Event("blur"));
+    T.sim(100);
+    const during = { ...S.look(), stings: S.stings, lines: S.lines.slice() };
+    T.sim(95);
+    const late = S.look();
+    T.sim(10);
+    const after = S.look();
+    T.sim(80);
+    return { before, first, during, late, after, results: S.look(), states: S.states.slice(), stings: S.stings, lines: S.lines.slice(), done: SLOperations.current.radio.done };
+  });
+  const { before, first, during, late, after } = r;
+  assert.ok(before.exit && before.enemies > 0 && before.gun && before.hud && before.ropes, JSON.stringify(before));
+  assert.equal(first.state, "scene");
+  assert.equal(during.state, "scene", "pausing or losing focus stops the scene");
+  assert.equal(during.active, "departure");
+  assert.ok(during.cleared.includes("black-water"), "the result is saved only after the scene");
+  assert.equal(during.screen === "complete", false);
+  assert.equal(during.hint, "Press any key to skip");
+  assert.ok(during.boat.z > before.boat.z + 10, "the boat does not leave");
+  assert.ok(late.boat.z > before.boat.z + 38 && late.boat.z < before.boat.z + 46, `the boat ends at ${late.boat.z}`);
+  assert.equal(during.ropes, false);
+  assert.ok(Math.hypot(during.camera[0] - during.boat.x, during.camera[2] - during.boat.z) < 3.4, "the camera is not in the boat");
+  assert.deepEqual([during.hud, during.gun, during.enemies], [false, false, 0], "HUD, gun or enemies are still there");
+  assert.deepEqual([during.stings, during.lines], [0, []], "the ending plays before the scene is over");
+  assert.equal(after.state, "complete");
+  assert.deepEqual([after.active, after.hint, after.ropes, after.gun], [null, "", true, true]);
+  assert.deepEqual(after.boat, before.boat);
+  assert.deepEqual([after.camera, after.fov], [after.eye, before.fov], "the camera is not back with the player");
+  assert.equal(r.results.screen, "complete");
+  assert.deepEqual(r.states, ["scene", "complete"]);
+  assert.deepEqual([r.stings, r.lines], [1, [r.done]], "the ending plays more than once");
+}
+
+async function skipping(page) {
+  const early = await page.evaluate(() => {
+    const G = __G;
+    const press = (init) => window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w", cancelable: true, ...init }));
+    const replay = S.toExit("black-water");
+    S.board();
+    T.sim(4);
+    press();
+    const tooEarly = G.game.state;
+    T.sim(10);
+    press({ repeat: true });
+    window.__leaked = 0;
+    window.addEventListener("keydown", () => window.__leaked++);
+    return { replay, tooEarly, held: G.game.state };
+  });
+  assert.equal(early.replay.state, "playing");
+  assert.deepEqual([early.replay.boat.z, early.replay.ropes], [21, true], "a replay starts without the boat");
+  assert.deepEqual([early.tooEarly, early.held], ["scene", "scene"], "an early or held key skips");
+  await page.keyboard.press("Space");
+  const skipped = await page.evaluate(() => ({ ...S.look(), leaked: window.__leaked }));
+  assert.deepEqual([skipped.state, skipped.boat.z, skipped.ropes, skipped.leaked], ["complete", 21, true, 0]);
+
+  const pad = await page.evaluate(() => {
+    const G = __G;
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+    const real = navigator.getGamepads;
+    navigator.getGamepads = () => [{ connected: true, mapping: "standard", id: "test", buttons, axes: [0, 0, 0, 0] }];
+    S.toExit("black-water");
+    S.board();
+    T.sim(20);
+    const waiting = G.game.state;
+    buttons[2] = { pressed: true, value: 1 };
+    T.sim(1);
+    buttons[2] = { pressed: false, value: 0 };
+    navigator.getGamepads = real;
+    T.sim(1);
+    return { waiting, state: G.game.state };
+  });
+  assert.deepEqual(pad, { waiting: "scene", state: "complete" }, "a controller button does not skip");
+}
+
+async function otherWaysOut(page, errors) {
+  const plain = await page.evaluate(() => {
+    S.toExit("first-light");
+    S.states.length = 0;
+    S.board();
+    return { state: __G.game.state, states: S.states.slice() };
+  });
+  assert.deepEqual(plain, { state: "complete", states: ["complete"] });
+
+  const broken = await page.evaluate(() => {
+    const op = SLOperations.byId["first-light"];
+    let ended = 0;
+    SLScenes.register("broken", {
+      seconds: 5,
+      start() {},
+      frame(game, t) {
+        if (t > 0.2) throw new Error("scene test failure");
+      },
+      end: () => ended++,
+    });
+    op.scene = "broken";
+    S.toExit("first-light");
+    S.board();
+    const during = __G.game.state;
+    T.sim(40);
+    delete op.scene;
+    return { during, state: __G.game.state, ended };
+  });
+  assert.deepEqual(broken, { during: "scene", state: "complete", ended: 1 }, "a scene that fails leaves the player stuck");
+  assert.ok(errors.length && errors.every((e) => e.includes("scene test failure")), `unexpected errors: ${errors}`);
+  errors.length = 0;
+
+  const holdout = await page.evaluate(() => {
+    SLCampaign.state.op = "black-water";
+    __G.game.start({ skipIntro: true, mode: "holdout" });
+    S.states.length = 0;
+    S.board();
+    T.sim(10);
+    return { state: __G.game.state, states: S.states.slice() };
+  });
+  assert.deepEqual(holdout, { state: "playing", states: [] });
+
+  const restarted = await page.evaluate(() => {
+    S.toExit("black-water");
+    S.board();
+    T.sim(100);
+    T.start("black-water");
+    return S.look();
+  });
+  assert.deepEqual([restarted.state, restarted.active, restarted.boat.z, restarted.ropes], ["playing", null, 21, true]);
+
+  const swapped = await page.evaluate(async () => {
+    S.toExit("black-water");
+    S.board();
+    T.sim(100);
+    const moving = S.look();
+    await SLAreas.ensure("ship");
+    return { moving, after: S.look() };
+  });
+  assert.equal(swapped.moving.state, "scene");
+  assert.deepEqual([swapped.after.active, swapped.after.boat.z, swapped.after.ropes], [null, 21, true], "an area swap leaves the boat at sea");
+}
+
+async function lateShaders(page) {
+  return page.evaluate(async () => {
+    const G = __G;
+    const programs = () => G.renderer.info.programs.map((p) => p.cacheKey);
+    const frames = async (count) => {
+      const giveUp = performance.now() + 90000;
+      for (const until = window.__frames + count; window.__frames < until; ) {
+        if (performance.now() > giveUp) throw new Error("the scene stopped drawing");
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    };
+    await T.start("black-water");
+    await frames(4);
+    const seen = new Set(programs());
+    S.toExit("black-water");
+    S.board();
+    for (const steps of [1, 60, 80]) {
+      T.sim(steps);
+      await frames(3);
+    }
+    const state = G.game.state;
+    return { state, late: programs().filter((k) => !seen.has(k)).length };
+  });
+}
+
+async function phone(browser) {
+  const { page, errors } = await openGame(browser, { storage: save("black-water"), viewport: { width: 780, height: 360 }, touch: true });
+  await installSceneHelpers(page);
+  assert.deepEqual(await lateShaders(page), { state: "scene", late: 0 }, "shaders compile during the scene");
+
+  await page.touchscreen.tap(400, 100);
+  const next = await page.evaluate(() => {
+    SLScenes.skip();
+    T.sim(80);
+    const { x, y, width, height } = document.querySelector('[data-act="nextop"]').getBoundingClientRect();
+    return { screen: T.screen(), x: x + width / 2, y: y + height / 2, width };
+  });
+  assert.ok(next.screen === "complete" && next.width > 0, JSON.stringify(next));
+
+  const scene = await page.evaluate(() => {
+    S.toExit("black-water");
+    S.board();
+    T.sim(20);
+    return S.look();
+  });
+  assert.deepEqual([scene.state, scene.hint], ["scene", "Tap to skip"]);
+  await page.touchscreen.tap(next.x, next.y);
+  assert.equal(await page.evaluate(() => __G.game.state), "complete", "a tap does not skip");
+  await page.waitForTimeout(1000);
+  const settled = await page.evaluate(() => {
+    const soon = S.look();
+    T.sim(80);
+    return { soon, results: S.look() };
+  });
+  assert.deepEqual([settled.soon.op, settled.soon.state], ["black-water", "complete"], "the tap also pressed Next");
+  assert.deepEqual([settled.results.op, settled.results.screen], ["black-water", "complete"]);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+module.exports = {
+  name: "scenes",
+  async run(browser) {
+    const { page, errors } = await openGame(browser, { storage: save("black-water"), viewport: { width: 480, height: 270 } });
+    await installSceneHelpers(page);
+    await wholeScene(page);
+    await skipping(page);
+    assert.deepEqual(errors, []);
+    await otherWaysOut(page, errors);
+    assert.deepEqual(errors, []);
+    await page.close();
+    await phone(browser);
+    return ["the boat leaves, the result is saved first and everything returns to its place", "keys, taps and controller buttons skip without reaching the results"];
+  },
+};

@@ -61,7 +61,7 @@ async function blackWater(page) {
   assert.ok(aboard.queued > boarded.queued, "holding the quay draws no waves");
   assert.ok(left.progress < aboard.progress, "leaving the quay costs no time");
   assert.equal(back.bar, false, "the hold never ends");
-  assert.equal(end.state, "complete");
+  assert.equal(end.state, "scene", "boarding does not start the departure");
 }
 
 async function gunCredit(page) {
