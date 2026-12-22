@@ -893,9 +893,9 @@ function d_(n, e = 4) {
   return { decal: h, label: d, number: p, names: u, bytes: () => s };
 }
 var p_ = {
-    asphalt: { fn: "asphalt", size: 1, tile: 2, bump: 1.6, hero: !0 },
+    asphalt: { fn: "asphalt", size: 1, tile: 2, bump: 1.6, hero: !0, rare: !0 },
     concrete: { fn: "concrete", size: 1, tile: 3, bump: 2.5, hero: !0 },
-    brick: { fn: "brick", size: 0.5, tile: 1.8, bump: 6 },
+    brick: { fn: "brick", size: 0.5, tile: 1.8, bump: 6, rare: !0 },
     epoxy: { fn: "epoxy", size: 0.5, tile: 4, bump: 3 },
     paint: { fn: "paint", size: 1, tile: 2.5, bump: 2.5, p: [0.5], hero: !0 },
     hull: { fn: "hull", size: 0.5, tile: 4, bump: 12 },
@@ -921,7 +921,7 @@ var p_ = {
     tire: { fn: "tire", size: 0.5, tile: [0.5, 0.3], bump: 7 },
     glass: { fn: "glass", size: 0.5, tile: 1.5, bump: 1.5, p: [0.3] },
     glass_dirty: { fn: "glass", size: 0.5, tile: 1.5, bump: 1.5, p: [1], seed: 40 },
-    water: { fn: "water", size: 0.25, tile: 4, bump: 30 },
+    water: { fn: "water", size: 0.25, tile: 4, bump: 30, rare: !0 },
   },
   lk = [0.42, 0.38, 0.5, 0],
   nh = [0.05, 0.62, 0.65, 0.7],
@@ -1244,6 +1244,25 @@ async function lv(n) {
       m
     );
   }
+  function baker(fn) {
+    let material = h.get(fn);
+    if (!material) {
+      material = x(o_ + cn[fn] + r_, { uP: { value: new Jt() }, uSeed: { value: 0 }, uTexel: { value: 0 }, uOut: { value: 0 } });
+      h.set(fn, material);
+    }
+    return material;
+  }
+  const compiledAhead = new Set(Object.values(p_).filter((set) => !set.rare).map((set) => set.fn));
+  function compileBakers() {
+    const scene = new mr();
+    for (const material of [...[...compiledAhead].map(baker), ...Object.values(v())]) scene.add(new ht(u.geometry, material));
+    const target = new Zn(1, 1, { depthBuffer: !1 });
+    const previous = e.getRenderTarget();
+    e.setRenderTarget(target);
+    e.compile(scene, l);
+    e.setRenderTarget(previous);
+    target.dispose();
+  }
   function y(I, L) {
     ((u.material = L), e.setRenderTarget(I), e.render(c, l));
   }
@@ -1274,7 +1293,6 @@ async function lv(n) {
       F = f.get(C);
     F ||
       ((F = new Zn(C, C, {
-        count: 3,
         depthBuffer: !1,
         generateMipmaps: !1,
         minFilter: Dn,
@@ -1283,10 +1301,7 @@ async function lv(n) {
         wrapT: qs,
       })),
       f.set(C, F));
-    let H = h.get(U.fn);
-    H ||
-      ((H = x(o_ + cn[U.fn] + r_, { uP: { value: new Jt() }, uSeed: { value: 0 }, uTexel: { value: 0 } })),
-      h.set(U.fn, H));
+    let H = baker(U.fn);
     let N = U.p || [];
     (H.uniforms.uP.value.set(N[0] || 0, N[1] || 0, N[2] || 0, N[3] || 0),
       (H.uniforms.uSeed.value = U.seed || 0),
@@ -1296,17 +1311,19 @@ async function lv(n) {
       W = e.autoClear,
       J = e.xr.enabled,
       G = e.shadowMap.autoUpdate;
-    ((e.autoClear = !0), (e.xr.enabled = !1), (e.shadowMap.autoUpdate = !1), y(F, H));
+    ((e.autoClear = !0), (e.xr.enabled = !1), (e.shadowMap.autoUpdate = !1));
+    const bake = (output) => ((H.uniforms.uOut.value = output), y(F, H));
     let te = b(C, !0),
       oe = b(C, !1),
       ee = b(C, !1);
-    ((Z.copy.uniforms.tA.value = F.textures[0]),
+    ((Z.copy.uniforms.tA.value = Z.normal.uniforms.tH.value = F.texture),
+      bake(0),
       (Z.copy.uniforms.uSq.value = 1),
       y(te, Z.copy),
-      (Z.copy.uniforms.tA.value = F.textures[1]),
+      bake(1),
       (Z.copy.uniforms.uSq.value = 0),
       y(oe, Z.copy),
-      (Z.normal.uniforms.tH.value = F.textures[2]),
+      bake(2),
       (Z.normal.uniforms.uTexel.value = 1 / C),
       Z.normal.uniforms.uK.value.set((U.bump * 0.001 * C) / A[0], (U.bump * 0.001 * C) / A[1]),
       y(ee, Z.normal),
@@ -1416,6 +1433,7 @@ async function lv(n) {
     return ((k.name = "emissive"), _.set(U, k), k);
   }
   let R = d_(n, o);
+  compileBakers();
   return {
     get: w,
     emissive: S,
@@ -1434,6 +1452,8 @@ async function lv(n) {
     stats() {
       return {
         sets: a.sets,
+        baked: [...p.keys()],
+        compiledAhead: [...compiledAhead],
         textureMB: +(a.bytes / 1048576).toFixed(1),
         genMs: +a.ms.toFixed(0),
         decalMB: +(R.bytes() / 1048576).toFixed(1),
