@@ -8,14 +8,15 @@ README.md is for players and visitors. Technical details go here. This repositor
 - Don't open `js/vendor/three.js` (minified Three.js).
 - Write no code comments.
 - Load nothing from other servers. A stalled Google Fonts request used to stop the game from starting, so the fonts live in `fonts/`. Every spec fails if the page makes an outside request.
-- Cover behaviour changes with a spec in `tools/test/specs/`, and run all of them before a release. The full suite slows a laptop down for half an hour, so push a branch, open a pull request and let CI run it; run only the specs you need locally.
+- Cover behaviour changes with a spec in `tools/test/specs/`.
+- **Run the full suite in GitHub Actions, never on the laptop**, where it takes half an hour and slows everything down. Push the branch and open a draft pull request as soon as it has a commit; every push to it runs all specs. Locally, run only the spec for the part you are changing. This also applies to plans and subagents.
 - Every push to `main` is a release: Vercel promotes it to https://saltline.mursal.dev only after the CI `test` job passes. CI runs the specs against the published build, in the parallel groups listed in `tools/test/groups.js` (add new specs there), and a new push cancels the run in progress, so push finished work together.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `npm test` | All specs in a headless browser (Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`) |
+| `npm test` | All specs, meant for CI, in a headless browser (Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`) |
 | `npm test -- <spec> [spec...]` | Only those specs, named after the files in `tools/test/specs/` without the number |
 | `npm run test:dist` | Builds `dist/Saltline.html` and checks it |
 | `npm run build:site` | Writes `site/`, which is all that gets published: the game scripts joined and minified into one file, Three.js, the CSS and the fonts as their own files, each with a content hash in its name so browsers can cache it for a year |
