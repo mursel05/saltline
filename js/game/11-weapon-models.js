@@ -385,13 +385,10 @@ function ME(n, e) {
         vec3 d = normalize(vView), fw = normalize(vFwd);
         float k = max(dot(d, fw), 1e-3);
         vec2 a = vec2(dot(d, normalize(vRight)), dot(d, normalize(vUp))) / k;      // tangent of the angle off the bore axis
-        float r = length(a), px = max(fwidth(r), 1e-5);
-        float dotR = max(0.0011, px * 0.9), ringW = max(0.00045, px * 0.6);
+        float r = length(a), px = max(max(fwidth(a.x), fwidth(a.y)), 1e-5);
+        float dotR = max(0.0016, px * 1.2);
         float dotI = 1.0 - smoothstep(dotR - px, dotR + px, r);
-        float ring = 1.0 - smoothstep(ringW - px * 0.5, ringW + px, abs(r - 0.0128));
-        float ang = atan(a.y, a.x);
-        float tick = (1.0 - smoothstep(0.0, px * 1.2 + 0.0004, min(abs(a.x), abs(a.y)))) * step(0.0128, r) * (1.0 - smoothstep(0.0165, 0.0175, r));
-        float ret = clamp(dotI + ring * 0.8 + tick * 0.8, 0.0, 1.0);
+        float ret = dotI;
         // faint halo so the bloom has something to hold on to
         ret += 0.05 * exp(-r * r / 0.00002);
         vec3 retCol = vec3(1.0, 0.11, 0.045) * ret * uBright;
