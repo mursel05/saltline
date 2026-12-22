@@ -4,11 +4,12 @@ README.md is for players and visitors. Technical details go here. This repositor
 
 ## Rules
 
-- There is no build step and no module system. The scripts are classic `<script>` tags that share one global scope, loaded in the order `index.html` lists them. `99-boot.js` must stay last. Add a new file to `index.html` before it.
+- There is no build step while developing and no module system. The scripts are classic `<script>` tags that share one global scope, loaded in the order `index.html` lists them. `99-boot.js` must stay last. Add a new file to `index.html` before it.
 - Don't open `js/vendor/three.js` (minified Three.js).
 - Write no code comments.
-- Cover behaviour changes with a spec in `tools/test/specs/`, and run `npm test` before a release.
-- Every push to `main` is a release: Vercel promotes it to https://saltline.mursal.dev only after the CI `test` job passes. CI takes 20–25 minutes and a new push cancels the run in progress, so push finished work together.
+- Load nothing from other servers. A stalled Google Fonts request used to stop the game from starting, so the fonts live in `fonts/`. Every spec fails if the page makes an outside request.
+- Cover behaviour changes with a spec in `tools/test/specs/`, and run all of them before a release. The full suite slows a laptop down for half an hour, so push a branch, open a pull request and let CI run it; run only the specs you need locally.
+- Every push to `main` is a release: Vercel promotes it to https://saltline.mursal.dev only after the CI `test` job passes. CI runs the specs against the published build, in the parallel groups listed in `tools/test/groups.js` (add new specs there), and a new push cancels the run in progress, so push finished work together.
 
 ## Commands
 
@@ -17,7 +18,8 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `npm test` | All specs in a headless browser (Edge on Windows, Chrome elsewhere; override with `SALTLINE_BROWSER`) |
 | `npm test -- <spec> [spec...]` | Only those specs, named after the files in `tools/test/specs/` without the number |
 | `npm run test:dist` | Builds `dist/Saltline.html` and checks it |
-| `npm run build:site` | Copies `index.html`, `manifest.webmanifest`, `icons/`, `css/` and `js/` into `site/`, which is all that gets published |
+| `npm run build:site` | Writes `site/`, which is all that gets published: the game scripts joined and minified into one file, Three.js, the CSS and the fonts as their own files, each with a content hash in its name so browsers can cache it for a year |
+| `npm run test:site` | Builds `site/` and checks it. Set `SALTLINE_BUILD=site` to run any other spec against it |
 | `node tools/accuracy.js [gunId...]` | Hit % and camera climb per gun while holding fire |
 | `node tools/boss-shots.js <outDir> [names...]` | Boss screenshots with the AI frozen |
 | `node tools/analyze.js <log.json> [--diff=hard]` | Balance report from a log exported on the in-game Stats screen |

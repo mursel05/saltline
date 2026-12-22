@@ -15,31 +15,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  specs:
+    name: specs ${{ matrix.group }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5, 6]
     env:
       SALTLINE_BROWSER: chrome
+      SALTLINE_BUILD: site
       SALTLINE_BOOT_TIMEOUT: "420000"
     steps:
-      - name: Notify Vercel
-        uses: vercel/repository-dispatch/actions/status@v1
-        with:
-          name: "Vercel - saltline: test"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Syntax check
         run: for f in js/game/*.js tools/*.js tools/test/*.js tools/test/specs/*.js; do node --check "$f"; done
       - run: npm run build
-      - run: npm test
-      - run: npm test -- dist
+      - run: npm run build:site
+      - run: npm test -- group:${{ matrix.group }}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: matrix.group == 6 && always()
         with:
           name: Saltline-html
           path: dist/Saltline.html
           retention-days: 14
+
+  test:
+    needs: specs
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Vercel
+        uses: vercel/repository-dispatch/actions/status@v1
+        with:
+          name: "Vercel - saltline: test"
+      - name: Require every spec group to pass
+        run: test "${{ needs.specs.result }}" = success

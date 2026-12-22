@@ -8,7 +8,7 @@ module.exports = {
   optIn: true,
   async run(browser) {
     assert.ok(fs.existsSync(path.join(root, "dist/Saltline.html")), "run npm run build first");
-    const { page, errors } = await openGame(browser, { dist: true });
+    const { page, errors } = await openGame(browser, { build: "dist" });
     await page.click('[data-sl="campaign"]');
     await page.click('[data-sl="deploy"]');
     await page.waitForFunction(() => ["intro", "playing"].includes(__G.game.state), null, { timeout: 90000 });
