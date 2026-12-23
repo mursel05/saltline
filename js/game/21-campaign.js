@@ -20,7 +20,7 @@ var SLCampaign = (() => {
   };
   const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4", holdoutArea: "yard", gunCredit: 0 });
   const STORY =
-    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Thirteen operations to take the harbor back.";
+    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Thirteen operations to take the harbor back and hunt it down at sea.";
   let st = load();
   let menu = null;
   let els = null;
@@ -542,7 +542,7 @@ var SLCampaign = (() => {
     els.unlockLine.textContent = lastUnlocks.length
       ? `Unlocked: ${lastUnlocks.join(" · ")}`
       : last
-        ? "Campaign complete. The Kittiwake is on the seabed."
+        ? "Campaign complete. The Kittiwake is on the seabed, but something on the island is still signalling."
         : "";
     els.unlockLine.hidden = !els.unlockLine.textContent;
   }

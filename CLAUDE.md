@@ -68,7 +68,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `18-gun-models.js` | Procedural models for the 7 new guns | `SLGeo`, `SLGunModels` |
 | `19-arsenal.js` | Gun table (stats, model, tint, unlock) and equip logic | `SLArsenal.GUNS`, `equip` |
 | `20-operations.js` | 13 operations (area, tasks, weather, enemy mix, par, time limit), extra relay sites D–H in the yard and 1–3 on the ship, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
-| `21-campaign.js` | Progress (localStorage `saltline.campaign.v1`), unlocks, home screen, operation select, loadout, debrief | `SLCampaign` |
+| `21-campaign.js` | Progress (localStorage `saltline.campaign.v1`) and its migration, unlocks, home screen, operation select, loadout, debrief | `SLCampaign` |
 | `22-missions.js` | Task runner and the original task types: relays, fuel, hostage, uplink/defend, charges, boss, escape | `SLMissions` |
 | `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses | `SLBosses` |
 | `24-pickups.js` | Ammo and health drops from kills | `SLPickups` |
@@ -88,10 +88,10 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `41-weld.js` | Merges identical vertices after static geometry, enemies and the skyline are built | `SLWeld` |
 | `42-scope.js` | Magnifying scope: view angle, aim speed, scope picture, when the gun model hides | `SLScope` |
 | `43-areas.js` | The two play areas and the swap between them: one is built at a time, the other is disposed. A failed build brings the previous area back | `SLAreas.ensure(id)`, `register`, `current`, `exit` |
-| `44-ship-deck.js` | The Kittiwake: hull, containers, crane, rails, spawns, nav shape, sway. `SLShip.lean` adds degrees of starboard list to the camera only: the deck never moves during play, and turning sway off removes the lean too. The `escape` task sets it and resets it to 0 when it ends for any reason | `SLShip`, `SPOTS`, `outline`, `lean` |
+| `44-ship-deck.js` | The Kittiwake: hull, containers, crane, rails, spawns, nav shape, sway. `SLShip.lean` adds degrees of starboard list to the camera only: the deck never moves during play, and turning sway off removes the lean too. The `escape` task sets it and resets it to 0 when it ends for any reason; after a death the director eases it out | `SLShip`, `SPOTS`, `outline`, `lean` |
 | `45-ship-interior.js` | Crew block of the ship: rooms, doors, stairs, bridge | `SLShipInterior.build` |
 | `46-frame-cost.js` | Depth-only first pass, so hidden surfaces are not shaded (desktop only), and the warm-up that draws everything once behind the loading screen so no shader compiles during play | `SLDepthFirst`, `SLWarmup` |
-| `47-island.js` | The island east of the ship: outline, fade, size and signal light. It hangs in the scene, not in the level, so an area swap or a sinking ship does not move it. Every run, quit and area swap resets it | `SLIsland.begin(mode)`, `set(0..1)`, `signal(on)` |
+| `47-island.js` | The island east of the ship: outline, fade, size and signal light. It hangs in the scene, not in the level, so an area swap or a sinking ship does not move it. Every run, quit and area swap resets it | `SLIsland.begin(mode)`, `set(0..1)`, `signal(on)`, `lampAt()` |
 | `48-scenes.js` | Short camera scenes between the exit and the results (game state `scene`): player, skipping, `departure` (the boat leaves the quay) and `sinking` (the ship goes down, the island signals). A scene can be skipped at any moment, so `end` has to restore everything `frame` moves: `sinking` puts back the ship, the barrels and the sea outline | `SLScenes.register`, `play`, `stop` |
 | `99-boot.js` | Boot sequence | `cL` |
 
@@ -109,7 +109,7 @@ Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at th
 ## How it fits together
 
 - **Areas:** only one area exists at a time. `SLAreas.ensure(id)` disposes the current one and builds the other behind the loading screen. If the build fails, the previous area comes back and the menu shows a message. Read `n.level` when you need it and don't keep a copy, because it is replaced on every swap.
-- **Saves:** `localStorage`, under `saltline.campaign.v1`, `saltline.settings.v1`, `saltline.runs` and `saltline.holdout.best` (`.ship` for the ship). Old saves must keep working. Saves from before Act IV that had reached Saltline Zero keep it unlocked through the `open` list.
+- **Saves:** `localStorage`, under `saltline.campaign.v1`, `saltline.settings.v1`, `saltline.runs` and `saltline.holdout.best` (`.ship` for the ship). Old saves must keep working. The campaign save is at version 3. On load, `migrate` in `21-campaign.js` turns versions 1 and 2 into it: operations that were unlocked in the old order stay unlocked through the `open` list, cleared ones stay cleared, and best times go for the four operations whose content changed (`CHANGED_OPS`). `gunCredit` counts the removed operations (`CUT_OPS`) the player had cleared. If you remove, move or rebuild an operation, raise the version and extend `migrate`.
 - **Variants:** `SLVariants.assign` turns every Nth spawn of the base type into a variant, from `mods.variants` in an operation (`{ shield: 3 }` is every third Hound) or from `HOLDOUT` by wave.
 - **Graphics:** the governor aims at the screen's refresh rate. It lowers the resolution first (down to 65%), then settles for 60 FPS, then drops the preset. Texture size is fixed at start, so a preset change can need a restart.
 - **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`. Compile shaders together before drawing with them (`compileFor` in `00-render.js`, `compileBakers` in `01-materials.js`): one at a time, a first visit takes over 30 seconds. Texture shaders write one output per pass, because Direct3D compiles shaders with several outputs a second time on first draw. Mark a texture set `rare` in `p_` if neither area uses it; the `startup-shaders` spec checks this.
@@ -124,7 +124,7 @@ Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at th
 | Debrief (`P`) | `SLCampaign.complete` |
 | Menu actions | `nextop`, `totitle` |
 
-Guns unlock by the number of cleared operations (`unlock` in `19-arsenal.js`):
+Guns unlock by the number of cleared operations plus `gunCredit` (`unlock` in `19-arsenal.js`). The credit keeps guns that were earned with operations that no longer exist; it does not count in the campaign progress:
 
 | Operations cleared | Guns unlocked |
 |---|---|
@@ -167,7 +167,7 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 | `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio, afterEscort}`: hold the zone. With `afterEscort`, the hold does not start, sends no waves and shows that text while a freed hostage is still walking to the exit |
 | `charges` | `{type: "charges", targets: [[x, z, rot], ...], fuse}`. With `arm: true` there are no generators, no fuse and no explosion: the task ends when every charge is planted, and the charges stay in view. `unit` is where they go in the texts (`"hull"`) |
 | `boss` | `{type: "boss", kind: "mastiff" \| "albatross", pos: [x, z], yaw}` |
-| `escape` | `{type: "escape", pos: [x, z], seconds, lean, failText, radio, litRadio}`: hold at the detonator to light the fuses, then reach the exit before the countdown ends. Harmless explosions follow the player and the view leans up to `lean` degrees. `litRadio` replaces any queued radio line when the fuses are lit. An operation that ends with this task gets no `radio.all` line: the player is already at the exit, so nobody would hear it. Ship only |
+| `escape` | `{type: "escape", pos: [x, z], seconds, lean, failText, radio, litRadio}`: hold at the detonator to light the fuses, then reach the exit before the countdown ends. Harmless explosions follow the player and the view leans up to `lean` degrees. `litRadio` replaces any queued radio line when the fuses are lit. An operation that ends with this task does not get the generic `radio.all` line about the quay ladder, because the player is already at the exit. A `radio.all` of its own still plays. Ship only |
 | `elim` | `{type: "elim", pos: [x, z], radius, enemies: {hound, gull}, label, reveal, enterMsg, radio}`: a group guards the area; kill them all. Markers show each one after `reveal` seconds in the area or when two are left |
 | `hunt` | `{type: "hunt", targets: [[x, z], ...], name, hpMul, ping, roam, escorts: ["hound"], radio}`: armored hounds with a red crest; far markers show the last ping (every `ping` s), near ones track live |
 | `nests` | `{type: "nests", sites: [[x, z, rot], ...], hp, every, maxOut, wake, blockPaths, radio}`: kennel docks print a Hound every `every` s while the player is within `wake` m; shoot or blow them up. With `blockPaths` (for narrow lanes) Hounds walk around a standing dock, and a wrecked one falls flat so everyone can walk over it |

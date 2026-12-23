@@ -547,6 +547,6 @@ var xi = {
     ],
     all: "All three dark. The boat is holding at the quay ladder, south end. Run.",
     low: "You are hit hard. Get behind steel and breathe.",
-    done: "Breacher is aboard. Saltline is dark. Good work.",
+    done: "Breacher is aboard. Good work.",
   };
 

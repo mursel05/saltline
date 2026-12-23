@@ -158,7 +158,7 @@ module.exports = {
       SLCampaign.complete(300, "Clean");
       return document.querySelector(".sl-unlocks").textContent;
     }, NEW);
-    assert.equal(ending, "Campaign complete. The Kittiwake is on the seabed.");
+    assert.equal(ending, "Campaign complete. The Kittiwake is on the seabed, but something on the island is still signalling.");
 
     assert.deepEqual(errors, []);
     await page.close();

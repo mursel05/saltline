@@ -6,11 +6,11 @@ A first-person shooter that runs in your browser. No download and no account.
 
 ![The container yard at dawn](docs/screenshots/yard.jpg)
 
-Saltline Terminal's security AI has locked down the port and turned its machines on the night crew. You are sent in alone to cut its signal, get the survivors out and reach the boat.
+Saltline Terminal's security AI has locked down the port and turned its machines on the night crew. You are sent in alone to cut its signal and get the survivors out. When it escapes to a cargo ship, you go after it.
 
 ## What's in it
 
-- **Campaign:** 13 operations in four acts and a finale. You cut relays, rescue people, defuse charges, escort cargo and fight two bosses.
+- **Campaign:** 13 operations in four acts, first in the port and then on the ship. You cut relays, rescue people, defuse charges, escort cargo and fight two bosses.
 - **Two places to fight in:** a container yard, and a cargo ship at sea with cabins, stairs and a bridge you can walk through.
 - **Holdout:** endless waves on the yard or the ship, with a boss every fifth wave and a best score for each.
 - **10 guns:** seven primaries and three sidearms, including two rifles with magnifying scopes. You unlock them by clearing operations.
@@ -19,7 +19,7 @@ Saltline Terminal's security AI has locked down the port and turned its machines
 
 | | |
 |---|---|
-| ![Between the containers on the cargo ship](docs/screenshots/ship.jpg) | ![The Mastiff, a boss, on the ship](docs/screenshots/boss.jpg) |
+| ![Between the containers on the cargo ship](docs/screenshots/ship.jpg) | ![The Mastiff, a boss, in the container yard](docs/screenshots/boss.jpg) |
 
 ## Controls
 
