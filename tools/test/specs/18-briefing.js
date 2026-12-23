@@ -14,7 +14,7 @@ const EXPECTED = {
   passenger: ["1"],
   "bad-cargo": ["1", "1", "2"],
   "dead-drift": ["1", "1", "1"],
-  "sink-the-signal": ["1", "1", "2"],
+  "sink-the-signal": ["1", "1", "1", "2", "3"],
 };
 
 module.exports = {

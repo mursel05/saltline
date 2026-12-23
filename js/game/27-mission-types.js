@@ -514,6 +514,7 @@ var SLMissionTypes = (() => {
 
   function chargeModel() {
     const g = new T.Group();
+    g.name = "charge";
     const dark = P.mat("steel_dark", 0x3d4146);
     const gun = P.mat("gunmetal", 0x2a2d31);
     const red = P.mat("paint_red", 0xa02a20);
@@ -546,6 +547,18 @@ var SLMissionTypes = (() => {
       );
     P.label("DANGER", 0.5, g, 0, 0.21, 0.315, 0, "red");
     return { group: g, light, lightMat, screen, screenMat };
+  }
+
+  function detonatorModel() {
+    const g = new T.Group();
+    g.name = "detonator";
+    const bare = P.mat("steel_bare", 0xb4b8bb);
+    P.box(0.34, 0.3, 0.26, P.mat("paint_red", 0xa02a20), g, 0, 0.15, 0);
+    P.box(0.36, 0.05, 0.28, P.mat("hazard_stripes", 0xd29a17), g, 0, 0.29, 0);
+    P.cylY(0.014, 0.014, 0.22, bare, g, 0, 0.42, 0, 8);
+    P.box(0.26, 0.035, 0.035, bare, g, 0, 0.53, 0);
+    P.mesh(new T.SphereGeometry(0.02, 8, 6), P.glow(0xff2a1a, 10), g, 0.12, 0.33, 0.09);
+    return g;
   }
 
   function defuse(spec) {
@@ -1067,5 +1080,5 @@ var SLMissionTypes = (() => {
 
   const api = () => k.api;
 
-  return { create, shootables };
+  return { create, shootables, chargeModel, detonatorModel };
 })();

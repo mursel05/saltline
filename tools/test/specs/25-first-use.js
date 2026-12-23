@@ -64,6 +64,24 @@ async function shadersCompiledInPlay(page) {
       SLBosses.reset && SLBosses.reset();
     }
 
+    const sceneSteps = async (id, steps) => {
+      T.start(id);
+      T.god();
+      while (SLMissions.active) SLMissions.debugSkip();
+      G.enemies.clear();
+      const { x, z } = G.level.extraction.pos;
+      T.place(x - 1, 0, z);
+      T.sim(4);
+      const played = SLScenes.active;
+      for (const step of steps) {
+        T.sim(step);
+        await check(`${id} scene`, 3);
+      }
+      SLScenes.skip();
+      return played;
+    };
+    const scenes = [await sceneSteps("black-water", [10, 100])];
+
     await T.start("dead-drift");
     for (const p of G.renderer.info.programs) seen.add(p.cacheKey);
     T.place(35, 0, 4.6);
@@ -83,7 +101,8 @@ async function shadersCompiledInPlay(page) {
     SLIsland.signal(true);
     await check("island signal", 3);
     const island = { amount: SLIsland.amount, shown: G.scene.getObjectByName("island").visible };
-    return { loaded, island, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
+    scenes.push(await sceneSteps("sink-the-signal", [12, 40, 60, 90]));
+    return { loaded, island, scenes, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
   });
 }
 
@@ -101,8 +120,9 @@ module.exports = {
       assert.equal(r.depthFirst, depthFirst, `${device}: depth pass`);
       assert.equal(r.late, "", `${device}: shaders compiled during play, which freezes the game`);
       assert.deepEqual(r.island, { amount: 1, shown: true }, `${device}: the reveal did not play`);
+      assert.deepEqual(r.scenes, ["departure", "sinking"], `${device}: a scene did not play`);
       assert.deepEqual(errors, []);
-      notes.push(`${device}: ${r.loaded} shaders ready after loading, none compiled in a fight or while the island appears`);
+      notes.push(`${device}: ${r.loaded} shaders ready after loading, none compiled in a fight while the island appears or in a scene`);
       await page.close();
     }
 

@@ -287,7 +287,6 @@ const driftHelpers = () => {
 
 async function deadDrift(page) {
   await page.evaluate(driftHelpers);
-  await page.evaluate(() => T.start("dead-drift"));
   const { start, defused, waiting, half, paused, end } = await page.evaluate(() => {
     const G = __G;
     T.start("dead-drift");
@@ -338,6 +337,156 @@ async function deadDrift(page) {
   assert.match(expired.reason, /scuttling charge/);
 }
 
+const signalHelpers = () => {
+  const G = __G;
+  const props = () => G.scene.getObjectByName("mission-props").children;
+  const blasts = [];
+  G.events.on("explosion", ({ pos }) => blasts.push({ at: pos.clone(), player: G.player.pos.clone() }));
+  window.signal = {
+    blasts,
+    charges: () => props().filter((o) => o.name === "charge" && o.visible).map((o) => o.position.toArray().map((v) => +v.toFixed(1))),
+    look: () => ({
+      text: SLMissions.text,
+      lean: SLShip.lean,
+      roll: SLShip.view(G, -Math.PI / 2, 0).roll,
+      state: G.game.state,
+      reason: SLCampaign.deadReason,
+      bar: !!document.querySelector(".sl-bar.escape"),
+    }),
+    quiet() {
+      G.enemies.clear();
+      G.game.run.queue.length = 0;
+    },
+    pass(secs) {
+      for (let t = 0; t < secs; t += 0.05) {
+        signal.quiet();
+        T.sim(1);
+      }
+      return signal.look();
+    },
+    toEscape() {
+      T.start("sink-the-signal");
+      while (SLMissions.taskType !== "escape") SLMissions.debugSkip();
+      signal.light();
+    },
+    light() {
+      signal.quiet();
+      T.holdAt(T.marker("detonator").pos, 1.6);
+    },
+    killBoss() {
+      const boss = SLBosses.list[0];
+      for (let i = 0; i < 400 && boss.state === "intro"; i++) boss._update(0.05);
+      for (let i = 0; i < 40 && boss.alive; i++) {
+        boss.shield = false;
+        boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
+      }
+      T.tick(2);
+      return { kind: boss.kind, alive: boss.alive };
+    },
+    sprint(points) {
+      const { update } = G.player;
+      let frames = 0;
+      G.player.update = function (dt) {
+        frames++;
+        return update.call(this, dt);
+      };
+      const missed = T.stride(points, { sprint: true }).findIndex((p) => !p.there);
+      G.player.update = update;
+      return { missed, secs: frames / 60 };
+    },
+  };
+};
+
+async function sinkTheSignal(page) {
+  await page.evaluate(signalHelpers);
+  const r = await page.evaluate((route) => {
+    const G = __G;
+    T.start("sink-the-signal");
+    const sites = SLMissions.markers().map((m) => m.pos.clone());
+    const out = { first: { ...signal.look(), charges: signal.charges(), island: SLIsland.amount } };
+    signal.blasts.length = 0;
+    for (const pos of sites) {
+      T.god();
+      signal.quiet();
+      T.holdAt(pos, 1.9);
+    }
+    out.planted = { count: signal.charges().length, explosions: signal.blasts.length, places: signal.charges() };
+    out.boss = signal.killBoss();
+    out.afterBoss = signal.look();
+    signal.light();
+    out.lit = { ...signal.look(), markers: SLMissions.markers().map((m) => m.label), charges: signal.charges().length };
+    const { maxHealth } = G.player;
+    const [startX, startZ] = SLShip.SPOTS.controlRoom;
+    T.place(startX, 0, startZ);
+    out.run = signal.sprint(route);
+    T.place(startX, 0, startZ);
+    signal.blasts.length = 0;
+    G.player.invulnerable = false;
+    G.player.health = maxHealth;
+    const barrels = G.explosives.count();
+    out.half = signal.pass(18);
+    G.sway = false;
+    out.still = signal.look();
+    G.sway = true;
+    G.game.pause();
+    out.paused = signal.pass(5);
+    G.game.resume();
+    T.place(15, 0, 1);
+    out.end = signal.pass(18);
+    out.unhurt = G.player.health === maxHealth && G.explosives.count() === barrels;
+    out.blasts = signal.blasts.map(({ at, player }) => ({
+      away: Math.hypot(at.x - player.x, at.z - player.z),
+      ahead: at.x - player.x,
+      height: at.y,
+    }));
+    const { x, z } = G.level.extraction.pos;
+    T.place(x - 1, 0, z);
+    T.sim(1);
+    out.left = signal.look();
+    SLScenes.stop();
+
+    signal.toEscape();
+    const text = SLMissions.text;
+    out.late = signal.pass(41);
+    out.late.was = text;
+    T.start("sink-the-signal");
+    out.restarted = { ...signal.look(), charges: signal.charges().length };
+    signal.toEscape();
+    out.before = signal.pass(10);
+    G.game.pause();
+    document.querySelector('.m-screen[data-s="paused"] [data-act="totitle"]').click();
+    out.quit = signal.look();
+    return out;
+  }, [[-21.5, 0], [-17.2, 0], [-17.2, 3.2], [-10, 3.2], [-1.5, 2.6], [6, 2.6], [9, 3.1], [14.4, 3.1], [16, 0.4], [24, 1.4], [30, 4.6], [33, 5.4], [36, 5.2]]);
+  const { first, planted, boss, afterBoss, lit, run, half, still, paused, end, left, late, restarted, before, quit } = r;
+  assert.equal(first.text, "Plant the charges in the hull (0/3)");
+  assert.deepEqual([first.charges, first.island], [[], 1]);
+  assert.equal(planted.count, 3);
+  assert.equal(planted.explosions, 0);
+  assert.ok(planted.places.every(([, y]) => y < 0.6), `a charge is not on the ground floor: ${JSON.stringify(planted.places)}`);
+  assert.deepEqual(boss, { kind: "albatross", alive: false });
+  assert.equal(afterBoss.text, "Light the fuses in the control room");
+  assert.match(lit.text, /^Get to the bow ladder — \d+s$/);
+  assert.deepEqual([lit.bar, lit.markers, lit.charges], [true, ["Ladder"], 3]);
+  assert.equal(run.missed, -1, "the way to the ladder is blocked");
+  assert.ok(run.secs > 5 && run.secs < 20, `the run takes ${run.secs} s`);
+  assert.ok(half.lean > 0 && end.lean > half.lean);
+  assert.ok(end.lean <= 7 && half.roll < 0 && end.roll < half.roll, "the view does not lean to starboard");
+  assert.equal(still.roll, 0);
+  assert.deepEqual([paused.text, paused.lean], [half.text, half.lean], "pausing does not stop the countdown");
+  assert.ok(r.blasts.length >= 9, `${r.blasts.length} explosions in 36 s`);
+  assert.ok(r.blasts.every((b) => b.away >= 8 && b.ahead < 0), `an explosion is close or in the way: ${JSON.stringify(r.blasts)}`);
+  assert.equal(r.unhurt, true, "the explosions hurt the player or set off barrels");
+  assert.deepEqual([left.state, left.lean, left.bar], ["scene", 0, false]);
+  assert.equal(late.state, "dead");
+  assert.match(late.reason, /went down with the ship/);
+  assert.equal(restarted.lean, 0);
+  assert.deepEqual([restarted.bar, restarted.text, restarted.charges], [false, first.text, 0]);
+  assert.ok(before.lean > 1 && before.bar);
+  assert.deepEqual([quit.lean, quit.bar], [0, false], "quitting leaves the ship leaning");
+  return run.secs;
+}
+
 async function islandStaysOutOfOtherRuns(page) {
   const seen = await page.evaluate(() => {
     const G = __G;
@@ -368,12 +517,16 @@ async function islandStaysOutOfOtherRuns(page) {
   assert.deepEqual(seen.after, { "quiet-boarding": 0, holdout: 0, death: 0, quit: 0 });
 
   const yard = await page.evaluate(async () => {
+    signal.toEscape();
+    const leaning = signal.pass(10).lean;
     await SLAreas.ensure("yard");
-    const swapped = drift.look();
+    const swapped = { ...drift.look(), leaning, lean: SLShip.lean, bar: signal.look().bar };
     T.start("first-light");
     return { swapped, amount: drift.pass(1).island };
   });
   assert.deepEqual([yard.swapped.island, yard.swapped.shown, yard.amount], [0, false, 0], "the island follows the player to the yard");
+  assert.ok(yard.swapped.leaning > 1);
+  assert.deepEqual([yard.swapped.lean, yard.swapped.bar], [0, false], "an area swap leaves the escape running");
 }
 
 async function islandModel(page) {
@@ -427,9 +580,10 @@ module.exports = {
     await badCargo(page);
     await deadDrift(page);
     await islandModel(page);
+    const secs = await sinkTheSignal(page);
     await islandStaysOutOfOtherRuns(page);
     assert.deepEqual(errors, []);
     await page.close();
-    return ["the quay hold waits for Ilya, then sends waves until the engine is warm", "both docks in the lanes can be passed, wrecked and walked over, and leave no trace in the enemy grid", "three charges on the ground floor, then the island fades in over 8 s and leaves no trace in the next run", "earned gun credit is a whole number and counts in the unlock text"];
+    return ["the quay hold waits for Ilya, then sends waves until the engine is warm", "both docks in the lanes can be passed, wrecked and walked over, and leave no trace in the enemy grid", "three charges on the ground floor, then the island fades in over 8 s and leaves no trace in the next run", `the charges, the Albatross and the escape: ${secs.toFixed(1)} s at a sprint from the control room to the ladder`, "earned gun credit is a whole number and counts in the unlock text"];
   },
 };

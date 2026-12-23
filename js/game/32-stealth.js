@@ -1,5 +1,5 @@
 const SLStealth = (() => {
-  const LOUD = new Set(["elim", "boss", "nests", "payload"]);
+  const LOUD = new Set(["elim", "boss", "nests", "payload", "escape"]);
   const SPEC = {
     hound: { range: 25, cone: 125, time: 0.75, report: 2.8 },
     gull: { range: 30, cone: 150, time: 0.9, report: 1.9 },
@@ -44,7 +44,7 @@ const SLStealth = (() => {
   const op = () => SLOperations.current;
   const quiet = () => phase === "quiet";
   const supports = (o) => !LOUD.has((SLOperations.tasksOf(o)[0] || {}).type);
-  const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => LOUD.has(t.type) || t.type === "charges" || t.type === "recon");
+  const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => LOUD.has(t.type) || (t.type === "charges" && !t.arm) || t.type === "recon");
 
   function init(game) {
     n = game;

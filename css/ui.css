@@ -395,6 +395,8 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
 .sl-bar.boss.shielded i { filter: saturate(.35) brightness(.8); }
 .sl-bar.hostage i { background: #6fd38a; }
 .sl-bar.uplink i { background: #6cc4ff; }
+.sl-bar.escape span { font: 700 15px/1 var(--f-display); letter-spacing: .16em; color: var(--alarm); }
+.sl-bar.escape i { background: var(--alarm); }
 
 .h-cm.task, .h-wm.task { color: #6cc4ff; }
 .h-cm.hostage, .h-wm.hostage { color: #6fd38a; }
@@ -483,7 +485,7 @@ kbd { display: inline-block; font: 500 10px/1 var(--f-mono); color: var(--bone);
   .sl-gun-note { display: none; }
   .sl-opc { padding: 6px 10px; }
 }
-.sl-bar.boss span { align-self: center; background: rgba(11, 13, 15, .6); padding: 5px 12px 4px; }
+.sl-bar.boss span, .sl-bar.escape span { align-self: center; background: rgba(11, 13, 15, .6); padding: 5px 12px 4px; }
 .t-lean { width: 52px; height: 52px; bottom: calc(210px + var(--sab)); font-size: 18px; }
 .t-leanL { left: calc(18px + var(--sal)); }
 .t-leanR { left: calc(80px + var(--sal)); }

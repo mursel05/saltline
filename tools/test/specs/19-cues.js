@@ -29,12 +29,12 @@ module.exports = {
     assert.equal(synth.loop.secs, 20, "the boss loop must be exactly eight bars");
     assert.ok(synth.loop.rms > 0.06 && synth.loop.rms < synth.drums.rms * 1.3, `boss loop level ${synth.loop.rms}, drums ${synth.drums.rms}`);
     assert.ok(synth.loop.seam < 0.1, `click at the loop point: ${synth.loop.seam}`);
-    assert.equal(synth.rest.length, 16, "one cue, and five words for each of the three hostages");
+    assert.equal(synth.rest.length, 17, "two cues, and five words for each of the three hostages");
     for (const s of [synth.loop, ...synth.rest]) {
       assert.equal(s.bad, 0, `${s.name} has invalid samples`);
       assert.ok(s.rms > 0.01 && s.peak <= 1, `${s.name}: rms ${s.rms}, peak ${s.peak}`);
     }
-    notes.push(`boss loop ${synth.loop.secs} s at ${synth.loop.rms} RMS (drums ${synth.drums.rms}), 1 cue, 15 voice clips`);
+    notes.push(`boss loop ${synth.loop.secs} s at ${synth.loop.rms} RMS (drums ${synth.drums.rms}), 2 cues, 15 voice clips`);
 
     await page.mouse.click(5, 5);
     await page.waitForFunction(() => __G.audio.music && K6 && __G.audio.ready, null, { timeout: 60000 });

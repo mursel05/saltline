@@ -84,6 +84,7 @@ const SLBriefing = (() => {
       { x: t.from[0], z: t.from[1], to: t.to },
       { x: t.to[0], z: t.to[1] },
     ],
+    escape: (t) => [{ x: SLShip.LADDER.x, z: SLShip.LADDER.z, to: t.pos }],
   };
 
   function pins(op) {

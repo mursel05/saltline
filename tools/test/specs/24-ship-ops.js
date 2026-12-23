@@ -120,25 +120,34 @@ const passenger = (toTheBow) => {
 
 const sinkTheSignal = () => {
   const G = __G;
-  const gens = SLMissions.markers().filter((m) => m.id.startsWith("gen")).map((m) => m.pos.clone());
-  const out = { gens: gens.map((p) => p.toArray().map((v) => +v.toFixed(1))) };
-  T.place(gens[0].x, 2.9, gens[0].z);
+  const sites = SLMissions.markers().filter((m) => m.id.startsWith("charge")).map((m) => m.pos.clone());
+  const out = { sites: sites.map((p) => p.toArray().map((v) => +v.toFixed(1))) };
+  T.place(sites[0].x, 2.9, sites[0].z);
   T.god();
   T.sim(2);
   out.through = !!SLMissions.prompt;
-  out.planted = gens.map((p) => {
-    const before = T.marker("gen").id;
+  out.planted = sites.map((p) => {
+    const before = T.marker("charge").id;
     const [dx, dz] = [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].find(([x, z]) => G.physics.nav.isWalkable(p.x + x, p.z + z));
     T.place(p.x + dx, 0, p.z + dz);
     S.quell();
     S.hold(p, 2);
-    const next = T.marker("gen");
+    const next = T.marker("charge");
     return !next || next.id !== before;
   });
   T.place(0, 0, 0);
   for (let i = 0; i < 80 && !SLBosses.list[0]; i++) (S.quell(), T.sim(4));
-  const boss = SLBosses.list[0];
-  out.boss = boss && boss.kind;
+  const kill = (boss) => {
+    for (let i = 0; i < 400 && boss.state === "intro"; i++) boss._update(0.05);
+    for (let i = 0; i < 40 && boss.alive; i++) {
+      boss.shield = false;
+      boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
+    }
+  };
+  out.boss = SLBosses.list[0] && SLBosses.list[0].kind;
+  kill(SLBosses.list[0]);
+  G.enemies.clear();
+  const boss = SLBosses.spawn("mastiff", [27, 2.6], { yaw: -1.6 });
   T.place(14.4, 0, 0);
   const start = boss.pos.clone();
   const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -158,10 +167,17 @@ const sinkTheSignal = () => {
     (boss.pos.y < -0.1 || !SLShip.shape.groundAt(boss.pos.x, boss.pos.z)) && outside++;
   }
   Object.assign(out, { farthest: +farthest.toFixed(1), roamed: +roamed.toFixed(1), attacks, outside });
-  for (let i = 0; i < 40 && boss.alive; i++) boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
+  kill(boss);
   S.quell();
-  T.sim(20);
-  return { ...out, state: S.leave(), ...S.report() };
+  T.sim(4);
+  const detonator = T.marker("detonator").pos;
+  T.place(detonator.x, 0, detonator.z + 0.8);
+  S.hold(detonator, 1.7);
+  out.escape = SLMissions.text;
+  out.scene = S.leave();
+  T.sim(11);
+  SLScenes.skip();
+  return { ...out, state: G.game.state, ...S.report() };
 };
 
 async function playAct(browser) {
@@ -189,11 +205,13 @@ async function playAct(browser) {
   assert.deepEqual(escort.off, [], "the hostage leaves the deck");
 
   const signal = played["sink-the-signal"];
-  assert.equal(signal.gens.length, 2);
-  assert.ok(signal.gens.every(([, y]) => y < 1), `a generator stands at ${JSON.stringify(signal.gens)}`);
+  assert.equal(signal.sites.length, 3);
+  assert.ok(signal.sites.every(([, y]) => y < 1), `a charge goes to ${JSON.stringify(signal.sites)}`);
   assert.equal(signal.through, false, "charges can be planted through the floor above");
-  assert.deepEqual(signal.planted, [true, true]);
-  assert.equal(signal.boss, "mastiff");
+  assert.deepEqual(signal.planted, [true, true, true]);
+  assert.equal(signal.boss, "albatross");
+  assert.match(signal.escape, /^Get to the bow ladder/);
+  assert.equal(signal.scene, "scene");
   assert.ok(signal.roamed > 3, `the Mastiff stays within ${signal.roamed} m of where it lands`);
   assert.ok(signal.farthest < 22, `the Mastiff loses the player: ${signal.farthest} m away`);
   assert.ok(signal.attacks >= 5, `the Mastiff attacks only ${signal.attacks} times in 40 s`);

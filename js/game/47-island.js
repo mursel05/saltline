@@ -118,6 +118,7 @@ const SLIsland = (() => {
     rim.forEach((corner, i) => glow.triangle(center, corner, rim[(i + 1) % rim.length]));
     const mesh = glow.mesh("signal");
     mesh.position.set(x - 1, y, z);
+    mesh.renderOrder = 1;
     mesh.visible = !1;
     return mesh;
   }

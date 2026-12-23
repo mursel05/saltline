@@ -232,6 +232,89 @@ async function otherWaysOut(page, errors) {
   assert.deepEqual([swapped.after.active, swapped.after.boat.z, swapped.after.ropes], [null, 21, true], "an area swap leaves the boat at sea");
 }
 
+async function sinking(page) {
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const box = new G.THREE.Box3();
+    const parts = () => [G.level.root, G.explosives.root];
+    const props = G.scene.getObjectByName("mission-props");
+    const lamp = G.scene.getObjectByName("island").getObjectByName("signal");
+    const ship = () => ({
+      places: parts().map((o) => [...o.position.toArray(), ...o.rotation.toArray().slice(0, 3)]),
+      sea: G.ground.rain.material.uniforms.uLand.value.toArray(),
+      signal: lamp.visible,
+      lean: SLShip.lean,
+      lit: G.explosives.items.filter((b) => b.fuse >= 0).length,
+    });
+    const look = () => {
+      const { active, hud, gun, enemies, state } = S.look();
+      const tops = parts().map((o) => (o.updateMatrixWorld(true), box.setFromObject(o, true).max.y));
+      const [stern, bow] = [-41, 43].map((x) => G.level.root.localToWorld(new G.THREE.Vector3(x, 0, 0)).y);
+      return { ...ship(), active, hud, gun, enemies, state, tops, stern, bow, props: props.children.length, facing: G.camera.getWorldDirection(new G.THREE.Vector3()).x };
+    };
+    const begin = () => {
+      S.toExit("sink-the-signal");
+      SLPickups.drop("ammo", G.player.pos.clone(), 5);
+      S.board();
+    };
+    SLCampaign.state.open.push("quiet-boarding", "sink-the-signal");
+    await SLAreas.ensure("ship");
+    T.start("quiet-boarding");
+    const out = { before: ship(), below: SLShip.shape.seaY };
+    begin();
+    out.start = look();
+    T.sim(120);
+    out.half = look();
+    T.sim(60);
+    out.gone = look();
+    out.blinks = 0;
+    let on = false;
+    for (let i = 0; i < 58; i++) {
+      T.sim(1);
+      lamp.visible && !on && out.blinks++;
+      on = lamp.visible;
+    }
+    out.last = look();
+    T.sim(4);
+    out.after = { ...ship(), state: G.game.state };
+    out.skipped = [12, 70, 150, 206].map((steps) => {
+      begin();
+      T.sim(steps);
+      const playing = SLScenes.active;
+      SLScenes.skip();
+      return { playing, ...ship() };
+    });
+    begin();
+    T.sim(150);
+    T.start("quiet-boarding");
+    const { pos } = G.level.playerStart;
+    T.place(pos.x, 0, pos.z);
+    const [walked] = T.stride([[-31.8, 0]]);
+    out.replay = { ...ship(), there: walked.there, low: walked.low };
+    return out;
+  });
+  const { before, start, half, gone, last, after, replay } = r;
+  assert.equal(start.active, "sinking");
+  for (const seen of [start, half, gone]) assert.deepEqual([seen.hud, seen.gun, seen.enemies, seen.props], [false, false, 0, 0], "HUD, gun, enemies or charges are still there");
+  assert.deepEqual(start.sea, before.sea, "the sea closes before the ship sinks");
+  assert.ok(half.tops[0] < start.tops[0], "the ship does not go down");
+  assert.ok(half.stern < half.bow - 5, "the ship does not sink stern first");
+  assert.ok(gone.tops.every((y) => y < r.below - 1), `something is still above the water: ${gone.tops}`);
+  assert.ok(half.sea[1] <= half.sea[0], "the sea keeps a hole in the shape of the hull");
+  assert.ok(start.facing < 0 && last.facing > 0.9, "the camera does not turn to the island");
+  assert.equal(r.blinks, 3);
+  const { state, ...restored } = after;
+  assert.equal(state, "complete");
+  assert.deepEqual(restored, before, "the ship or the sea is not back");
+  for (const { playing, ...rest } of r.skipped) {
+    assert.equal(playing, "sinking");
+    assert.deepEqual(rest, before, "skipping leaves the ship or the sea changed");
+  }
+  const { there, low, ...again } = replay;
+  assert.deepEqual(again, before);
+  assert.ok(there && low > -0.1, "a replay does not start on a walkable deck");
+}
+
 async function lateShaders(page) {
   return page.evaluate(async () => {
     const G = __G;
@@ -343,9 +426,10 @@ module.exports = {
     await skipping(page);
     assert.deepEqual(errors, []);
     await otherWaysOut(page, errors);
+    await sinking(page);
     assert.deepEqual(errors, []);
     await page.close();
     await phone(browser);
-    return ["the boat leaves, the result is saved first and everything returns to its place", "keys, taps and controller buttons skip without reaching the results"];
+    return ["the boat leaves, the result is saved first and everything returns to its place", "the ship goes down stern first, the island signals three times and a replay starts on deck", "keys, taps and controller buttons skip without reaching the results"];
   },
 };

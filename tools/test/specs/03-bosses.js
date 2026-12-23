@@ -1,15 +1,6 @@
 const assert = require("assert/strict");
 const { openGame } = require("../harness");
 
-function finishWithMastiff() {
-  while (SLMissions.taskType && SLMissions.taskType !== "boss") SLMissions.debugSkip();
-  const B = SLBosses.list[0];
-  for (let i = 0; i < 400 && B.state === "intro"; i++) B._update(0.05);
-  for (let i = 0; i < 40 && B.alive; i++) B.damage(B.maxHp * 0.2, B.pos.clone(), new __G.THREE.Vector3(0, 0, -1), "weak");
-  SLMissions.update(0.1);
-  return { kind: B.kind, alive: B.alive, allCut: __G.game.run.allCut };
-}
-
 function simulate([px, pz, seconds, summon]) {
   const G = __G;
   const P = G.player;
@@ -73,6 +64,7 @@ module.exports = {
     const cases = [
       { op: "saltline-zero", args: [13, -2, 45], expect: ["walk", "mortar-wind"], shield: false, next: "payload" },
       { op: "saltline-zero", args: [-32, 6, 45, "albatross"], expect: ["assault", "vent"], shield: true },
+      { op: "sink-the-signal", args: [16, 0.4, 45], expect: ["assault", "vent"], shield: true, next: "escape" },
     ];
     for (const c of cases) {
       await page.evaluate((id) => T.start(id), c.op);
@@ -89,9 +81,6 @@ module.exports = {
       if (c.shield) assert.ok(r.blocked > 0, "albatross shield never blocked damage");
       notes.push(`${r.kind}: states ${r.states.join(",")} · dealt ${r.dmg} · hits landed ${r.landed}, blocked ${r.blocked}`);
     }
-    await page.evaluate(() => T.start("sink-the-signal"));
-    await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
-    assert.deepEqual(await page.evaluate(finishWithMastiff), { kind: "mastiff", alive: false, allCut: true }, "mastiff death did not finish the op");
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

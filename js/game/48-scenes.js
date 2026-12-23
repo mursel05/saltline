@@ -201,3 +201,124 @@ SLScenes.register(
     };
   })(),
 );
+
+SLScenes.register(
+  "sinking",
+  (() => {
+    const SECONDS = 12;
+    const EYE = { x: 58, z: 52, above: 2.2 };
+    const SHIP = { x: 2, y: 3, z: 0 };
+    const LANTERN = { x: 640, y: 44, z: -57 };
+    const FOV = { ship: 44, island: 30 };
+    const SINK = { from: 3, until: 9, depth: 36, drop: 1.7, pitch: 0.36, list: 0.12, listMore: 0.2 };
+    const TURN = { from: 8.8, until: 10.2 };
+    const BLINK = { from: 10, every: 0.45, lit: 0.27, times: 3 };
+    const BLASTS = [
+      { at: 0.7, x: -30, size: 2.6 },
+      { at: 1.6, x: -4, size: 3 },
+      { at: 2.5, x: 26, size: 3.4 },
+    ];
+    const GROANS = [3.1, 4.7, 6.2, 7.4];
+    const GROAN_AT = new K(10, -4, 14);
+    const FOAM = { every: 0.06, until: 9.6, count: 2, life: 2.6, rise: 0.1, alpha: 0.4, color: [0.66, 0.71, 0.74] };
+
+    const eye = new K();
+    const look = new K();
+    const spot = new K();
+    let sunk = null;
+    let clock = 0;
+    let lit = !1;
+
+    const part = (from, until, time) => Math.min(1, Math.max(0, (time - from) / (until - from)));
+    const ease = (k) => k * k * (3 - 2 * k);
+    const mix = (a, b, k) => a + (b - a) * k;
+    const passed = (at, time) => clock < at && time >= at;
+
+    function closeSea({ ground }) {
+      const { shape } = SLShip;
+      ground.setArea("ship", { ...shape, land: { ...shape.land, maxX: shape.land.minX } });
+    }
+
+    function pose(time) {
+      const k = part(SINK.from, SINK.until, time);
+      const tip = ease(Math.min(1, k * 1.3));
+      for (const { object } of sunk) {
+        object.position.y = -SINK.depth * k ** SINK.drop;
+        object.rotation.set(SINK.list + SINK.listMore * tip, 0, SINK.pitch * tip);
+        object.updateMatrixWorld(!0);
+      }
+    }
+
+    function blast({ fx }, { x, size }) {
+      const { halfZ } = SLShip.shape.land;
+      fx.explosion(spot.set(x, -1.5, halfZ + 1), size);
+    }
+
+    function churn({ fx, physics }, time) {
+      const { minX, maxX, halfZ, stern } = SLShip.shape.land;
+      const { object } = sunk[0];
+      const { seaY } = physics.area;
+      for (let at = Math.ceil(clock / FOAM.every) * FOAM.every; at < time; at += FOAM.every) {
+        const waterline = (seaY - object.position.y) / Math.max(0.05, Math.sin(object.rotation.z));
+        const reach = Math.min(maxX, Math.max(minX, waterline)) + (Math.random() - 0.7) * 16;
+        const side = Math.random() < 0.75 ? 1 : -1;
+        spot.set(Math.max(minX, reach), seaY, side * (Math.min(halfZ, stern[0]) + Math.random() * 3));
+        fx.splash(spot, 1.6 + Math.random() * 1.6);
+        fx.smoke(spot, { ...FOAM, size: 2.4 + Math.random() * 2 });
+      }
+    }
+
+    function aim({ camera, ground, physics }, time) {
+      const { seaY } = physics.area;
+      const swell = ground.seaHeight(EYE.x, EYE.z) - seaY;
+      eye.set(EYE.x, seaY + EYE.above + swell, EYE.z);
+      const turn = ease(part(TURN.from, TURN.until, time));
+      const heading = (to) => Math.atan2(to.z - EYE.z, to.x - EYE.x);
+      const rise = (to) => Math.atan2(to.y - eye.y, Math.hypot(to.x - EYE.x, to.z - EYE.z));
+      const yaw = mix(heading(SHIP), heading(LANTERN), turn);
+      look.set(Math.cos(yaw), Math.tan(mix(rise(SHIP), rise(LANTERN), turn)), Math.sin(yaw));
+      camera.position.copy(eye);
+      camera.lookAt(look.add(eye));
+      SLScenes.setFov(mix(FOV.ship, FOV.island, turn));
+    }
+
+    function blink({ audio }, time) {
+      const beat = (time - BLINK.from) / BLINK.every;
+      const on = beat >= 0 && beat < BLINK.times && (beat % 1) * BLINK.every < BLINK.lit;
+      if (on === lit) return;
+      lit = on;
+      SLIsland.signal(on);
+      on && audio.play("cue_signal", { gain: 0.5 });
+    }
+
+    return {
+      seconds: SECONDS,
+      start({ level, explosives }) {
+        clock = 0;
+        lit = !1;
+        sunk = [level.root, explosives.root].filter(Boolean).map((object) => ({ object, position: object.position.clone(), rotation: object.rotation.clone() }));
+      },
+      frame(game, t) {
+        const time = t * SECONDS;
+        for (const b of BLASTS) passed(b.at, time) && blast(game, b);
+        for (const at of GROANS) passed(at, time) && game.audio.play("container_bang", { pos: GROAN_AT, gain: 1, pitch: 0.45 });
+        passed(SINK.from, time) && closeSea(game);
+        pose(time);
+        time > SINK.from && time < FOAM.until && churn(game, time);
+        aim(game, time);
+        blink(game, time);
+        clock = time;
+      },
+      end({ ground, explosives }) {
+        for (const { object, position, rotation } of sunk) {
+          object.position.copy(position);
+          object.rotation.copy(rotation);
+          object.updateMatrixWorld(!0);
+        }
+        ground.setArea("ship", SLShip.shape);
+        explosives.reset();
+        SLIsland.signal(!1);
+      },
+    };
+  })(),
+);

@@ -13,6 +13,10 @@ var SLMissions = (() => {
   let waiting = null;
   let colliders = [];
 
+  const ARM_SECONDS = 1.8;
+  const LIGHT_SECONDS = 1.5;
+  const BLAST = { every: 3, near: 10, far: 17, spread: 0.6, size: 1.2, barrel: 4.6, tries: 12 };
+
   const V3 = (x = 0, y = 0, z = 0) => new n.THREE.Vector3(x, y, z);
   const ground = (x, z, y = 2.4) => {
     try {
@@ -456,6 +460,7 @@ var SLMissions = (() => {
     },
 
     charges(spec) {
+      if (spec.arm) return armedCharges(spec);
       const gens = spec.targets.map(([x, z, r], i) => {
         const obj = prop("generator", x, z, r || 0, { solid: !0 });
         const light = new n.THREE.Mesh(new n.THREE.SphereGeometry(0.07, 8, 6), emissive(0xff2a1a, 9));
@@ -522,6 +527,8 @@ var SLMissions = (() => {
       }
     },
 
+    escape: escapeTask,
+
     boss(spec) {
       let boss = null;
       return {
@@ -539,6 +546,116 @@ var SLMissions = (() => {
       };
     },
   };
+
+  function armedCharges(spec) {
+    const place = `in the ${spec.unit || "hull"}`;
+    const sites = spec.targets.map(([x, z, rot = 0], i) => {
+      const y = ground(x, z);
+      const mark = beacon(0xffa040);
+      const model = SLMissionTypes.chargeModel().group;
+      mark.position.set(x, y, z);
+      model.position.copy(mark.position);
+      model.rotation.y = rot;
+      model.visible = !1;
+      root.add(mark, model);
+      return { i, mark, model, floor: y, pos: V3(x, y + 0.5, z), planted: !1 };
+    });
+    const open = () => sites.filter((s) => !s.planted);
+    function plant(site) {
+      site.planted = site.model.visible = !0;
+      site.mark.visible = !1;
+      const done = sites.length - open().length;
+      api.objectiveDone("charge", done, sites.length);
+      done < sites.length && api.wave(done - 1);
+    }
+    return {
+      spec,
+      text: () => `Plant the charges ${place} (${sites.length - open().length}/${sites.length})`,
+      start() {
+        api.radio(spec.radio || `Plant every charge ${place}. They stay cold until you light them.`, 4);
+      },
+      targets: () => open().map((s) => ({ key: "charge" + s.i, pos: s.pos, floor: s.floor, range: 2, hold: ARM_SECONDS, label: "Plant charge", done: () => plant(s) })),
+      update() {},
+      markers: () => open().map((s) => ({ id: "charge" + s.i, short: "C4", label: "Charge", pos: s.pos, kind: "task" })),
+      isDone: () => !open().length,
+      dispose() {},
+    };
+  }
+
+  function blastSpot() {
+    const { pos } = player();
+    const goal = api.boatPos();
+    const away = Math.atan2(pos.z - goal.z, pos.x - goal.x);
+    for (let i = 0; i < BLAST.tries; i++) {
+      const angle = away + (Math.random() * 2 - 1) * BLAST.spread;
+      const reach = BLAST.near + Math.random() * (BLAST.far - BLAST.near);
+      const at = V3(pos.x + Math.cos(angle) * reach, 0, pos.z + Math.sin(angle) * reach);
+      if (!n.physics.area.groundAt(at.x, at.z)) continue;
+      at.y = ground(at.x, at.z, 30) + 0.3;
+      if (!n.explosives.items.some((b) => b.alive && b.pos.distanceTo(at) < BLAST.barrel)) return at;
+    }
+    return null;
+  }
+
+  function escapeTask(spec) {
+    const [x, z] = spec.pos;
+    const at = V3(x, ground(x, z), z);
+    const detonator = SLMissionTypes.detonatorModel();
+    const mark = beacon(0xff3a22);
+    for (const o of [detonator, mark]) {
+      o.position.copy(at);
+      o.visible = !1;
+      root.add(o);
+    }
+    const { seconds } = spec;
+    let left = null;
+    let bar = null;
+    let blastT = 1;
+    const count = () => `${Math.max(0, Math.ceil(left))}s`;
+    function light() {
+      left = seconds;
+      mark.visible = !1;
+      bar = makeBar("escape");
+      api.warn(`Fuses lit — ${seconds} seconds`, 3);
+    }
+    return {
+      spec,
+      text: () => (left === null ? "Light the fuses in the control room" : `Get to the ${exit().name} — ${count()}`),
+      start() {
+        detonator.visible = mark.visible = !0;
+        api.radio(spec.radio || "Light the fuses, then run.", 4);
+      },
+      targets: () => (left === null ? [{ key: "detonator", pos: at, range: 1.9, hold: LIGHT_SECONDS, label: "Light the fuses", done: light }] : []),
+      update(dt) {
+        if (left === null) return;
+        left -= dt;
+        SLShip.lean = spec.lean * Math.min(1, 1 - left / seconds);
+        blastT -= dt;
+        if (blastT <= 0) {
+          blastT = BLAST.every * (0.85 + Math.random() * 0.3);
+          const spot = blastSpot();
+          spot && n.fx.explosion(spot, BLAST.size);
+        }
+        bar && bar.set(`Ship going down — ${count()}`, left / seconds);
+        api.setObjective(this.text());
+        left <= 0 && api.fail(spec.failText || "You ran out of time");
+      },
+      markers: () =>
+        left === null
+          ? [{ id: "detonator", short: "DT", label: "Detonator", pos: at, kind: "task" }]
+          : [{ id: "escape", short: "EX", label: exit().label, pos: api.boatPos(), kind: "extract" }],
+      isDone() {
+        const { pos, alive } = player();
+        const goal = api.boatPos();
+        return left > 0 && alive && dist2(pos, goal) < n.level.extraction.radius && Math.abs(pos.y - goal.y) < 3.5;
+      },
+      dispose() {
+        SLShip.lean = 0;
+        bar && bar.remove();
+        bar = null;
+      },
+    };
+  }
 
   function setCarry(c) {
     carry = c;
