@@ -324,6 +324,7 @@ function pT(n) {
       SLVariants.reset(),
       SLStealth.begin(!p()),
       SLMissions.reset(SLOperations.tasksOf(), p()),
+      SLIsland.begin(p() ? null : SLOperations.current.island),
       J(),
       o.setRelays && o.setRelays(0, g.relays.length),
       o.setTally && o.setTally(p() ? "Stand by" : g.relays.length ? null : SLOperations.current.name),
@@ -720,10 +721,11 @@ function pT(n) {
       a(n.enemies, "clear"), a(n.fx, "clear"), SLMissions.reset([], !0), SLPickups.clear(), SLThrow.clear(), SLVariants.clear());
   }
   function areaChanged() {
-    (H(), (F.t = 0));
+    (SLIsland.begin(), H(), (F.t = 0));
   }
   function ve() {
     (clearField(),
+      SLIsland.begin(),
       r.setGameplay && r.setGameplay(!1),
       r.exitLock(),
       a(n.audio, "setPaused", !1),
@@ -790,6 +792,7 @@ function pT(n) {
     SLOperations.update(n, Y, C.state, g) === "expired" &&
       i.alive &&
       (SLCampaign.setDeadReason(SLOperations.current.failText || "Time ran out"), (i.invulnerable = !1), i.damage(1e4, null, "fail"));
+    C.state !== "paused" && SLIsland.update(Y);
     switch (((E += Y), X(), C.state)) {
       case "title":
         return (Z(Y), !1);
@@ -854,6 +857,7 @@ function pT(n) {
   SLVariants.init(n);
   SLStealth.init(n);
   SLScenes.init(n);
+  SLIsland.init(n);
   SLMissions.bind(n, {
     relayText: () => {
       let Y = g.relays.length - g.cut;

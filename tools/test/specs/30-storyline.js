@@ -232,16 +232,204 @@ async function badCargo(page) {
   assert.deepEqual(await page.evaluate(() => cargo.around()), before.around, "a dock still blocks enemy paths after quitting");
 }
 
+const driftHelpers = () => {
+  const G = __G;
+  const BOW = [35, 4.6];
+  const box = new G.THREE.Box3();
+  window.drift = {
+    model: () => G.scene.children.find((o) => o.name === "island"),
+    outline: () => drift.model().getObjectByName("outline"),
+    size() {
+      drift.model().updateMatrixWorld(true);
+      box.setFromObject(drift.outline());
+      return { width: box.max.z - box.min.z, height: box.max.y, low: box.min.y, x: box.min.x, z: (box.max.z + box.min.z) / 2 };
+    },
+    look: () => ({ island: SLIsland.amount, shown: drift.model().visible, rain: G.ground.rainLevel, state: G.game.state }),
+    pass(secs) {
+      for (let t = 0; t < secs; t += 0.05) {
+        T.god();
+        T.sim(1);
+        G.ground.update(0.05);
+      }
+      return drift.look();
+    },
+    finishTasks() {
+      while (SLMissions.active) SLMissions.debugSkip();
+    },
+    atBow() {
+      T.place(BOW[0], 0, BOW[1]);
+      T.god();
+    },
+    revealed() {
+      T.start("dead-drift");
+      drift.atBow();
+      drift.finishTasks();
+      return drift.pass(8.2).island;
+    },
+    inTheWay() {
+      const eye = new G.THREE.Vector3(BOW[0], G.player.pos.y + 1.68, BOW[1]);
+      const ray = new G.THREE.Raycaster();
+      const { x, z, width, height, low } = drift.size();
+      const hits = [];
+      for (const side of [-0.4, -0.2, 0, 0.2, 0.4])
+        for (const y of [low + 2, height]) {
+          const dir = new G.THREE.Vector3(x, y, z + side * width).sub(eye).normalize();
+          ray.set(eye, dir);
+          ray.far = 100;
+          const wall = G.physics.raycast(eye, dir, 100);
+          wall && hits.push(`wall at ${side}`);
+          ray.intersectObject(G.level.root, true).length && hits.push(`mesh at ${side}`);
+        }
+      return hits;
+    },
+  };
+};
+
+async function deadDrift(page) {
+  await page.evaluate(driftHelpers);
+  await page.evaluate(() => T.start("dead-drift"));
+  const { start, defused, waiting, half, paused, end } = await page.evaluate(() => {
+    const G = __G;
+    T.start("dead-drift");
+    G.ground.update(0);
+    const { bombs } = SLMissions.current;
+    const out = { start: { timers: bombs.map((b) => b.t), floors: bombs.map((b) => b.m.group.position.y), island: SLIsland.amount } };
+    out.start.rain = drift.pass(4).rain;
+    out.waiting = drift.look();
+    for (const { pos } of bombs) {
+      T.god();
+      T.holdAt(pos, 3.4);
+    }
+    out.defused = bombs.map((b) => b.state);
+    drift.atBow();
+    out.half = drift.pass(4);
+    G.game.pause();
+    out.paused = drift.pass(1);
+    G.game.resume();
+    T.sim(1);
+    const { x, z } = G.level.extraction.pos;
+    T.place(x - 1, 0, z);
+    out.end = drift.pass(8);
+    return out;
+  });
+  assert.deepEqual(start.timers, [70, 130, 190]);
+  assert.ok(start.floors.every((y) => y < 0.6), `a charge is not on the ground floor: ${start.floors}`);
+  assert.equal(start.island, 0);
+  assert.deepEqual([waiting.island, waiting.shown], [0, false], "the island shows before the charges are safe");
+  assert.deepEqual(defused, ["safe", "safe", "safe"]);
+  assert.ok(half.shown && half.island > 0.4 && half.island < 0.6, `${half.island} of the island after half the time`);
+  assert.ok(half.rain < start.rain && half.rain > end.rain, "the rain does not ease off with the reveal");
+  assert.equal(paused.island, half.island, "the reveal goes on while the game is paused");
+  assert.equal(end.island, 1);
+  assert.ok(end.rain < start.rain);
+  assert.ok(Math.abs(end.rain - 0.05) < 0.02, `the rain ends at ${end.rain}`);
+  assert.equal(end.state, "complete");
+
+  const expired = await page.evaluate(() => {
+    T.start("dead-drift");
+    const restart = { ...drift.look(), rain: drift.pass(6).rain };
+    SLMissions.current.bombs[0].t = 0.05;
+    T.sim(3);
+    return { restart, reason: SLCampaign.deadReason, state: __G.game.state };
+  });
+  assert.deepEqual([expired.restart.island, expired.restart.shown], [0, false], "a restart keeps the island");
+  assert.ok(Math.abs(expired.restart.rain - start.rain) < 0.03, `a restart rains ${expired.restart.rain} instead of ${start.rain}`);
+  assert.equal(expired.state, "dead");
+  assert.match(expired.reason, /scuttling charge/);
+}
+
+async function islandStaysOutOfOtherRuns(page) {
+  const seen = await page.evaluate(() => {
+    const G = __G;
+    const out = { full: [], after: {} };
+    const after = (name, act) => {
+      out.full.push(drift.revealed());
+      act();
+      out.after[name] = SLIsland.amount;
+    };
+    after("quiet-boarding", () => T.start("quiet-boarding"));
+    after("holdout", () => {
+      SLCampaign.state.holdoutArea = "ship";
+      G.game.start({ skipIntro: true, mode: "holdout" });
+    });
+    after("death", () => {
+      G.player.invulnerable = false;
+      G.player.damage(1e4, null, "fail");
+      T.sim(40);
+    });
+    after("quit", () => {
+      G.game.pause();
+      document.querySelector('.m-screen[data-s="paused"] [data-act="totitle"]').click();
+    });
+    out.full.push(drift.revealed());
+    return out;
+  });
+  assert.deepEqual(seen.full, [1, 1, 1, 1, 1]);
+  assert.deepEqual(seen.after, { "quiet-boarding": 0, holdout: 0, death: 0, quit: 0 });
+
+  const yard = await page.evaluate(async () => {
+    await SLAreas.ensure("yard");
+    const swapped = drift.look();
+    T.start("first-light");
+    return { swapped, amount: drift.pass(1).island };
+  });
+  assert.deepEqual([yard.swapped.island, yard.swapped.shown, yard.amount], [0, false, 0], "the island follows the player to the yard");
+}
+
+async function islandModel(page) {
+  const seen = await page.evaluate(() => {
+    const G = __G;
+    const op = SLOperations.byId["quiet-boarding"];
+    const out = { full: drift.revealed(), far: drift.size(), inTheWay: drift.inTheWay(), sea: SLShip.shape.seaY, reach: G.camera.far };
+    out.triangles = 0;
+    drift.model().traverse((o) => o.isMesh && (out.triangles += o.geometry.index.count / 3));
+    op.island = "near";
+    try {
+      T.start("quiet-boarding");
+      out.near = { ...drift.look(), ...drift.size() };
+      const light = drift.model().getObjectByName("signal");
+      out.lights = [light.visible];
+      for (const on of [true, false, true]) {
+        SLIsland.signal(on);
+        out.lights.push(light.visible);
+      }
+      G.game.clearField();
+      G.level.root.position.y = -30;
+      out.sinking = { ...drift.look(), ...drift.size() };
+      G.level.root.position.y = 0;
+    } finally {
+      delete op.island;
+    }
+    T.start("quiet-boarding");
+    out.next = { island: SLIsland.amount, light: drift.model().getObjectByName("signal").visible };
+    return out;
+  });
+  const { far, near, sinking } = seen;
+  assert.deepEqual(seen.inTheWay, [], "something on the bow hides the island");
+  assert.ok(seen.triangles < 2000, `${seen.triangles} triangles`);
+  assert.ok(far.x > 400 && Math.abs(far.z) < 20, "the island is not due east");
+  assert.ok(Math.hypot(near.x, near.width / 2) + 60 < seen.reach, "the island is cut off by the far distance");
+  assert.ok(far.low < seen.sea && near.low < seen.sea, "the island floats above the sea");
+  assert.deepEqual([near.island, near.shown], [1, true]);
+  assert.ok(Math.abs(near.width / far.width - 1.8) < 0.01, `near is ${near.width / far.width} times wider`);
+  assert.deepEqual(seen.lights, [false, true, false, true]);
+  assert.deepEqual([sinking.island, sinking.low], [1, near.low], "the island goes down with the ship");
+  assert.deepEqual(seen.next, { island: 0, light: false });
+}
+
 module.exports = {
   name: "storyline",
   async run(browser) {
-    const save = { version: 3, open: ["black-water", "bad-cargo"], cleared: [], best: {}, op: "black-water", gunCredit: "2.7" };
+    const save = { version: 3, open: ["black-water", "bad-cargo", "dead-drift"], cleared: [], best: {}, op: "black-water", gunCredit: "2.7" };
     const { page, errors } = await openGame(browser, { storage: { [SAVE]: save } });
     await gunCredit(page);
     await blackWater(page);
     await badCargo(page);
+    await deadDrift(page);
+    await islandModel(page);
+    await islandStaysOutOfOtherRuns(page);
     assert.deepEqual(errors, []);
     await page.close();
-    return ["the quay hold waits for Ilya, then sends waves until the engine is warm", "both docks in the lanes can be passed, wrecked and walked over, and leave no trace in the enemy grid", "earned gun credit is a whole number and counts in the unlock text"];
+    return ["the quay hold waits for Ilya, then sends waves until the engine is warm", "both docks in the lanes can be passed, wrecked and walked over, and leave no trace in the enemy grid", "three charges on the ground floor, then the island fades in over 8 s and leaves no trace in the next run", "earned gun credit is a whole number and counts in the unlock text"];
   },
 };

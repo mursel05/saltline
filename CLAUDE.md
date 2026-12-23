@@ -91,6 +91,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `44-ship-deck.js` | The Kittiwake: hull, containers, crane, rails, spawns, nav shape, sway | `SLShip`, `SPOTS`, `outline` |
 | `45-ship-interior.js` | Crew block of the ship: rooms, doors, stairs, bridge | `SLShipInterior.build` |
 | `46-frame-cost.js` | Depth-only first pass, so hidden surfaces are not shaded (desktop only), and the warm-up that draws everything once behind the loading screen so no shader compiles during play | `SLDepthFirst`, `SLWarmup` |
+| `47-island.js` | The island east of the ship: outline, fade, size and signal light. It hangs in the scene, not in the level, so an area swap or a sinking ship does not move it. Every run, quit and area swap resets it | `SLIsland.begin(mode)`, `set(0..1)`, `signal(on)` |
 | `48-scenes.js` | Short camera scenes between the exit and the results (game state `scene`): player, skipping, `departure` | `SLScenes.register`, `play`, `stop` |
 | `99-boot.js` | Boot sequence | `cL` |
 
@@ -150,6 +151,7 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 | `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound", gullShare, maxAliveAdd, pursuitAdd, hpMul, dmgMul}` |
 | `timeLimit` (optional) | Seconds |
 | `scene` (optional) | Id of a scene in `48-scenes.js` that plays before the results |
+| `island` (optional) | `"reveal"`: fades in over 8 seconds after the last objective while the rain eases off. `"near"`: there from the start, 1.8 times larger. Hidden when left out |
 | `failText` (optional) | Death reason when the time limit runs out |
 | `radio` (optional) | `{intro, all, done}` |
 

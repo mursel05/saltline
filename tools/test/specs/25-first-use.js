@@ -63,7 +63,27 @@ async function shadersCompiledInPlay(page) {
       await check(kind, 8);
       SLBosses.reset && SLBosses.reset();
     }
-    return { loaded, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
+
+    await T.start("dead-drift");
+    for (const p of G.renderer.info.programs) seen.add(p.cacheKey);
+    T.place(35, 0, 4.6);
+    P.yaw = -Math.PI / 2;
+    T.god();
+    await check("ship start");
+    while (SLMissions.active) SLMissions.debugSkip();
+    for (const part of [0.1, 0.5, 1]) {
+      while (SLIsland.amount < part) {
+        T.god();
+        T.sim(1);
+      }
+      T.place(35, 0, 4.6);
+      P.yaw = -Math.PI / 2;
+      await check(`island at ${part}`, 3);
+    }
+    SLIsland.signal(true);
+    await check("island signal", 3);
+    const island = { amount: SLIsland.amount, shown: G.scene.getObjectByName("island").visible };
+    return { loaded, island, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
   });
 }
 
@@ -80,8 +100,9 @@ module.exports = {
       const r = await shadersCompiledInPlay(page);
       assert.equal(r.depthFirst, depthFirst, `${device}: depth pass`);
       assert.equal(r.late, "", `${device}: shaders compiled during play, which freezes the game`);
+      assert.deepEqual(r.island, { amount: 1, shown: true }, `${device}: the reveal did not play`);
       assert.deepEqual(errors, []);
-      notes.push(`${device}: ${r.loaded} shaders ready after loading, none compiled in a fight`);
+      notes.push(`${device}: ${r.loaded} shaders ready after loading, none compiled in a fight or while the island appears`);
       await page.close();
     }
 
