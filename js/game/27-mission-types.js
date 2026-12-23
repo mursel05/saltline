@@ -356,11 +356,11 @@ var SLMissionTypes = (() => {
         for (const m of meshes) m.material === orange && (m.material = dark);
       },
       flatten() {
-        const lay = (part, position, rotation) => (part.position.set(...position), part.rotation.set(...rotation));
-        lay(pylons[0], [-1, 0.42, 0.42], [0, 0.12, -Math.PI / 2]);
-        lay(pylons[1], [1.05, 0.42, -0.42], [0, 0.1, Math.PI / 2]);
-        lay(gantry, [0.1, 0.72, 0], [Math.PI / 2, 0.06, 0.35]);
-        lay(coreG, [-0.55, 0.62, -0.8], [0, 0.25, -Math.PI / 2]);
+        const crush = (part, position, rotation, scale) => (part.position.set(...position), part.rotation.set(...rotation), part.scale.set(...scale));
+        crush(pylons[0], [-1, 0.33, 0.42], [0, 0.12, -Math.PI / 2], [0.35, 1, 1]);
+        crush(pylons[1], [1.05, 0.33, -0.42], [0, 0.1, Math.PI / 2], [0.35, 1, 1]);
+        crush(gantry, [0.1, 0.36, 0], [Math.PI / 2, 0.02, 0.35], [1, 1, 0.3]);
+        crush(coreG, [-0.55, 0.33, -0.8], [0, 0.12, -Math.PI / 2], [0.2, 1, 1]);
         for (const hose of hoses) hose.visible = !1;
       },
       boxes: [

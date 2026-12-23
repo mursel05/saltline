@@ -97,9 +97,13 @@ const cargoHelpers = () => {
   const { nav } = G.physics;
   const V = (x, z) => new G.THREE.Vector3(x, 0, z);
   const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const PAD = 0;
+  const CORE = 4;
   window.cargo = {
+    PAD,
+    CORE,
     SITES: [[-1.4, 0], [15.6, -3.4]],
-    PYLONS: [[-1.3, 1.15], [15.7, -2.25]],
+    PYLONS: [[-0.4, 0], [15.7, -2.25]],
     clear() {
       G.enemies.clear();
       SLVariants.clear();
@@ -146,16 +150,29 @@ const cargoHelpers = () => {
       const missed = T.stride(points, { secs: 14 }).findIndex((p) => !p.there);
       return missed < 0 ? null : `stuck on the way to ${points[missed]}, at ${G.player.pos.toArray().map((v) => v.toFixed(1))}`;
     },
-    shoot(i) {
+    shoot(i, part) {
       const s = SLMissions.current.sites[i];
       const eye = G.player.pos.clone();
       eye.y += 1.6;
-      const pad = s.boxes[0];
-      const dir = pad.min.clone().add(pad.max).multiplyScalar(0.5).sub(eye).normalize();
+      const { min, max } = s.boxes[part];
+      const dir = min.clone().add(max).multiplyScalar(0.5).sub(eye).normalize();
       for (let shot = 0; shot < 80 && s.alive; shot++) G.combat.playerShot(eye, dir, { damage: 30 });
       T.god();
       T.sim(2);
       return !s.alive;
+    },
+    debris(i) {
+      const { group } = SLMissions.current.sites[i].m;
+      group.updateMatrixWorld(true);
+      const box = new G.THREE.Box3();
+      group.traverseVisible((o) => o.isMesh && box.union(new G.THREE.Box3().setFromObject(o, true)));
+      return box.max.y;
+    },
+    die() {
+      G.player.invulnerable = false;
+      G.player.damage(1e4, null, "fail");
+      T.sim(40);
+      return { state: G.game.state, around: cargo.around() };
     },
   };
 };
@@ -196,11 +213,12 @@ async function badCargo(page) {
     T.place(pos.x, 0, pos.z);
     const out = {};
     out.toFirst = cargo.walk([[-31.8, 0], [-17.2, 0], [-17.2, 3.2], [-10, 3.2], [0, 3], [0, -3], [0, 3]]);
-    out.first = cargo.shoot(0);
+    out.first = cargo.shoot(0, cargo.CORE);
+    out.debris = cargo.debris(0);
     out.halfway = { blocked: cargo.blocked(), text: SLMissions.text };
     out.overFirst = cargo.cross([-1.4, -3.4], [-1.4, 4]);
     out.toSecond = cargo.walk([[0, -2.4], [9, -2.2], [13.4, -2.2], [13.4, -5.4], [17.8, -5.4], [17.8, -1.2], [13.4, -1.2]]);
-    out.second = cargo.shoot(1);
+    out.second = cargo.shoot(1, cargo.PAD);
     const alphas = G.enemies.list.filter((e) => e.alive && e.elite);
     out.alphas = alphas.map((e) => Math.round(Math.hypot(e.pos.x - 27, e.pos.z - 2.6)) <= 4);
     out.hunt = SLMissions.text;
@@ -215,6 +233,7 @@ async function badCargo(page) {
   }, [[16, 0.4], [24, 1.4], [30, 4.6], [33, 5.4], [37, 5]]);
   assert.equal(played.toFirst, null);
   assert.equal(played.first, true, "the dock between the stacks cannot be destroyed");
+  assert.ok(played.debris < 0.5, `the wreck still stands ${played.debris} m high where the player walks`);
   assert.deepEqual(played.halfway, { blocked: [false, true], text: "Destroy the kennel docks (1/2)" });
   assert.equal(played.overFirst, "there", "a Hound gets stuck on the wreck of the first dock");
   assert.equal(played.toSecond, null);
@@ -228,6 +247,9 @@ async function badCargo(page) {
 
   await page.evaluate(() => T.start("bad-cargo", { quiet: true }));
   assert.deepEqual(await page.evaluate(() => cargo.around()), up.around, "a restart does not put the docks back in the way");
+  assert.deepEqual(await page.evaluate(() => cargo.die()), { state: "dead", around: up.around });
+  await page.evaluate(() => T.start("bad-cargo", { quiet: true }));
+  assert.deepEqual(await page.evaluate(() => cargo.around()), up.around, "the docks block other cells after a death and a restart");
   await page.evaluate(() => {
     __G.game.pause();
     document.querySelector('.m-screen[data-s="paused"] [data-act="totitle"]').click();

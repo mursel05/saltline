@@ -263,7 +263,7 @@ var SLOperations = (() => {
       tasks: [
         {
           type: "nests",
-          sites: [[-1.4, 0, 1.57], [15.6, -3.4, -1.57]],
+          sites: [[-1.35, 0, 0], [15.6, -3.4, -1.57]],
           hp: 420,
           every: 11,
           maxOut: 2,
