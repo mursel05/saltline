@@ -617,6 +617,9 @@ var SLMissions = (() => {
       mark.visible = !1;
       bar = makeBar("escape");
       api.warn(`Fuses lit — ${seconds} seconds`, 3);
+      if (!spec.litRadio) return;
+      api.clearRadio();
+      api.radio(spec.litRadio, 4);
     }
     return {
       spec,

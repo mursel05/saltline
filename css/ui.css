@@ -579,6 +579,10 @@ html, body { overscroll-behavior: none; }
 .is-touch #ui:has(.sl-bar.boss) .comms { display: none; }
 .is-touch .sl-bar.boss { width: min(420px, 56vw); }
 .is-touch .sl-bar.boss span { font-size: 12px; }
+.is-touch .sl-bar.escape { width: 200px; }
+.is-touch .sl-bar.escape span { white-space: nowrap; }
+.is-touch #ui:has(.sl-bar.escape) .comms { top: calc(120px + var(--sat)); }
+.is-touch #ui:has(.sl-bar.escape) .h-warn { display: none; }
 .sl-stealth { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 132px; text-shadow: var(--shadow); }
 .sl-stealth span { font: 600 11px/1 var(--f-label); letter-spacing: .24em; margin-right: -.24em; text-transform: uppercase; color: rgba(232, 228, 218, .72); }
 .sl-stealth div { position: relative; width: 100%; height: 3px; background: rgba(11, 13, 15, .5); overflow: hidden; }

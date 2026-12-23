@@ -342,8 +342,15 @@ const signalHelpers = () => {
   const props = () => G.scene.getObjectByName("mission-props").children;
   const blasts = [];
   G.events.on("explosion", ({ pos }) => blasts.push({ at: pos.clone(), player: G.player.pos.clone() }));
+  const lines = [];
+  G.events.on("radio:line", ({ text }) => lines.push(text));
   window.signal = {
     blasts,
+    hear(secs) {
+      lines.length = 0;
+      for (let t = 0; t < secs; t += 0.05) G.hud.update(0.05);
+      return lines.slice();
+    },
     charges: () => props().filter((o) => o.name === "charge" && o.visible).map((o) => o.position.toArray().map((v) => +v.toFixed(1))),
     look: () => ({
       text: SLMissions.text,
@@ -413,7 +420,9 @@ async function sinkTheSignal(page) {
     out.planted = { count: signal.charges().length, explosions: signal.blasts.length, places: signal.charges() };
     out.boss = signal.killBoss();
     out.afterBoss = signal.look();
+    signal.hear(0.5);
     signal.light();
+    out.heard = signal.hear(1);
     out.lit = { ...signal.look(), markers: SLMissions.markers().map((m) => m.label), charges: signal.charges().length };
     const { maxHealth } = G.player;
     const [startX, startZ] = SLShip.SPOTS.controlRoom;
@@ -443,7 +452,9 @@ async function sinkTheSignal(page) {
     T.place(x - 1, 0, z);
     T.sim(1);
     out.left = signal.look();
-    SLScenes.stop();
+    T.sim(12);
+    SLScenes.skip();
+    out.results = { state: G.game.state, heard: signal.hear(1) };
 
     signal.toEscape();
     const text = SLMissions.text;
@@ -468,6 +479,7 @@ async function sinkTheSignal(page) {
   assert.equal(afterBoss.text, "Light the fuses in the control room");
   assert.match(lit.text, /^Get to the bow ladder — \d+s$/);
   assert.deepEqual([lit.bar, lit.markers, lit.charges], [true, ["Ladder"], 3]);
+  assert.deepEqual(r.heard, ["Down the ladder. Now."], "the call to run is not heard when the fuses are lit");
   assert.equal(run.missed, -1, "the way to the ladder is blocked");
   assert.ok(run.secs > 5 && run.secs < 20, `the run takes ${run.secs} s`);
   assert.ok(half.lean > 0 && end.lean > half.lean);
@@ -478,6 +490,7 @@ async function sinkTheSignal(page) {
   assert.ok(r.blasts.every((b) => b.away >= 8 && b.ahead < 0), `an explosion is close or in the way: ${JSON.stringify(r.blasts)}`);
   assert.equal(r.unhurt, true, "the explosions hurt the player or set off barrels");
   assert.deepEqual([left.state, left.lean, left.bar], ["scene", 0, false]);
+  assert.deepEqual(r.results, { state: "complete", heard: ["Breacher is clear. The Kittiwake is gone."] });
   assert.equal(late.state, "dead");
   assert.match(late.reason, /went down with the ship/);
   assert.equal(restarted.lean, 0);

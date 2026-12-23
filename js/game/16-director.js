@@ -866,6 +866,7 @@ function pT(n) {
     setRelaysActive() {},
     boatPos: () => (n.level.extraction && n.level.extraction.pos) || new K(29, 0, 20),
     radio: (Y, he) => o.radio && o.radio(Y, he),
+    clearRadio: () => o.clearRadio && o.clearRadio(),
     message: (Y, he) => o.message(Y, he),
     warn: (Y, he) => (o.warn ? o.warn(Y, he) : o.message(Y, he)),
     setObjective: (Y) => o.setObjective(Y),
