@@ -208,7 +208,6 @@ SLScenes.register(
     const SECONDS = 12;
     const EYE = { x: 58, z: 52, above: 2.2 };
     const SHIP = { x: 2, y: 3, z: 0 };
-    const LANTERN = { x: 640, y: 44, z: -57 };
     const FOV = { ship: 44, island: 30 };
     const SINK = { from: 3, until: 9, depth: 36, drop: 1.7, pitch: 0.36, list: 0.12, listMore: 0.2 };
     const TURN = { from: 8.8, until: 10.2 };
@@ -226,6 +225,7 @@ SLScenes.register(
     const look = new K();
     const spot = new K();
     let sunk = null;
+    let lamp = null;
     let clock = 0;
     let lit = !1;
 
@@ -275,8 +275,8 @@ SLScenes.register(
       const turn = ease(part(TURN.from, TURN.until, time));
       const heading = (to) => Math.atan2(to.z - EYE.z, to.x - EYE.x);
       const rise = (to) => Math.atan2(to.y - eye.y, Math.hypot(to.x - EYE.x, to.z - EYE.z));
-      const yaw = mix(heading(SHIP), heading(LANTERN), turn);
-      look.set(Math.cos(yaw), Math.tan(mix(rise(SHIP), rise(LANTERN), turn)), Math.sin(yaw));
+      const yaw = mix(heading(SHIP), heading(lamp), turn);
+      look.set(Math.cos(yaw), Math.tan(mix(rise(SHIP), rise(lamp), turn)), Math.sin(yaw));
       camera.position.copy(eye);
       camera.lookAt(look.add(eye));
       SLScenes.setFov(mix(FOV.ship, FOV.island, turn));
@@ -296,6 +296,7 @@ SLScenes.register(
       start({ level, explosives }) {
         clock = 0;
         lit = !1;
+        lamp = SLIsland.lampAt();
         sunk = [level.root, explosives.root].filter(Boolean).map((object) => ({ object, position: object.position.clone(), rotation: object.rotation.clone() }));
       },
       frame(game, t) {

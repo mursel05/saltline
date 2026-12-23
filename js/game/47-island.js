@@ -166,12 +166,17 @@ const SLIsland = (() => {
     light.visible = !!on;
   }
 
+  function lampAt() {
+    return light.getWorldPosition(new K());
+  }
+
   return {
     init,
     begin,
     update,
     set,
     signal,
+    lampAt,
     get amount() {
       return amount;
     },
