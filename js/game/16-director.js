@@ -831,6 +831,7 @@ function pT(n) {
         return (
           (e.saturation = j0(e.saturation ?? 1, 0.12, 2.2, Y)),
           (e.fade = j0(e.fade || 0, 0.55, 1.4, Y)),
+          (SLShip.lean = j0(SLShip.lean, 0, 1.4, Y)),
           E > 1.5 && l.screen !== "dead" && (l.show("dead"), a(n.audio, "setIntensity", 0.15)),
           !0
         );

@@ -412,8 +412,50 @@ async function phone(browser) {
   assert.equal(tapped, "complete", "a second finger does not skip");
   await page.waitForTimeout(500);
   assert.deepEqual(await page.evaluate(() => window.__leaked), [], "a tap that skips reaches what is under the scene");
+  await phoneEscape(page);
   assert.deepEqual(errors, []);
   await page.close();
+}
+
+async function phoneEscape(page) {
+  const seen = await page.evaluate(async () => {
+    const G = __G;
+    const warning = document.querySelector(".h-warn");
+    SLCampaign.state.open.push("sink-the-signal");
+    await SLAreas.ensure("ship");
+    T.start("sink-the-signal");
+    T.god();
+    while (SLMissions.taskType !== "escape") SLMissions.debugSkip();
+    G.hud.reset();
+    G.enemies.clear();
+    T.holdAt(T.marker("detonator").pos, 1.6);
+    const lit = warning.classList.contains("on");
+    G.hud.warn("Contact \u2014 NORTH-WEST", 3.4);
+    for (const animation of warning.getAnimations()) {
+      animation.pause();
+      animation.currentTime = 1000;
+    }
+    for (let i = 0; i < 40; i++) G.hud.update(0.05);
+    const box = (el) => {
+      const { left, top, right, bottom } = el.getBoundingClientRect();
+      return { left, top, right, bottom };
+    };
+    const buttons = [...document.querySelectorAll(".t-btn")].filter((el) => el.offsetParent);
+    return {
+      lit,
+      shown: getComputedStyle(warning).display !== "none" && +getComputedStyle(warning).opacity === 1,
+      warning: box(warning),
+      bar: box(document.querySelector(".sl-bar.escape")),
+      radio: { text: document.querySelector(".comms-t").textContent, ...box(document.querySelector(".comms-t")) },
+      buttons: buttons.map((el) => ({ name: el.textContent, ...box(el) })),
+    };
+  });
+  const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  assert.equal(seen.lit, false, "the banner repeats what the countdown bar says");
+  assert.equal(seen.shown, true, "a contact warning is hidden during the escape");
+  assert.ok(seen.radio.text.startsWith("Down"), `the radio says "${seen.radio.text}"`);
+  assert.ok(seen.buttons.length > 5);
+  for (const other of [seen.bar, seen.radio, ...seen.buttons]) assert.ok(apart(seen.warning, other), `the warning covers ${JSON.stringify(other)}: ${JSON.stringify(seen.warning)}`);
 }
 
 module.exports = {

@@ -480,7 +480,11 @@ async function sinkTheSignal(page) {
 
     signal.toEscape();
     const text = SLMissions.text;
-    out.late = signal.pass(41);
+    signal.pass(38);
+    out.leans = [SLShip.lean];
+    for (let i = 0; i < 60 && G.game.state === "playing"; i++) out.leans.push(signal.pass(0.05).lean);
+    for (let i = 0; i < 80; i++) out.leans.push(signal.pass(0.05).lean);
+    out.late = signal.look();
     out.late.was = text;
     T.start("sink-the-signal");
     out.restarted = { ...signal.look(), charges: signal.charges().length };
@@ -515,6 +519,8 @@ async function sinkTheSignal(page) {
   assert.deepEqual(r.results, { state: "complete", heard: ["Breacher is clear. The Kittiwake is gone."] });
   assert.equal(late.state, "dead");
   assert.match(late.reason, /went down with the ship/);
+  assert.ok(Math.max(...r.leans) > 6 && r.leans.at(-1) < 0.05, `the death screen still leans ${r.leans.at(-1)} degrees`);
+  assert.ok(r.leans.every((lean, i) => !i || r.leans[i - 1] - lean < 0.6), "the view jumps upright on death");
   assert.equal(restarted.lean, 0);
   assert.deepEqual([restarted.bar, restarted.text, restarted.charges], [false, first.text, 0]);
   assert.ok(before.lean > 1 && before.bar);
