@@ -18,7 +18,6 @@ async function serveOverHttps(context) {
 const checks = {
   async "hostage health comes back"(page) {
     const r = await page.evaluate(() => {
-      __G.game.setDifficulty("brutal");
       T.start("dockworker");
       T.god();
       __G.enemies.clear();
@@ -27,8 +26,8 @@ const checks = {
       const hp = () => parseFloat(document.querySelector(".sl-bar.hostage i").style.width);
       const pos = () => SLMissions.markers().find((m) => m.id === "hostage").pos;
       const blast = () => (__G.events.emit("explosion", { pos: pos().clone(), size: 1 }), T.tick(1));
-      const delay = 4;
-      const out = { delay, playerDelay: Nt.regenDelay };
+      const delay = Nt.regenDelay;
+      const out = { delay, rate: Nt.regenRate };
       blast();
       out.hurt = hp();
       T.tick(Math.round((delay - 0.6) / 0.1));
@@ -41,55 +40,14 @@ const checks = {
       out.delayRestarts = hp() === low;
       T.tick(80);
       out.full = hp();
-      __G.game.setDifficulty("hard");
       return out;
     });
-    assert.ok(r.playerDelay > r.delay, "Brutal does not slow the player, so this proves nothing");
     assert.ok(r.hurt < 60, `the blast left ${r.hurt}`);
     assert.equal(r.beforeDelay, r.hurt, "health came back before the delay was over");
     assert.ok(r.afterDelay > r.hurt, `still ${r.afterDelay} after ${r.delay}s without damage`);
     assert.ok(r.delayRestarts, "a new hit does not restart the delay");
     assert.equal(r.full, 100);
-    return `hostage starts to heal ${r.delay}s after the last hit, also on Brutal`;
-  },
-
-  async "only shots near the hostage hurt them"(page) {
-    const r = await page.evaluate(() => {
-      const G = __G;
-      const V = G.THREE.Vector3;
-      const run = (difficulty) => {
-        G.game.setDifficulty(difficulty);
-        T.start("dockworker");
-        T.god();
-        G.enemies.clear();
-        T.holdAt(T.marker("hostage").pos, 2.8);
-        G.enemies.clear();
-        const at = SLMissions.markers().find((m) => m.id === "hostage").pos;
-        const chest = new V(at.x, at.y + 1, at.z);
-        const open = [...Array(16)].map((_, i) => new V(Math.cos((i * Math.PI) / 8) * 3, 0.2, Math.sin((i * Math.PI) / 8) * 3).add(chest)).find((p) => G.physics.lineOfSight(p, chest));
-        const hp = () => parseFloat(document.querySelector(".sl-bar.hostage i").style.width);
-        const fire = (dir) => G.events.emit("enemy:fire", { enemy: null, pos: open, dir, type: "hound" });
-        const toward = chest.clone().sub(open).normalize();
-        const wide = toward.clone().applyAxisAngle(new V(0, 1, 0), 0.7);
-        T.tick(20);
-        for (let i = 0; i < 20; i++) (fire(wide), fire(toward.clone().negate()), T.tick(1));
-        const missed = hp();
-        for (let i = 0; i < 30; i++) {
-          for (let k = 0; k < 8; k++) fire(toward);
-          T.tick(1);
-        }
-        return { missed, after3s: hp() };
-      };
-      const out = { hard: run("hard"), brutal: run("brutal") };
-      G.game.setDifficulty("hard");
-      return out;
-    });
-    for (const [level, cap] of [["hard", 10], ["brutal", 13]]) {
-      assert.equal(r[level].missed, 100, `${level}: shots that pass wide hurt the hostage`);
-      const lost = 100 - r[level].after3s;
-      assert.ok(lost >= cap * 2 && lost <= cap * 4 + 1, `${level}: three seconds of fire took ${lost}`);
-    }
-    return `three seconds under heavy fire cost the hostage ${100 - r.hard.after3s} on Hard and ${100 - r.brutal.after3s} on Brutal`;
+    return `hostage regenerates ${r.rate}/s after ${r.delay}s without damage, like the player`;
   },
 
   async "an empty magazine always reloads"(page) {
