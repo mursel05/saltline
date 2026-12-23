@@ -394,7 +394,9 @@ function ey(n) {
           e.hits++;
           let u = c.part === "weak" ? wk || 2.2 : SLVariants.shieldHit(c.enemy, s) === "back" ? SLVariants.SPEC.shield.backMul : 1,
             sn = SLStealth.sneakMul(c.enemy),
+            hpBefore = c.enemy.hp,
             f = c.enemy.damage(o * u * sn, c.point, s, c.part) === !0,
+            dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
             h = {
               point: c.point,
               normal: c.normal || s.clone().negate(),
@@ -408,7 +410,7 @@ function ey(n) {
             };
           return (
             n.events.emit("impact", h),
-            n.events.emit("player:hitEnemy", { enemy: c.enemy, part: c.part, killed: f, weak: c.part === "weak" }),
+            n.events.emit("player:hitEnemy", { enemy: c.enemy, part: c.part, killed: f, weak: c.part === "weak", dist: c.dist, damage: dealt }),
             h
           );
         }

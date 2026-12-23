@@ -49,6 +49,45 @@ const release = (page, frames = 60) =>
 const rad = (deg) => (deg * Math.PI) / 360;
 const magnification = (r) => Math.tan(rad(r.hip.fov)) / Math.tan(rad(r.aimed.fov));
 
+const redDotGlow = (page) =>
+  page.evaluate(() => {
+    const G = __G;
+    const { Scene, PerspectiveCamera, WebGLRenderTarget } = G.THREE;
+    let lens = null;
+    G.weapon.rigs.rifle.root.traverse((o) => o.isMesh && o.material.uniforms && o.material.uniforms.uBright && (lens = o));
+    const size = 257;
+    const reach = 0.02;
+    const glass = lens.clone();
+    glass.material = lens.material.clone();
+    glass.material.uniforms.uEnv.value = 0;
+    lens.geometry.computeBoundingBox();
+    glass.position.set(0, 0, -0.3).sub(lens.geometry.boundingBox.getCenter(new G.THREE.Vector3()));
+    glass.rotation.set(0, 0, 0);
+    glass.layers.set(0);
+    const scene = new Scene();
+    scene.add(glass);
+    const camera = new PerspectiveCamera((Math.atan(reach) * 360) / Math.PI, 1, 0.01, 10);
+    const target = new WebGLRenderTarget(size, size);
+    G.renderer.setRenderTarget(target);
+    G.renderer.clear();
+    G.renderer.render(scene, camera);
+    const px = new Uint8Array(size * size * 4);
+    G.renderer.readRenderTargetPixels(target, 0, 0, size, size, px);
+    G.renderer.setRenderTarget(null);
+    target.dispose();
+    glass.material.dispose();
+    const mid = (size - 1) / 2;
+    let around = 0;
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const at = (y * size + x) * 4;
+        const off = (Math.hypot(x - mid, y - mid) / mid) * reach;
+        off > 0.006 && (around = Math.max(around, px[at] - px[at + 2]));
+      }
+    const at = (mid * size + mid) * 4;
+    return { dot: px[at] - px[at + 2], around };
+  });
+
 module.exports = {
   name: "scope",
   async run(browser) {
@@ -59,12 +98,18 @@ module.exports = {
 
     const scoped = await page.evaluate(() => SLArsenal.GUNS.filter((g) => g.def && g.def.zoom).map((g) => ({ id: g.id, zoom: g.def.zoom })));
     assert.deepEqual(scoped, [{ id: "lr3", zoom: 2 }, { id: "sr6", zoom: 3 }]);
+    const boxSights = await page.evaluate(() => SLArsenal.GUNS.filter((g) => g.def && g.def.zoom && !SLGunModels[g.model]().ownSight).map((g) => g.id));
+    assert.deepEqual(boxSights, [], "a gun with a round scope picture carries a square sight");
     const gun = scoped[1];
     const labels = await page.evaluate(() => [
       ...SLArsenal.GUNS.flatMap((g) => [g.name, g.kind, g.blurb, SLArsenal.statLine(g)]).filter((text) => /scope|zoom/i.test(text)),
       document.querySelector(".h-scope").textContent.trim(),
     ].filter(Boolean));
     assert.deepEqual(labels, [], "the zoom is written on a gun or in the scope");
+
+    const glow = await redDotGlow(page);
+    assert.ok(glow.dot > 100, `the red dot is missing: ${JSON.stringify(glow)}`);
+    assert.ok(glow.around < 40, `something red surrounds the dot: ${JSON.stringify(glow)}`);
 
     const low = await aimWith(page, "lr3");
     assert.ok(Math.abs(magnification(low) - 2) < 0.05, `LR-3 magnifies ${magnification(low)}`);

@@ -1,7 +1,12 @@
 const SLStats = (() => {
   const KEY = "saltline.runs";
-  const MAX_RUNS = 200;
+  const MAX_RUNS = 500;
   const KEEP_SAMPLES = 60;
+  const RANGES = [
+    ["near", 10],
+    ["mid", 25],
+    ["far", Infinity],
+  ];
 
   let n = null;
   let cur = null;
@@ -34,8 +39,42 @@ const SLStats = (() => {
 
   function gun(id) {
     if (!cur) return null;
-    return cur.guns[id] || (cur.guns[id] = { shots: 0, hits: 0, weak: 0, kills: 0, stk: {}, ttk: {} });
+    return (
+      cur.guns[id] ||
+      (cur.guns[id] = {
+        shots: 0,
+        hits: 0,
+        weak: 0,
+        kills: 0,
+        stk: {},
+        ttk: {},
+        held: 0,
+        dmg: 0,
+        ads: { shots: 0, hits: 0 },
+        range: { near: [0, 0], mid: [0, 0], far: [0, 0] },
+        reloads: 0,
+        emptyReloads: 0,
+        blocked: 0,
+        spec: gunSpec(id),
+      })
+    );
   }
+
+  const heldRig = () => (n && n.weapon && n.weapon.rigs ? n.weapon.rigs[n.weapon.current] : null);
+
+  function heldGun() {
+    const rig = heldRig();
+    return rig ? rig.slot.gunId || rig.def.gunId || null : null;
+  }
+
+  function gunSpec(id) {
+    const rig = heldRig();
+    if (!rig || heldGun() !== id) return null;
+    const d = rig.def;
+    return `${d.damage}${d.pellets > 1 ? "x" + d.pellets : ""}/${d.rpm}/${d.magSize}`;
+  }
+
+  const rangeOf = (dist) => RANGES.find(([, max]) => dist < max)[0];
 
   function opInfo() {
     const op = typeof SLOperations !== "undefined" && SLOperations.current;
@@ -83,6 +122,8 @@ const SLStats = (() => {
   function tick(dt) {
     if (!cur) return;
     cur.time += dt;
+    const held = heldGun();
+    held && (gun(held).held += dt);
     const now = performance.now();
     const gap = now - frames.last;
     frames.last = now;
@@ -118,6 +159,8 @@ const SLStats = (() => {
     if (extra.time != null) run.time = extra.time;
     run.time = r1(run.time);
     run.perf = perf();
+    run.lastGun = heldGun();
+    for (const g of Object.values(run.guns)) ((g.held = r1(g.held)), (g.dmg = r1(g.dmg)));
     extra.rating && (run.rating = extra.rating);
     extra.accuracy != null && (run.accuracy = Math.round(extra.accuracy * 100));
     extra.holdout && (run.holdout = { waves: extra.holdout.waves, kills: extra.holdout.kills, score: extra.holdout.score });
@@ -131,7 +174,7 @@ const SLStats = (() => {
 
   const pending = new Map();
 
-  function credit(t, type) {
+  function credit(t, type, dist) {
     bump(cur.killsBy, t.gun);
     if (t.gun === "melee") return cur.melee.kills++;
     if (t.gun === "frag") return cur.grenades.kills++;
@@ -140,6 +183,7 @@ const SLStats = (() => {
     g.kills++;
     push(g.stk, type, t.k);
     push(g.ttk, type, cur.time - t.t0);
+    dist != null && g.range[rangeOf(dist)][1]++;
   }
 
   function onHitEnemy(ev) {
@@ -151,8 +195,14 @@ const SLStats = (() => {
     } else if (ev.grenade) cur.grenades.hits++;
     else if (shot) {
       const g = gun(shot.gun);
-      shot.hit || ((shot.hit = !0), g.hits++);
+      if (!shot.hit) {
+        shot.hit = !0;
+        g.hits++;
+        shot.ads && g.ads.hits++;
+        ev.dist != null && g.range[rangeOf(ev.dist)][0]++;
+      }
       ev.weak && g.weak++;
+      g.dmg += ev.damage || 0;
     }
     const key = ev.melee ? "melee" : ev.grenade ? ev.grenade : shot ? shot.gun : "other";
     let t = tracked.get(ev.enemy);
@@ -163,7 +213,7 @@ const SLStats = (() => {
       const type = pending.get(ev.enemy) || ev.enemy.type || ev.enemy.kind || "enemy";
       pending.delete(ev.enemy);
       tracked.delete(ev.enemy);
-      credit(t, type);
+      credit(t, type, ev.dist);
     }
   }
 
@@ -186,11 +236,25 @@ const SLStats = (() => {
     n = game;
     let shots = 0;
     const on = (e, f) => n.events.on(e, f);
-    on("weapon:fire", (ev) => {
+    on("weapon:trigger", (ev) => {
       if (!cur || !ev) return;
-      const id = ev.gun || ev.weapon || "unknown";
-      shot = { gun: id, hit: !1, id: ++shots };
-      gun(id).shots++;
+      shot = { gun: ev.gun, ads: !!ev.ads, hit: !1, blocked: !1, id: ++shots };
+      const g = gun(ev.gun);
+      g.shots++;
+      shot.ads && g.ads.shots++;
+    });
+    on("weapon:fire", () => (shot = null));
+    on("weapon:reload", (ev) => {
+      const id = cur && ev && ev.phase === "start" && heldGun();
+      if (!id) return;
+      const g = gun(id);
+      g.reloads++;
+      ev.empty && g.emptyReloads++;
+    });
+    on("enemy:shieldBlock", () => {
+      if (!cur || !shot || shot.blocked) return;
+      shot.blocked = !0;
+      gun(shot.gun).blocked++;
     });
     on("weapon:melee", () => cur && cur.melee.swings++);
     on("weapon:throw", (ev) => cur && ev && cur.grenades[ev.kind] != null && cur.grenades[ev.kind]++);
@@ -246,11 +310,13 @@ const SLStats = (() => {
       for (const k in grenades) grenades[k] += (r.grenades && r.grenades[k]) || 0;
       for (const id in r.guns || {}) {
         const s = r.guns[id];
-        const g = guns[id] || (guns[id] = { shots: 0, hits: 0, weak: 0, kills: 0, stk: {} });
+        if (!s.shots) continue;
+        const g = guns[id] || (guns[id] = { shots: 0, hits: 0, weak: 0, kills: 0, stk: {}, held: 0, timedKills: 0 });
         g.shots += s.shots;
         g.hits += s.hits;
         g.weak += s.weak;
         g.kills += s.kills;
+        s.held && ((g.held += s.held), (g.timedKills += s.kills));
         for (const t in s.stk || {}) (g.stk[t] || (g.stk[t] = [])).push(...s.stk[t]);
       }
     }
@@ -325,14 +391,14 @@ const SLStats = (() => {
           const m = median(g.stk[t]);
           return m == null ? "—" : String(r1(m));
         };
-        return `<tr><th>${esc(gunName(id))}</th><td>${g.shots}</td><td>${pct(g.hits, g.shots)}</td><td>${g.weak}</td><td>${g.kills}</td><td>${stk("gull")}</td><td>${stk("hound")}</td></tr>`;
+        return `<tr><th>${esc(gunName(id))}</th><td>${g.shots}</td><td>${pct(g.hits, g.shots)}</td><td>${g.weak}</td><td>${g.kills}</td><td>${g.held >= 30 ? r1((g.timedKills * 60) / g.held) : "—"}</td><td>${stk("gull")}</td><td>${stk("hound")}</td></tr>`;
       })
       .join("");
     const m = s.melee;
-    const meleeRow = m.swings ? `<tr><th>Melee</th><td>${m.swings}</td><td>${pct(m.hits, m.swings)}</td><td>—</td><td>${m.kills}</td><td colspan="2">${m.takedowns} takedowns</td></tr>` : "";
+    const meleeRow = m.swings ? `<tr><th>Melee</th><td>${m.swings}</td><td>${pct(m.hits, m.swings)}</td><td>—</td><td>${m.kills}</td><td>—</td><td colspan="2">${m.takedowns} takedowns</td></tr>` : "";
     const gr = s.grenades;
-    const fragRow = gr.frag ? `<tr><th>Frag</th><td>${gr.frag}</td><td>—</td><td>—</td><td>${gr.kills}</td><td colspan="2">${gr.hits} enemies hit</td></tr>` : "";
-    const smokeRow = gr.smoke ? `<tr><th>Smoke</th><td>${gr.smoke}</td><td>—</td><td>—</td><td>—</td><td colspan="2">thrown</td></tr>` : "";
+    const fragRow = gr.frag ? `<tr><th>Frag</th><td>${gr.frag}</td><td>—</td><td>—</td><td>${gr.kills}</td><td>—</td><td colspan="2">${gr.hits} enemies hit</td></tr>` : "";
+    const smokeRow = gr.smoke ? `<tr><th>Smoke</th><td>${gr.smoke}</td><td>—</td><td>—</td><td>—</td><td>—</td><td colspan="2">thrown</td></tr>` : "";
     const dmgTotal = Object.values(s.dmg).reduce((a, b) => a + b, 0);
     const dmgRows = Object.entries(s.dmg)
       .sort((a, b) => b[1] - a[1])
@@ -363,10 +429,10 @@ const SLStats = (() => {
       </dl>
       <h3>Weapons</h3>
       <div class="sl-stats-scroll"><table class="sl-stats-t">
-        <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Median trigger pulls per Gull kill">Gull</th><th title="Median trigger pulls per Hound kill">Hound</th></tr></thead>
+        <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Kills per minute with the gun in hand">Per min</th><th title="Median hits per Gull kill">Gull</th><th title="Median hits per Hound kill">Hound</th></tr></thead>
         <tbody>${gunRows}${meleeRow}${fragRow}${smokeRow}</tbody>
       </table></div>
-      <p class="sl-stats-note">Gull and Hound columns: median trigger pulls to kill one.</p>
+      <p class="sl-stats-note">Per min: kills per minute with the gun in hand. Gull and Hound: median hits to kill one.</p>
       <div class="sl-stats-cols">
         <div><h3>Damage taken</h3><ul class="sl-stats-bars">${dmgRows || "<li><span>none</span></li>"}</ul></div>
         <div><h3>What ended runs</h3><ul class="sl-stats-list">${deathRows || "<li><span>Nothing yet</span></li>"}</ul></div>

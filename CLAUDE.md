@@ -75,7 +75,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `25-mobile.js` | Touch layout editor and presets, fullscreen on deploy, landscape lock, rotate-to-landscape pause | `SLMobile` |
 | `26-boss-models.js` | Custom Mastiff and Albatross models, hit zones, shared model helpers (`parts`) | `SLBossModels` |
 | `27-mission-types.js` | Task types elim, hunt, nests, defuse, recon, payload and their models (kennel dock, surge charge, roost mast, Mule, grid core) | `SLMissionTypes` |
-| `28-stats.js` | Run log (localStorage `saltline.runs`, last 200 runs), Stats screen, Export/Copy | `SLStats` |
+| `28-stats.js` | Run log (localStorage `saltline.runs`, last 500 runs), Stats screen, Export/Copy. Per gun: shots, hits, damage dealt, time in hand, aimed and hip hits, hits and kills by distance, reloads, shield blocks and the gun's stats at the time. Counts from `weapon:trigger`, which fires before the bullet lands; `weapon:fire` comes after | `SLStats` |
 | `29-throwables.js` | Frag and smoke grenades: counts, cooking, flight and bounces, smoke clouds that block enemy sight, HUD counter | `SLThrow` |
 | `30-variants.js` | Enemy variants on the Gull and Hound pools: Shield Hound, sniper drone, mine-layer and its mines; which ops and Holdout waves get them | `SLVariants` |
 | `31-perf.js` | Performance overlay (FPS, frame time, main-thread load, JS heap, draw calls, render resolution), toggled in Settings and saved in `saltline.perf` | `SLPerf` |

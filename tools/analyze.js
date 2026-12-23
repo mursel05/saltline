@@ -88,13 +88,15 @@ function report(runs, { diff = null } = {}) {
   for (const r of sel)
     for (const id in r.guns || {}) {
       const s = r.guns[id];
-      const g = guns[id] || (guns[id] = { shots: 0, hits: 0, weak: 0, kills: 0, stk: {}, ttk: {}, runs: 0 });
+      if (!s.shots) continue;
+      const g = guns[id] || (guns[id] = { shots: 0, hits: 0, weak: 0, kills: 0, stk: {}, ttk: {}, runs: 0, handling: [] });
+      s.held != null && g.handling.push(s);
       g.runs++;
       for (const k of ["shots", "hits", "weak", "kills"]) g[k] += s[k] || 0;
       for (const t in s.stk || {}) (g.stk[t] || (g.stk[t] = [])).push(...s.stk[t]);
       for (const t in s.ttk || {}) (g.ttk[t] || (g.ttk[t] = [])).push(...s.ttk[t]);
     }
-  out.push("\nWeapons (stk = median trigger pulls per kill, ttk = median seconds from first hit to kill)");
+  out.push("\nWeapons (stk = median hits per kill, ttk = median seconds from first hit to kill)");
   out.push(
     table(
       ["Gun", "Runs", "Shots", "Hit", "Weak hits", "Kills", "Gull stk", "Hound stk", "Gull ttk", "Hound ttk"],
@@ -114,6 +116,47 @@ function report(runs, { diff = null } = {}) {
         ]),
     ),
   );
+
+  const handled = Object.entries(guns).flatMap(([id, g]) => Object.entries(Object.groupBy(g.handling, (s) => s.spec || "?")).map(([spec, list]) => [id, spec, list]));
+  if (handled.length) {
+    const sum = (list, pick) => list.reduce((a, s) => a + pick(s), 0);
+    const per = (a, b) => (b > 0 ? r1(a / b) : "-");
+    out.push("\nHandling (runs with full gun data; stats = damage/rpm/magazine, near < 10 m, mid < 25 m, hits/kills by distance)");
+    out.push(
+      table(
+        ["Gun", "Stats", "Held", "Kills/min", "Damage/s", "Damage/shot", "Shots/kill", "Aimed", "Aimed hit", "Hip hit", "Near", "Mid", "Far", "Reloads/min", "Empty", "Blocked"],
+        handled
+          .sort((a, b) => sum(b[2], (s) => s.held) - sum(a[2], (s) => s.held))
+          .map(([id, spec, list]) => {
+            const held = sum(list, (s) => s.held);
+            const shots = sum(list, (s) => s.shots);
+            const kills = sum(list, (s) => s.kills);
+            const aimed = sum(list, (s) => s.ads.shots);
+            const aimedHits = sum(list, (s) => s.ads.hits);
+            const reloads = sum(list, (s) => s.reloads);
+            const range = (k) => `${sum(list, (s) => s.range[k][0])}/${sum(list, (s) => s.range[k][1])}`;
+            return [
+              id,
+              spec,
+              fmt(held),
+              per(kills * 60, held),
+              per(sum(list, (s) => s.dmg), held),
+              per(sum(list, (s) => s.dmg), shots),
+              per(shots, kills),
+              pct(aimed, shots),
+              pct(aimedHits, aimed),
+              pct(sum(list, (s) => s.hits) - aimedHits, shots - aimed),
+              range("near"),
+              range("mid"),
+              range("far"),
+              per(reloads * 60, held),
+              pct(sum(list, (s) => s.emptyReloads), reloads),
+              sum(list, (s) => s.blocked),
+            ];
+          }),
+      ),
+    );
+  }
 
   const melee = sel.reduce((a, r) => {
     for (const k in r.melee || {}) a[k] = (a[k] || 0) + r.melee[k];
@@ -140,7 +183,7 @@ function report(runs, { diff = null } = {}) {
   for (const [id, g] of Object.entries(guns)) {
     g.kills >= 8 && g.kills / kills > 0.45 && Object.keys(guns).length > 2 && flags.push(`${id} gets ${pct(g.kills, kills)} of all kills: it may be overtuned or simply the favourite.`);
     const hs = median(g.stk.hound || []);
-    (g.stk.hound || []).length >= 5 && hs >= 9 && flags.push(`${id} needs ${r1(hs)} trigger pulls per Hound: consider more damage or a bigger weak-point multiplier.`);
+    (g.stk.hound || []).length >= 5 && hs >= 9 && flags.push(`${id} needs ${r1(hs)} hits per Hound: consider more damage or a bigger weak-point multiplier.`);
     g.shots >= 100 && g.hits / g.shots < 0.2 && flags.push(`${id} hits only ${pct(g.hits, g.shots)} of shots: spread or recoil may be too high.`);
   }
   for (const o of Object.values(ops)) {
