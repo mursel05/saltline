@@ -69,6 +69,7 @@ module.exports = {
       for (let i = 0; i < 1200; i++) {
         const Bn = SLBosses.list[0];
         i % 40 === 0 && Bn && (spot = pick(Bn));
+        i % 40 === 0 && Bn && Bn.state === "assault" && !Bn.sweep && ((Bn.sweep = 12), (Bn.sweepT = 0));
         P.pos.set(spot[0], G.physics.groundHeight(spot[0], spot[1], 6), spot[1]);
         P.hitPos && P.hitPos.copy(P.pos);
         G.enemies.update(0.05);
