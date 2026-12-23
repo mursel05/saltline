@@ -167,7 +167,7 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 | `boss` | `{type: "boss", kind: "mastiff" \| "albatross", pos: [x, z], yaw}` |
 | `elim` | `{type: "elim", pos: [x, z], radius, enemies: {hound, gull}, label, reveal, enterMsg, radio}`: a group guards the area; kill them all. Markers show each one after `reveal` seconds in the area or when two are left |
 | `hunt` | `{type: "hunt", targets: [[x, z], ...], name, hpMul, ping, roam, escorts: ["hound"], radio}`: armored hounds with a red crest; far markers show the last ping (every `ping` s), near ones track live |
-| `nests` | `{type: "nests", sites: [[x, z, rot], ...], hp, every, maxOut, wake, radio}`: kennel docks print a Hound every `every` s while the player is within `wake` m; shoot or blow them up |
+| `nests` | `{type: "nests", sites: [[x, z, rot], ...], hp, every, maxOut, wake, blockPaths, radio}`: kennel docks print a Hound every `every` s while the player is within `wake` m; shoot or blow them up. With `blockPaths` (for narrow lanes) Hounds walk around a standing dock, and a wrecked one falls flat so everyone can walk over it |
 | `defuse` | `{type: "defuse", bombs: [[x, z, rot, seconds], ...], hold, label, failText, radio}`: each charge has its own timer; one reaching zero fails the op |
 | `recon` | `{type: "recon", targets: [[x, z, rot], ...], time, range, unit, radio}`: aim down sights at each mast top with line of sight for `time` s; then a strike destroys them |
 | `payload` | `{type: "payload", from: [x, z], to: [x, z], speed, hp, radius, label, radio, doneLine, failText}`: the Mule follows the nav path while the player is within `radius` m and no hostile is within 6 m; enemy fire and explosions damage it; hold F beside it to repair below 70% |
