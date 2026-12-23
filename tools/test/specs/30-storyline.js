@@ -386,11 +386,7 @@ const signalHelpers = () => {
     },
     killBoss() {
       const boss = SLBosses.list[0];
-      for (let i = 0; i < 400 && boss.state === "intro"; i++) boss._update(0.05);
-      for (let i = 0; i < 40 && boss.alive; i++) {
-        boss.shield = false;
-        boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
-      }
+      T.killBoss(boss);
       T.tick(2);
       return { kind: boss.kind, alive: boss.alive };
     },

@@ -137,15 +137,8 @@ const sinkTheSignal = () => {
   });
   T.place(0, 0, 0);
   for (let i = 0; i < 80 && !SLBosses.list[0]; i++) (S.quell(), T.sim(4));
-  const kill = (boss) => {
-    for (let i = 0; i < 400 && boss.state === "intro"; i++) boss._update(0.05);
-    for (let i = 0; i < 40 && boss.alive; i++) {
-      boss.shield = false;
-      boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
-    }
-  };
   out.boss = SLBosses.list[0] && SLBosses.list[0].kind;
-  kill(SLBosses.list[0]);
+  T.killBoss(SLBosses.list[0]);
   G.enemies.clear();
   const boss = SLBosses.spawn("mastiff", [27, 2.6], { yaw: -1.6 });
   T.place(14.4, 0, 0);
@@ -167,7 +160,7 @@ const sinkTheSignal = () => {
     (boss.pos.y < -0.1 || !SLShip.shape.groundAt(boss.pos.x, boss.pos.z)) && outside++;
   }
   Object.assign(out, { farthest: +farthest.toFixed(1), roamed: +roamed.toFixed(1), attacks, outside });
-  kill(boss);
+  T.killBoss(boss);
   S.quell();
   T.sim(4);
   const detonator = T.marker("detonator").pos;
