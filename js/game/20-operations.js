@@ -211,7 +211,7 @@ var SLOperations = (() => {
       radio: {
         intro: "Control. Ilya Brandt is held at the south gate. Free them, get them to the boat and hold the quay.",
         all: "Engine is running. Get aboard.",
-        done: "Breacher and pilot aboard. Next stop, the Kittiwake.",
+        done: "The harbor is behind you. Next stop, the Kittiwake.",
       },
     },
     {
@@ -224,7 +224,7 @@ var SLOperations = (() => {
       card: "Board unseen \u2014 control room, container lanes, bridge",
       tasks: [{ type: "relays", ids: ["relay_s1", "relay_s2", "relay_s3"] }],
       atmos: { rain: 0.7, exposure: 0.66, saturation: 0.74, sun: 0.28, thunder: 14 },
-      mods: { waveAdd: { gull: 1, hound: 0 }, variants: { sniper: 3 } },
+      mods: { waveAdd: { gull: 1, hound: 0 }, variants: { sniper: 3, mines: 4 } },
       par: [300, 450],
       debrief: "The ship stopped calling",
       radio: {
