@@ -432,7 +432,8 @@ async function sinkTheSignal(page) {
     const G = __G;
     T.start("sink-the-signal");
     const sites = SLMissions.markers().map((m) => m.pos.clone());
-    const out = { first: { ...signal.look(), charges: signal.charges(), island: SLIsland.amount } };
+    const escape = SLOperations.OPS.find((op) => op.id === "sink-the-signal").tasks.find((task) => task.type === "escape");
+    const out = { seconds: escape.seconds, first: { ...signal.look(), charges: signal.charges(), island: SLIsland.amount } };
     signal.blasts.length = 0;
     for (const pos of sites) {
       T.god();
@@ -455,7 +456,7 @@ async function sinkTheSignal(page) {
     G.player.invulnerable = false;
     G.player.health = maxHealth;
     const barrels = G.explosives.count();
-    out.half = signal.pass(18);
+    out.half = signal.pass(escape.seconds * 0.45);
     G.sway = false;
     out.still = signal.look();
     G.sway = true;
@@ -463,7 +464,7 @@ async function sinkTheSignal(page) {
     out.paused = signal.pass(5);
     G.game.resume();
     T.place(15, 0, 1);
-    out.end = signal.pass(18);
+    out.end = signal.pass(escape.seconds * 0.45);
     out.unhurt = G.player.health === maxHealth && G.explosives.count() === barrels;
     out.blasts = signal.blasts.map(({ at, player }) => ({
       away: Math.hypot(at.x - player.x, at.z - player.z),
@@ -480,7 +481,7 @@ async function sinkTheSignal(page) {
 
     signal.toEscape();
     const text = SLMissions.text;
-    signal.pass(38);
+    signal.pass(escape.seconds * 0.95);
     out.leans = [SLShip.lean];
     for (let i = 0; i < 60 && G.game.state === "playing"; i++) out.leans.push(signal.pass(0.05).lean);
     for (let i = 0; i < 80; i++) out.leans.push(signal.pass(0.05).lean);
@@ -512,7 +513,7 @@ async function sinkTheSignal(page) {
   assert.ok(end.lean <= 7 && half.roll < 0 && end.roll < half.roll, "the view does not lean to starboard");
   assert.equal(still.roll, 0);
   assert.deepEqual([paused.text, paused.lean], [half.text, half.lean], "pausing does not stop the countdown");
-  assert.ok(r.blasts.length >= 9, `${r.blasts.length} explosions in 36 s`);
+  assert.ok(r.blasts.length >= (r.seconds * 0.9) / 4, `${r.blasts.length} explosions in ${r.seconds * 0.9} s`);
   assert.ok(r.blasts.every((b) => b.away >= 8 && b.ahead < 0), `an explosion is close or in the way: ${JSON.stringify(r.blasts)}`);
   assert.equal(r.unhurt, true, "the explosions hurt the player or set off barrels");
   assert.deepEqual([left.state, left.lean, left.bar], ["scene", 0, false]);
