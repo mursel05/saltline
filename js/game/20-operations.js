@@ -224,7 +224,7 @@ var SLOperations = (() => {
       card: "Board unseen \u2014 control room, container lanes, bridge",
       tasks: [{ type: "relays", ids: ["relay_s1", "relay_s2", "relay_s3"] }],
       atmos: { rain: 0.7, exposure: 0.66, saturation: 0.74, sun: 0.28, thunder: 14 },
-      mods: { waveAdd: { gull: 1, hound: 0 }, variants: { sniper: 3, mines: 4 } },
+      mods: { waveAdd: { gull: 1, hound: 0 }, variants: { sniper: 3 } },
       par: [300, 450],
       debrief: "The ship stopped calling",
       radio: {
@@ -284,7 +284,7 @@ var SLOperations = (() => {
         },
       ],
       atmos: { rain: 0.3, exposure: 0.82, saturation: 0.8, sun: 0.5 },
-      mods: { only: "hound", maxAliveAdd: -1, variants: { shield: 3 } },
+      mods: { only: "hound", maxAliveAdd: -1, variants: { shield: 3, mines: 5 } },
       par: [300, 450],
       debrief: "The hold is quiet",
       radio: {

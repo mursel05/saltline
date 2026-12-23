@@ -100,6 +100,10 @@ const cargoHelpers = () => {
   window.cargo = {
     SITES: [[-1.4, 0], [15.6, -3.4]],
     PYLONS: [[-1.3, 1.15], [15.7, -2.25]],
+    clear() {
+      G.enemies.clear();
+      SLVariants.clear();
+    },
     around: () =>
       cargo.SITES.map(([x, z]) => {
         let cells = "";
@@ -124,7 +128,7 @@ const cargoHelpers = () => {
     },
     print(i, [x, z]) {
       const { sites } = SLMissions.current;
-      G.enemies.clear();
+      cargo.clear();
       T.place(x, 0, z);
       sites.forEach((s) => ((s.out = []), (s.spawnT = s.i === i ? 0 : 60)));
       T.tick(1);
@@ -134,7 +138,7 @@ const cargoHelpers = () => {
       return nav.isWalkable(hound.pos.x, hound.pos.z) ? cargo.chase(hound, [x, z], 25) : `printed inside a wall at ${hound.pos.toArray()}`;
     },
     cross(from, to) {
-      G.enemies.clear();
+      cargo.clear();
       return cargo.chase(G.enemies.spawn("hound", V(...from), { state: "alert" }), to, 8);
     },
     walk(points) {
@@ -188,7 +192,7 @@ async function badCargo(page) {
   const played = await page.evaluate((toTheBow) => {
     const G = __G;
     const { pos } = G.level.playerStart;
-    G.enemies.clear();
+    cargo.clear();
     T.place(pos.x, 0, pos.z);
     const out = {};
     out.toFirst = cargo.walk([[-31.8, 0], [-17.2, 0], [-17.2, 3.2], [-10, 3.2], [0, 3], [0, -3], [0, 3]]);
@@ -204,7 +208,7 @@ async function badCargo(page) {
     T.sim(2);
     out.around = cargo.around();
     out.overSecond = cargo.cross([19.6, -3.4], [11.6, -2.4]);
-    G.enemies.clear();
+    cargo.clear();
     out.toBow = cargo.walk(toTheBow);
     T.sim(4);
     return { ...out, state: G.game.state };
