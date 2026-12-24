@@ -20,11 +20,17 @@ function simulate([px, pz, seconds, summon]) {
     P.pos.set(px, G.physics.groundHeight(px, pz, 6), pz);
     P.hitPos && P.hitPos.copy(P.pos);
   };
+  const moveBolts = (dt) => {
+    const others = G.enemies.list.splice(0);
+    G.enemies.update(dt);
+    G.enemies.list.push(...others);
+  };
   const step = (n) => {
     for (let i = 0; i < n; i++) {
       hold();
       B.active && B._update(0.05);
       SLBosses.update(0.05);
+      moveBolts(0.05);
       states[B.state] = (states[B.state] || 0) + 1;
     }
   };

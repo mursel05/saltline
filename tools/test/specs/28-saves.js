@@ -111,13 +111,13 @@ module.exports = {
     assert.deepEqual(opened.unlocked, stillUnlocked(["first-light"], ["saltline-zero"]), "an operation opened by an earlier migration locked again");
     assert.equal(opened.op, "saltline-zero");
 
-    const release = ({ version, open, best, ...save }) => ({ ...save, version: 2, open: version === 2 ? open : save.cleared.some((id) => ["saltline-zero", "black-water"].includes(id)) ? ["saltline-zero"] : [], best });
+    const release = ({ version, open, best, cleared, ...save }) => ({ ...save, cleared: cleared.filter((id) => OLD.includes(id)), version: 2, open: version === 2 ? open : cleared.some((id) => ["saltline-zero", "black-water"].includes(id)) ? ["saltline-zero"] : [], best });
     const reached = NEW.slice(0, NEW.indexOf("dead-drift"));
     const played = { version: 3, open: ["saltline-zero"], cleared: reached, best: Object.fromEntries(reached.map((id) => [id, { time: 210, rating: "Clean" }])), op: "dead-drift", gunCredit: 2 };
     const ahead = await load(played);
     const rolledBack = await stays(release(played), "a save that went through the released build");
     assert.deepEqual(rolledBack.guns, ahead.guns, "a rollback costs a gun");
-    assert.deepEqual([rolledBack.gunCredit, rolledBack.count], [2, reached.length]);
+    assert.deepEqual([rolledBack.gunCredit, rolledBack.count], [2, reached.filter((id) => OLD.includes(id)).length]);
     assert.deepEqual(rolledBack.best, ahead.best, "a rollback costs best times");
     const clearedOnRelease = await load({ ...release({ ...played, gunCredit: 1 }), cleared: [...reached, "last-light", "blackout"] });
     assert.equal(clearedOnRelease.gunCredit, 2, "removed operations cleared after a rollback do not count");
