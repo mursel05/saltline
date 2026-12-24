@@ -28,7 +28,7 @@ async function installSceneHelpers(page) {
           hud: document.querySelector(".hud").classList.contains("on"),
           gun: G.weapon.rigs.rifle.root.visible || G.weapon.rigs.pistol.root.visible,
           enemies: G.enemies.aliveCount(),
-          hint: document.querySelector(".sl-scene:not([hidden])")?.textContent.trim() || "",
+          hint: document.querySelector(".sl-scene:not([hidden])")?.innerText.trim() || "",
         };
       },
       toExit(op) {
@@ -103,12 +103,19 @@ async function skipping(page) {
     const press = (init) => window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW", key: "w", cancelable: true, ...init }));
     const replay = S.toExit("black-water");
     S.board();
-    T.sim(4);
-    press();
-    const tooEarly = G.game.state;
-    T.sim(10);
+    const tooEarly = [];
+    for (let i = 0; i < 10; i++) {
+      T.sim(2);
+      press();
+      press({ code: "Space", key: " " });
+      document.querySelector(".sl-scene").click();
+      const { state, hint } = S.look();
+      tooEarly.push(`${state}${hint}`);
+    }
+    T.sim(12);
     press({ repeat: true });
     const held = G.game.state;
+    const { hint } = S.look();
     window.__leaked = [];
     for (const type of ["keydown", "click", "contextmenu"]) window.addEventListener(type, () => window.__leaked.push(type));
     const ignored = [];
@@ -120,11 +127,12 @@ async function skipping(page) {
       G.game.state === "scene" && ignored.push(init.key);
     }
     window.__leaked.length = 0;
-    return { replay, tooEarly, held, ignored, shortcuts: shortcuts.map((k) => k.key) };
+    return { replay, tooEarly, held, hint, ignored, shortcuts: shortcuts.map((k) => k.key) };
   });
   assert.equal(early.replay.state, "playing");
   assert.deepEqual([early.replay.boat.z, early.replay.ropes], [21, true], "a replay starts without the boat");
-  assert.deepEqual([early.tooEarly, early.held], ["scene", "scene"], "an early or held key skips");
+  assert.deepEqual(early.tooEarly, Array(10).fill("scene"), "a key or click in the first second skips, or the hint shows too early");
+  assert.deepEqual([early.held, early.hint], ["scene", "Press any key to skip"], "a held key skips, or the hint is missing");
   assert.deepEqual(early.ignored, early.shortcuts, "a modifier, function or media key skips");
   await page.keyboard.press("Space");
   const skipped = await page.evaluate(() => ({ ...S.look(), leaked: window.__leaked }));
@@ -134,7 +142,7 @@ async function skipping(page) {
     await page.evaluate(() => {
       S.toExit("black-water");
       S.board();
-      T.sim(20);
+      T.sim(32);
     });
     await page.mouse.click(240, 135, { button });
     const clicked = await page.evaluate(() => ({ state: __G.game.state, leaked: window.__leaked }));
@@ -144,7 +152,7 @@ async function skipping(page) {
     await page.evaluate(() => {
       S.toExit("black-water");
       S.board();
-      T.sim(20);
+      T.sim(32);
     });
     await page.keyboard.press(key);
     assert.equal(await page.evaluate(() => __G.game.state), "complete", `${key} does not skip`);
@@ -157,7 +165,7 @@ async function skipping(page) {
     navigator.getGamepads = () => [{ connected: true, mapping: "standard", id: "test", buttons, axes: [0, 0, 0, 0] }];
     S.toExit("black-water");
     S.board();
-    T.sim(20);
+    T.sim(32);
     const waiting = G.game.state;
     buttons[2] = { pressed: true, value: 1 };
     T.sim(1);
@@ -277,7 +285,7 @@ async function sinking(page) {
     out.last = look();
     T.sim(4);
     out.after = { ...ship(), state: G.game.state };
-    out.skipped = [12, 70, 150, 206].map((steps) => {
+    out.skipped = [32, 70, 150, 206].map((steps) => {
       begin();
       T.sim(steps);
       const playing = SLScenes.active;
@@ -352,7 +360,7 @@ async function heldThumb(page, act) {
   await touch("touchStart", [thumb]);
   await page.evaluate(() => {
     S.board();
-    T.sim(20);
+    T.sim(32);
   });
   assert.equal(await page.evaluate(() => window.__held), "view", "the thumb is not on the game");
   const state = await act(touch, thumb);
@@ -377,7 +385,7 @@ async function phone(browser) {
   const scene = await page.evaluate(() => {
     S.toExit("black-water");
     S.board();
-    T.sim(20);
+    T.sim(32);
     return S.look();
   });
   assert.deepEqual([scene.state, scene.hint], ["scene", "Tap to skip"]);
@@ -412,9 +420,25 @@ async function phone(browser) {
   assert.equal(tapped, "complete", "a second finger does not skip");
   await page.waitForTimeout(500);
   assert.deepEqual(await page.evaluate(() => window.__leaked), [], "a tap that skips reaches what is under the scene");
+  await nextOperation(page);
   await phoneEscape(page);
   assert.deepEqual(errors, []);
   await page.close();
+}
+
+async function nextOperation(page) {
+  await page.evaluate(() => T.sim(80));
+  await page.click('[data-act="nextop"]');
+  await page.waitForFunction(() => !SLAreas.busy && ["intro", "playing"].includes(__G.game.state), null, { timeout: 120000 });
+  const next = await page.evaluate(() => {
+    T.finishIntro();
+    T.sim(2);
+    return { ...S.look(), area: SLAreas.current, fade: __G.render.post.fade };
+  });
+  assert.deepEqual([next.op, next.area, next.state], ["quiet-boarding", "ship", "playing"], "Next does not start the next operation");
+  assert.deepEqual([next.active, next.hint, next.hud, next.gun], [null, "", true, true], "the scene is still there in the next operation");
+  assert.ok(next.fade < 0.05, `the next operation starts ${next.fade} dark`);
+  assert.ok(Math.hypot(...next.camera.map((v, i) => v - next.eye[i])) < 0.5, "the camera is not with the player");
 }
 
 async function phoneEscape(page) {

@@ -168,7 +168,7 @@ const sinkTheSignal = () => {
   S.hold(detonator, 1.7);
   out.escape = SLMissions.text;
   out.scene = S.leave();
-  T.sim(11);
+  T.sim(32);
   SLScenes.skip();
   return { ...out, state: G.game.state, ...S.report() };
 };

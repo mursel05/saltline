@@ -1,5 +1,5 @@
 const SLScenes = (() => {
-  const SKIP_AFTER = 0.5;
+  const SKIP_AFTER = 1.5;
   const FADE_IN = 0.6;
   const FADE_OUT = 0.9;
   const RIGHT = 2;
@@ -54,6 +54,7 @@ const SLScenes = (() => {
     weapon.setVisible(!1);
     Object.assign(render.post, { damage: 0, lowHealth: 0, ads: 0, fade: 1 });
     hint.textContent = input.touch ? "Tap to skip" : "Press any key to skip";
+    hint.hidden = !0;
     cover.hidden = !1;
     attempt(() => {
       playing.scene.start(n);
@@ -75,6 +76,7 @@ const SLScenes = (() => {
     if (n.input.padPress && skip()) return;
     const { seconds } = playing.scene;
     playing.time += dt;
+    hint.hidden = !canSkip();
     if (playing.time >= seconds) return finish();
     const { time, scene } = playing;
     n.render.post.fade = Math.max(0, 1 - time / FADE_IN, 1 - (seconds - time) / FADE_OUT);
@@ -104,8 +106,10 @@ const SLScenes = (() => {
     onDone();
   }
 
+  const canSkip = () => playing.time >= SKIP_AFTER;
+
   function skip() {
-    if (!playing || playing.time < SKIP_AFTER) return !1;
+    if (!playing || !canSkip()) return !1;
     finish();
     return !0;
   }
