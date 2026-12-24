@@ -56,6 +56,53 @@ function simulate([px, pz, seconds, summon]) {
   };
 }
 
+async function restarts(page, op) {
+  return page.evaluate(async (op) => {
+    const G = __G;
+    const { memory, programs } = G.renderer.info;
+    const drawn = async () => {
+      const giveUp = performance.now() + 90000;
+      for (const until = window.__frames + 4; window.__frames < until; ) {
+        if (performance.now() > giveUp) throw new Error("the game stopped drawing");
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      return memory.geometries;
+    };
+    const meetBoss = async () => {
+      await T.start(op);
+      T.god();
+      while (SLMissions.taskType !== "boss") SLMissions.debugSkip();
+      for (const e of G.enemies.list.filter((e) => !e.isBoss && e.active)) e._deactivate();
+      return SLBosses.list[0];
+    };
+    const runs = [];
+    for (let i = 0; i < 5; i++) {
+      const boss = await meetBoss();
+      boss._update = () => {};
+      const alive = await drawn();
+      const shaders = programs.length;
+      SLBosses.clear();
+      runs.push({ alive, gone: await drawn(), shaders, kind: boss.kind });
+    }
+    const boss = await meetBoss();
+    T.killBoss(boss);
+    const wreck = { shown: boss.active && boss.group.parent !== null, geometries: await drawn() };
+    for (let i = 0; i < 400 && boss.active; i++) boss._update(0.05);
+    return { runs, wreck, after: { shown: boss.group.parent !== null, geometries: await drawn() } };
+  }, op);
+}
+
+function checkRestarts({ runs, wreck, after }) {
+  const what = `${runs[0].kind} geometries: ${JSON.stringify(runs)}, wreck ${JSON.stringify(wreck)}, after ${JSON.stringify(after)}`;
+  const settled = runs.slice(1);
+  for (const run of settled) assert.ok(run.alive - run.gone > 50, `a boss is not freed or not drawn. ${what}`);
+  assert.ok(Math.abs(settled.at(-1).alive - settled[0].alive) <= 5, `restarts keep adding geometries. ${what}`);
+  assert.equal(settled.at(-1).shaders, settled[0].shaders, `restarts compile shaders. ${what}`);
+  assert.ok(wreck.shown && wreck.geometries - after.geometries > 50, `the wreck is not drawn or not freed. ${what}`);
+  assert.equal(after.shown, false, `the wreck stays. ${what}`);
+  return `${runs[0].kind}: ${settled.map((r) => r.alive).join(", ")} geometries over four restarts, ${settled.at(-1).gone} without it`;
+}
+
 module.exports = {
   name: "bosses",
   async run(browser) {
@@ -81,6 +128,7 @@ module.exports = {
       if (c.shield) assert.ok(r.blocked > 0, "albatross shield never blocked damage");
       notes.push(`${r.kind}: states ${r.states.join(",")} · dealt ${r.dmg} · hits landed ${r.landed}, blocked ${r.blocked}`);
     }
+    for (const op of ["sink-the-signal", "saltline-zero"]) notes.push(checkRestarts(await restarts(page, op)));
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

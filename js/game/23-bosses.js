@@ -208,7 +208,7 @@ var SLBosses = (() => {
         const p = m.to.clone();
         p.y += 0.3;
         blast(p, 3.4, m.dmg, 1.1);
-        root.remove(m.ring, m.shell);
+        discard(m.ring, m.shell);
         marks.splice(i, 1);
       }
     }
@@ -230,7 +230,7 @@ var SLBosses = (() => {
       if (hit || near || s.life <= 0 || s.pos.y < -1) {
         const p = hit ? hit.point : s.pos;
         blast(p.clone(), 3.2, s.dmg, 0.9);
-        root.remove(s.obj);
+        discard(s.obj);
         shots.splice(i, 1);
         continue;
       }
@@ -305,8 +305,7 @@ var SLBosses = (() => {
     b._deactivate = () => {
       b.active = !1;
       b.alive = !1;
-      root.remove(b.group);
-      root.remove(b.laser);
+      discard(b.group, b.laser);
       unlist(b);
     };
     b._update = (dt) => b.active && mastiffUpdate(b, dt);
@@ -653,7 +652,7 @@ var SLBosses = (() => {
     b._deactivate = () => {
       b.active = !1;
       b.alive = !1;
-      root.remove(b.group);
+      discard(b.group);
       try {
         b.loop && b.loop.stop();
       } catch {}
@@ -807,12 +806,17 @@ var SLBosses = (() => {
     i >= 0 && L.splice(i, 1);
   }
 
+  function discard(...objects) {
+    root.remove(...objects);
+    for (const object of objects) object.traverse((o) => o.isMesh && !o.geometry.userData.shared && o.geometry.dispose());
+  }
+
   function wipe() {
     for (const b of bosses) b.active && b._deactivate();
     bosses.length = 0;
-    for (const s of shots) root.remove(s.obj);
+    for (const s of shots) discard(s.obj);
     shots.length = 0;
-    for (const m of marks) root.remove(m.ring, m.shell);
+    for (const m of marks) discard(m.ring, m.shell);
     marks.length = 0;
     bar && (bar.remove(), (bar = null));
   }
@@ -826,7 +830,7 @@ var SLBosses = (() => {
       m.t += dt;
       m.ring.scale.setScalar(1 + m.t * 9);
       m.ring.material.opacity = Math.max(0, 1 - m.t * 2);
-      if (m.t > 0.5) (root.remove(m.ring), marks.splice(i, 1));
+      if (m.t > 0.5) (discard(m.ring), marks.splice(i, 1));
     }
   }
 
