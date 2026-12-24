@@ -51,9 +51,10 @@ var SLCampaign = (() => {
     const cleared = list(saved.cleared);
     const best = { ...(saved.best && typeof saved.best === "object" ? saved.best : {}) };
     const state = { ...fresh(), ...saved, version: VERSION, cleared: knownOps(cleared), best, holdoutArea: HOLDOUT[saved.holdoutArea] ? saved.holdoutArea : "yard" };
-    if (saved.version === VERSION) return { ...state, open: knownOps(saved.open), gunCredit: wholeCount(saved.gunCredit) };
-    for (const id of CHANGED_OPS) delete best[id];
-    return { ...state, open: knownOps(unlockedInV2(saved, cleared)), gunCredit: CUT_OPS.filter((id) => cleared.includes(id)).length };
+    if (saved.version >= VERSION) return { ...state, open: knownOps(saved.open), gunCredit: wholeCount(saved.gunCredit) };
+    if (saved.gunCredit === undefined) for (const id of CHANGED_OPS) delete best[id];
+    const cutOpsCleared = CUT_OPS.filter((id) => cleared.includes(id)).length;
+    return { ...state, open: knownOps(unlockedInV2(saved, cleared)), gunCredit: Math.max(wholeCount(saved.gunCredit), cutOpsCleared) };
   }
 
   function load() {
@@ -145,7 +146,7 @@ var SLCampaign = (() => {
       else if (t.type === "fuel") out.push(`Carry ${t.cans.length} fuel cans to the ${exit}`);
       else if (t.type === "hostage") out.push(`Free ${t.name || "the hostage"} and escort them to the ${exit} alive`);
       else if (t.type === "uplink")
-        out.push(t.label === "Boat" ? `Guard the boat for ${t.seconds || 45}s` : `Hold the uplink zone for ${t.seconds || 45}s`);
+        out.push(`${t.holdText || "Hold the uplink zone"} for ${t.seconds || 45}s`);
       else if (t.type === "charges") out.push(t.arm ? `Plant ${t.targets.length} charges in the ${t.unit || "hull"}` : `Plant charges on ${t.targets.length} generators`);
       else if (t.type === "escape") out.push("Light the fuses and get off the ship");
       else if (t.type === "boss") out.push(t.kind === "albatross" ? "Destroy the Albatross gunship" : "Destroy the Mastiff heavy walker");
@@ -532,7 +533,7 @@ var SLCampaign = (() => {
     if (!els) return;
     const op = SLOperations.current;
     const nx = nextOp();
-    const last = opIndex(op.id) === OPS.length - 1;
+    const ended = opIndex(op.id) === OPS.length - 1 && OPS.every((o) => st.cleared.includes(o.id));
     els.debriefK.textContent = `Op ${num(op)} · ${op.name} · Debrief`;
     els.debriefH.textContent = op.debrief;
     els.nextBtn.hidden = !nx;
@@ -541,7 +542,7 @@ var SLCampaign = (() => {
     els.redeploy.textContent = nx ? "Replay operation" : "Redeploy";
     els.unlockLine.textContent = lastUnlocks.length
       ? `Unlocked: ${lastUnlocks.join(" · ")}`
-      : last
+      : ended
         ? "Campaign complete. The Kittiwake is on the seabed, but something on the island is still signalling."
         : "";
     els.unlockLine.hidden = !els.unlockLine.textContent;

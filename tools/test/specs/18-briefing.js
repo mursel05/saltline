@@ -54,6 +54,7 @@ module.exports = {
     assert.equal(ops.length, 13);
     assert.match(await page.evaluate(() => document.querySelector(".m-premise").textContent), /Thirteen operations/);
     for (const id of ["kennel-master", "bad-cargo"]) assert.match(ops.find((o) => o.id === id).tasks, /Hunt down the armored alpha/);
+    assert.match(ops.find((o) => o.id === "black-water").tasks, /Hold the quay for 60s/, "the briefing and the HUD name one task differently");
     const EXIT = { yard: ["Boat", "Reach the boat"], ship: ["Ladder", "Reach the bow ladder"] };
     for (const op of ops) {
       assert.equal(op.area, /quiet|passenger|cargo|drift|signal/.test(op.id) ? "ship" : "yard", `${op.id} plays in ${op.area}`);
