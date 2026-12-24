@@ -436,6 +436,7 @@ var SLMissions = (() => {
           const inside = p && p.alive && dist2(p.pos, center) < radius && Math.abs(p.pos.y - y) < 3;
           if (inside && !started) {
             started = !0;
+            spec.loud && n.events.emit("mission:loud", {});
             bar = makeBar("uplink");
             api.message(spec.startMsg || "Upload started — stay inside the ring", 2.5);
           }

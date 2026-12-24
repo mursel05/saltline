@@ -197,7 +197,7 @@ var SLOperations = (() => {
       tasks: [
         { type: "hostage", pos: [-31, 18], rot: 1.6, name: "Ilya", where: "south gate", freed: "Ilya: \u201CYou came for me? Then let\u2019s not die here.\u201D" },
         {
-          type: "uplink", pos: [28, 20], radius: 5, seconds: 60, waveEvery: 14, mast: !1, label: "Boat", short: "BT",
+          type: "uplink", pos: [28, 20], radius: 5, seconds: 60, waveEvery: 14, mast: !1, loud: !0, label: "Boat", short: "BT",
           afterEscort: "Bring Ilya to the boat", reachText: "Get to the quay", holdText: "Hold the quay",
           startMsg: "Ilya is on the engine. Hold the quay", barText: "ENGINE WARMING UP", pausedText: "RETURN TO THE QUAY",
           radio: "Bring Ilya to the boat. That engine needs a minute to warm up, and they will hear it.",

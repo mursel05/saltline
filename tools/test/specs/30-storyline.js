@@ -19,6 +19,7 @@ async function blackWater(page) {
         bar: !!fill,
         progress: fill ? parseFloat(fill.style.width) : 0,
         queued: G.game.run.queue.length,
+        stealth: SLStealth.phase,
         markers: SLMissions.markers().map((m) => m.label),
       };
     };
@@ -28,7 +29,15 @@ async function blackWater(page) {
       T.tick(ticks);
       return look();
     };
-    T.start("black-water");
+    const op = SLOperations.byId["black-water"];
+    const { tasks } = op;
+    op.tasks = [{ type: "uplink", pos: [28, 20], radius: 5, seconds: 60, mast: false }];
+    T.start("black-water", { quiet: true });
+    const plain = stand(28, 20, 20);
+    op.tasks = tasks;
+    const alarms = [];
+    G.events.on("stealth:alarm", ({ reason }) => alarms.push(reason));
+    T.start("black-water", { quiet: true });
     T.god();
     T.holdAt(T.marker("hostage").pos, 2.8);
     const freed = look();
@@ -45,9 +54,13 @@ async function blackWater(page) {
     T.place(extraction.x - 1, 0, extraction.z);
     T.god();
     T.sim(4);
-    return { freed, alone, boarded, aboard, left, back, end: { state: G.game.state } };
+    return { plain, freed, alone, boarded, aboard, left, back, alarms, end: { state: G.game.state }, yardShip: G.backdrop.shipName };
   });
-  const { freed, alone, boarded, aboard, left, back, end } = run;
+  const { plain, freed, alone, boarded, aboard, left, back, alarms, end } = run;
+  assert.equal(run.yardShip, "GUILLEMOT", "the ship at the berth has the wrong name");
+  assert.deepEqual([plain.bar, plain.stealth], [true, "quiet"], "every hold ends the quiet part");
+  assert.deepEqual([freed.stealth, alone.stealth], ["quiet", "quiet"], "the operation is loud before the engine starts");
+  assert.deepEqual([aboard.stealth, alarms], ["loud", []], "the machines do not hear the engine");
   assert.equal(alone.text, "Bring Ilya to the boat");
   assert.equal(alone.hud, "Bring Ilya to the boat");
   assert.equal(alone.bar, false);
@@ -475,7 +488,7 @@ async function sinkTheSignal(page) {
     T.place(x - 1, 0, z);
     T.sim(1);
     out.left = signal.look();
-    T.sim(12);
+    T.sim(32);
     SLScenes.skip();
     out.results = { state: G.game.state, heard: signal.hear(1) };
 
