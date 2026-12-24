@@ -22,6 +22,7 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `npm run build:site` | Writes `site/`, which is all that gets published: the game scripts joined and minified into one file, Three.js, the CSS and the fonts as their own files, each with a content hash in its name so browsers can cache it for a year |
 | `npm run test:site` | Builds `site/` and checks it. Set `SALTLINE_BUILD=site` to run any other spec against it |
 | `node tools/accuracy.js [gunId...]` | Hit % and camera climb per gun while holding fire |
+| `node tools/bot/run.js <op[,op]\|all> [runs] [standard\|hard\|brutal] [--gun=<id>] [--careful] [--out=<file.jsonl>]` | A bot plays operations from start to results. Compare operations with each other: it is weak at bosses, so its win rate is not a person's |
 | `node tools/boss-shots.js <outDir> [names...]` | Boss screenshots with the AI frozen |
 | `node tools/analyze.js <log.json> [--diff=hard]` | Balance report from a log exported on the in-game Stats screen |
 | `node tools/icons.js` | Renders the app icons |
@@ -103,6 +104,8 @@ Tuning constants in `15-menu.js`:
 | `lb` | Difficulty presets |
 | `cs` | Holdout settings |
 | `Vu` | Radio lines |
+
+The bot's skill is the `LIM` object at the top of `tools/bot/player.js` (reaction, turn speed, aim error, bursts, when it retreats). `--careful` makes it clear enemies before moving a hostage.
 
 Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at the top of `29-throwables.js`, `30-variants.js` and `32-stealth.js`. Melee uses `MELEE` in `12-weapons.js`.
 
