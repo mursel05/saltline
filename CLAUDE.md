@@ -26,7 +26,7 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `node tools/boss-shots.js <outDir> [names...]` | Boss screenshots with the AI frozen |
 | `node tools/analyze.js <log.json> [--diff=hard]` | Balance report from a log exported on the in-game Stats screen |
 | `node tools/icons.js` | Renders the app icons |
-| `node tools/frame-time.js <area> [area...] [--q=low]` | Frame time of the named areas (`yard`, `ship`, `island`) on the real graphics chip |
+| `node tools/frame-time.js <area> [area...] [--q=low] [--climb]` | Frame time of the named areas (`yard`, `ship`, `island`) on the real graphics chip, in a visible window with the screen's frame limit off. `--climb` shows the fallen container |
 
 - Don't take screenshots or measure speed while specs run: both get slow enough to time out.
 - Specs read the files as they are on disk. To keep editing during a long run, copy the project and test the copy.
