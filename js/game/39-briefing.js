@@ -14,7 +14,7 @@ const SLBriefing = (() => {
   const round = (v) => Math.round(v * 10) / 10;
   const rect = (r) => `<rect x="${round(r.x)}" y="${round(r.z)}" width="${round(r.w)}" height="${round(r.h)}"/>`;
   const centred = ({ x, z, w, h }) => rect({ x: x - w / 2, z: z - h / 2, w, h });
-  const polygon = (kind, points) => `<polygon class="${kind}" points="${points.map(([x, z]) => `${round(x)},${round(z)}`).join(" ")}"/>`;
+  const polygon = (kind, points) => `<polygon${kind ? ` class="${kind}"` : ""} points="${points.map(([x, z]) => `${round(x)},${round(z)}`).join(" ")}"/>`;
 
   function footprint(box) {
     const x0 = Math.max(box.min.x, YARD_VIEW.x);
@@ -76,7 +76,7 @@ const SLBriefing = (() => {
       ground:
         polygon("sl-map-ground", shore) +
         `<g class="sl-map-jetty">${rect(jetty)}</g>` +
-        `<g class="sl-map-cliff">${cliffs.join("")}${polygon("sl-map-headland", HEADLAND)}</g>`,
+        `<g class="sl-map-cliff">${cliffs.join("")}${polygon("", HEADLAND)}</g>`,
       walls: walls.map(thick).join(""),
       start: START,
       startLabel: { x: START.x, z: START.z - 4.6 },
