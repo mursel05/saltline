@@ -1636,12 +1636,14 @@ function v_(n) {
           F = _.z;
         if (A < -1e-6) {
           let J = (Kn.groundY - U) / A;
-          if (J > 0 && J < w)
+          if (area.landHeight) {
+            let shore = shoreHit(M, _, J, w);
+            shore && ((w = shore.dist), (I = shore.water ? 2 : 1));
+          } else if (J > 0 && J < w)
             if (area.groundAt(L + C * J, k + F * J)) ((w = J), (I = 1));
             else {
-              let te = (area.seaY - U) / A,
-                slope = area.landHeight ? landDistance(M, _, J, Math.min(te, w)) : null;
-              slope !== null ? ((w = slope), (I = 1)) : te > 0 && te < w && ((w = te), (I = 2));
+              let te = (area.seaY - U) / A;
+              te > 0 && te < w && ((w = te), (I = 2));
             }
         }
         let H = C === 0 ? 1 / 0 : 1 / C,
@@ -1848,6 +1850,17 @@ function v_(n) {
         _grid: () => (r(), { blocked: i, w: f0, h: co, minX: Ll, minZ: ru, cell: $s }),
       },
     };
+  function shoreHit(from, direction, level, max) {
+    if (level >= max) return null;
+    let near = Math.max(0, level);
+    if (area.groundAt(from.x + direction.x * near, from.z + direction.z * near))
+      return level > 0 ? { dist: level, water: !1 } : null;
+    let sea = (area.seaY - from.y) / direction.y,
+      far = Math.min(sea, max);
+    if (far < near) return null;
+    let land = landDistance(from, direction, near, far);
+    return land !== null ? { dist: land, water: !1 } : sea < max ? { dist: sea, water: !0 } : null;
+  }
   function landDistance(from, direction, near, far) {
     let over = (d) => from.y + direction.y * d - area.landHeight(from.x + direction.x * d, from.z + direction.z * d),
       step = Math.max(0.25, (far - near) / 400);

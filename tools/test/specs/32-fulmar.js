@@ -162,6 +162,77 @@ const shots = () => {
   return { wrong, lowest };
 };
 
+const shortRays = () => {
+  const G = __G;
+  const { THREE } = G;
+  const { reach } = SLFulmar;
+  const down = new THREE.Raycaster();
+  const drawnAt = (x, z) => {
+    down.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
+    const [hit] = down.intersectObject(G.level.root, true);
+    return hit ? hit.point.y : -Infinity;
+  };
+  const wrong = [];
+  for (const degrees of [30, 90, 140]) {
+    const a = (degrees * Math.PI) / 180;
+    for (const r of [0.9, 0.94, 1]) {
+      const radius = r / reach(Math.cos(a), Math.sin(a));
+      const [x, z] = [Math.cos(a) * radius, Math.sin(a) * radius];
+      let hit = null;
+      for (let y = 0.3; !hit && y > -2; y -= 0.2) hit = G.physics.raycast(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0), 0.2);
+      const [surface, height] = r === 1 ? ["water", -1.6] : ["dirt", drawnAt(x, z)];
+      if (!hit || hit.surface !== surface || Math.abs(hit.point.y - height) > 0.1)
+        wrong.push(`${degrees} degrees, reach ${r}: ${hit ? `${hit.surface} at ${hit.point.y.toFixed(2)}` : "nothing"}, expected ${surface} at ${height.toFixed(2)}`);
+    }
+  }
+  return wrong;
+};
+
+const beachThrows = () => {
+  const G = __G;
+  const { THREE } = G;
+  const { reach, ISLE } = SLFulmar;
+  const down = new THREE.Raycaster();
+  const drawnAt = (x, z) => {
+    down.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
+    const [hit] = down.intersectObject(G.level.root, true);
+    return hit ? hit.point.y : -Infinity;
+  };
+  const booms = [];
+  G.events.on("explosion", (e) => booms.push(e.pos.clone()));
+  const frame = () => {
+    G.input.update(0.05);
+    SLThrow.update(0.05);
+    G.input.endFrame();
+  };
+  const press = (type) => dispatchEvent(new KeyboardEvent(type, { code: "KeyG", key: "KeyG" }));
+  const sand = [];
+  const water = [];
+  for (let z = 13.6; z <= 16.4; z += 0.4) {
+    SLThrow.refill();
+    T.place(0, 0, z);
+    G.player.yaw = Math.PI;
+    G.player.pitch = 0;
+    T.sim(20);
+    const before = booms.length;
+    press("keydown");
+    frame();
+    press("keyup");
+    let last = null;
+    for (let i = 0; i < 120 && booms.length === before; i++) {
+      frame();
+      last = SLThrow.live[0] || last;
+    }
+    if (!last || SLThrow.live.length) return { failed: `the grenade from z ${z} is still live` };
+    const { x, y, z: at } = last.pos;
+    const boom = booms.length > before ? booms[booms.length - 1].y - 0.25 : null;
+    const result = { from: z, x, y, z: at, reach: reach(x, at), drawn: drawnAt(x, at), boom, rest: last.rest };
+    if (result.reach <= ISLE.walk) continue;
+    (result.drawn > -1.6 ? sand : water).push(result);
+  }
+  return { sand, water };
+};
+
 const budget = () => {
   const G = __G;
   let tris = 0;
@@ -193,6 +264,16 @@ async function keepsThePlayerAshore(browser) {
   const seen = await page.evaluate(drawn);
   assert.ok(seen.checked > 1000, `only ${seen.checked} points were compared`);
   assert.deepEqual(seen.wrong, [], "the visible ground does not match the walking height");
+  assert.deepEqual(await page.evaluate(shortRays), [], "a short ray under the ground level passes through the beach");
+  const thrown = await page.evaluate(beachThrows);
+  assert.ok(!thrown.failed, thrown.failed);
+  assert.ok(thrown.sand.some((g) => g.rest && g.drawn < -0.3), `no grenade came to rest down the beach: ${JSON.stringify(thrown)}`);
+  assert.ok(thrown.water.length, `no grenade reached the water: ${JSON.stringify(thrown)}`);
+  for (const g of thrown.sand) {
+    assert.ok(Math.abs(g.y - g.drawn) <= 0.35, `a grenade is not on the sand: ${JSON.stringify(g)}`);
+    assert.ok(Math.abs(g.boom - g.drawn) <= 0.35, `a grenade explodes off the sand: ${JSON.stringify(g)}`);
+  }
+  for (const g of thrown.water) assert.ok(Math.abs(g.y + 1.6) <= 0.1 && g.boom === null, `a grenade does not stop at the water: ${JSON.stringify(g)}`);
   const { tris, boxes } = await page.evaluate(budget);
   assert.ok(tris <= MAX_TRIS, `the island is ${tris} triangles`);
   assert.ok(boxes <= YARD_BOXES, `the island has ${boxes} collision boxes`);
