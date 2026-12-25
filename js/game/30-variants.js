@@ -85,6 +85,11 @@ const SLVariants = (() => {
     for (const e of [...(list.gulls || []), ...(list.hounds || [])]) wrap(e);
     n.events.on("enemy:spawn", (ev) => ev && ev.enemy && decorate(ev.enemy));
     n.events.on("explosion", (ev) => ev && ev.pos && chain(ev.pos));
+    n.events.on("enemy:stun", ({ enemy }) => {
+      if (enemy.variant !== "sniper" || !enemy.vs) return;
+      Object.assign(enemy.vs, { st: "idle", cool: 1.5, flash: 0 });
+      laser(enemy, 0);
+    });
   }
 
   function glareTexture() {

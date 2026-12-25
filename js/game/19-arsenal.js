@@ -205,6 +205,39 @@ var SLArsenal = (() => {
       },
     },
     {
+      id: "ac2",
+      slot: "primary",
+      rig: "rifle",
+      name: "AC-2 Livewire",
+      kind: "Arc Coil",
+      blurb: "A short arc that jumps between enemies and freezes them. Needs no ammo, but overheats.",
+      unlockAfter: "proving-ground",
+      model: "arc",
+      def: {
+        fire: "arc",
+        magSize: 30,
+        reserve: 1 / 0,
+        rpm: 600,
+        damage: 11,
+        weak: 1,
+        range: 9,
+        auto: !0,
+        adsTime: 0.16,
+        flashLight: 0,
+        flashScale: 0,
+        sound: !1,
+        charge: { cooldown: 2.5, refill: 12, delay: 0.5 },
+        spread: { hip: 0, ads: 0, moveHip: 0, moveAds: 0, bloomHip: 0, bloomAds: 0, air: 0, crouch: 0, shot: 0, decay: 0 },
+      },
+      recoilMul: 0.12,
+      mats: {
+        ano: { c: [0.02, 0.024, 0.03], r: 0.5, m: 0.6 },
+        poly: { c: [0.03, 0.034, 0.036], r: 0.68 },
+        accent: { c: [0.55, 0.2, 0.07], r: 0.34, m: 0.9 },
+        mag: { c: [0.05, 0.075, 0.09], r: 0.5 },
+      },
+    },
+    {
       id: "pac4",
       slot: "sidearm",
       rig: "pistol",
@@ -399,7 +432,7 @@ var SLArsenal = (() => {
     const spec = SLGunModels[gun.model]();
     const M = materialsFor(gun);
     const B = spec.B;
-    const out = { spec, groups: [] };
+    const out = { spec, groups: [], glow: spec.glow ? M[spec.glow] : null };
     const add = (parent, list, mat) => {
       const g = SLGeo.merge(list || []);
       if (!g) return;
@@ -519,12 +552,14 @@ var SLArsenal = (() => {
     return { primary: p.id, sidearm: s.id };
   }
 
+  const glowOf = (id) => (ready && ready.built[id] && ready.built[id].glow) || null;
+
   function statLine(g) {
     const d = { ...(g.rig === "rifle" ? { rpm: 720, damage: 26, magSize: 30, auto: !0 } : { rpm: 420, damage: 34, magSize: 15 }), ...(g.def || {}) };
     const mode = d.burst ? d.burst + "-round burst" : d.auto ? "Full auto" : "Semi auto";
     const dmg = d.pellets ? `${d.pellets}\xD7${d.damage}` : String(d.damage);
-    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak ? ` \xB7 ${d.weak}\xD7 weak point` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
+    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak > 1 ? ` \xB7 ${d.weak}\xD7 weak point` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.charge ? "No ammo" : d.magSize + " rd"}`;
   }
 
-  return { GUNS, byId, equip, init, statLine };
+  return { GUNS, byId, equip, init, statLine, glowOf };
 })();
