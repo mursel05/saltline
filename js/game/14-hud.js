@@ -472,7 +472,7 @@ function sT(n) {
 }
 var lT = "saltline.settings.v1",
   tL = {
-    quality: "auto",
+    quality: "low",
     sens: 1,
     invertY: !1,
     sway: !0,
@@ -507,7 +507,7 @@ function iL() {
     let e = JSON.parse(localStorage.getItem(lT) || "null");
     e &&
       typeof e == "object" &&
-      ((e.quality === "auto" || fT.includes(e.quality)) && (n.quality = e.quality),
+      (fT.includes(e.quality) && (n.quality = e.quality),
       Number.isFinite(e.sens) && (n.sens = Math.min(3, Math.max(0.2, e.sens))),
       (n.invertY = !!e.invertY),
       (n.sway = e.sway !== !1),

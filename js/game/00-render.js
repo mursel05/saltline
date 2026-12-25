@@ -274,13 +274,39 @@ void main(){
   v *= 0.45 + 0.9 * smoothstep(0.15, 0.75, length(vUv - 0.5));
   gl_FragColor = vec4(vec3(v) * vec3(1.0, 0.96, 0.9), 1.0);
 }`,
+  lowHaze = `
+uniform sampler2D tDepth; uniform mat4 uCamWorld; uniform vec3 uCamPos, uSunRad, uAmb; uniform vec2 uTanHalf;
+uniform float uNear, uFar, uFarZ, uMaxDist, uSigma, uFarHaze;
+${nv}
+vec3 hazed(vec3 col){
+  float d = texture2D(tDepth, vUv).r;
+  if (d < ${sg}) return col;
+  float z = (uNear * uFar) / (uFar - d * (uFar - uNear));
+  vec3 vd = vec3((vUv * 2.0 - 1.0) * uTanHalf, -1.0), rd = normalize(mat3(uCamWorld) * vd);
+  bool sky = z > uFarZ * 0.97;
+  float dist = z * length(vd), near = min(dist, sky ? uMaxDist * 0.55 : uMaxDist);
+  float h0 = max(uCamPos.y, 0.0), h1 = max(uCamPos.y + rd.y * near, 0.0), dh = h1 - h0;
+  float air = abs(dh) < 0.05 ? exp(-h0 / 5.5) : 5.5 * (exp(-h0 / 5.5) - exp(-h1 / 5.5)) / dh;
+  float T = exp(-uSigma * (0.30 + 0.70 * air) * near);
+  float mu = dot(rd, uSunDir), a = 1.6084 - 1.56 * mu, b = 1.0625 - 0.5 * mu;
+  float ph = min(0.0171 / (a * sqrt(a)) + 0.0336 / (b * sqrt(b)), 0.62);
+  col = col * T + (uSunRad * (ph * mix(1.15, 0.5, smoothstep(8.0, 120.0, near))) + uAmb * 0.8) * (1.0 - T);
+  if (!sky && dist > uMaxDist) {
+    float Tf = exp(-uSigma * uFarHaze * (dist - uMaxDist) * 0.5);
+    col = col * Tf + (horizonColor(rd) * 0.5 + uAmb * 0.6) * (1.0 - Tf);
+  }
+  return col;
+}`,
   tk = `${ao}
 uniform sampler2D tScene, tBloom, tBlur, tStreak, tDirt;
 ${sv}
-uniform vec3 uSunCol;
 uniform vec2 uSunUv;
 uniform float uTime, uAspect, uBloom, uDirt, uStreak, uFlare, uCA, uVignette;
 uniform float uDamage, uLowHealth, uAds, uFlash, uFade, uSaturation, uSunOn, uThunder, uAgxMix;
+#ifdef LOW_LOOK
+${lowHaze}
+#else
+uniform vec3 uSunCol;
 
 // ---- AgX (Filament/Blender fit, as in three.js) ----
 const mat3 SL_REC2020_TO_SRGB = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006), vec3(-0.0728, -0.0083, 1.1187));
@@ -301,6 +327,7 @@ vec3 slAgx(vec3 color){
   color = pow(max(color, vec3(0.0)), vec3(2.2));
   return clamp(SL_REC2020_TO_SRGB * color, 0.0, 1.0);
 }
+#endif
 vec3 slRRTODT(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
 vec3 slAces(vec3 c){
   const mat3 inM = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
@@ -315,9 +342,10 @@ vec3 flare(vec2 uv, vec2 sun, float vis){
   vec2 dv = p - s; float r = length(dv);
   vec3 c = vec3(0.0);
   // veiling glare + a few soft diffraction spikes
+  c += uSunCol * (0.020 / (r * r * 9.0 + 0.010) + 0.10 * exp(-r * 3.2));
+#ifndef LOW_LOOK
   float ang = atan(dv.y, dv.x);
   float spikes = pow(abs(cos(ang * 3.0 + 0.4)), 24.0) + 0.6 * pow(abs(cos(ang * 4.0 - 1.1)), 40.0);
-  c += uSunCol * (0.020 / (r * r * 9.0 + 0.010) + 0.10 * exp(-r * 3.2));
   c += uSunCol * spikes * 0.30 * exp(-r * 5.5);
   // ghosts along the sun -> centre axis
   vec3 g = vec3(0.0);
@@ -329,6 +357,7 @@ vec3 flare(vec2 uv, vec2 sun, float vis){
   float hr = length(p + s * 0.15);
   g += vec3(0.45, 0.55, 0.85) * exp(-pow((hr - 0.52) * 16.0, 2.0)) * 0.035 * smoothstep(0.1, 0.5, length(s));
   c += g * uSunCol * 2.4;
+#endif
   return c * vis;
 }
 
@@ -336,9 +365,13 @@ void main(){
   vec2 c = vUv - 0.5;
   float r2 = dot(c * vec2(uAspect, 1.0), c * vec2(uAspect, 1.0)) / (0.25 * (uAspect * uAspect + 1.0));   // 0 centre .. 1 corner
   vec4 ad = texture2D(tAdapt, vec2(0.5));
+#ifdef LOW_LOOK
+  vec3 col = hazed(max(texture2D(tScene, vUv).rgb, vec3(0.0)));
+#else
   // radial chromatic aberration (tiny; grows a little when hurt)
   vec2 off = c * r2 * (uCA + uDamage * 0.006);
   vec3 col = vec3(texture2D(tScene, vUv + off).r, texture2D(tScene, vUv).g, texture2D(tScene, vUv - off).b);
+#endif
   // ADS: soften the periphery
   vec3 soft = texture2D(tBlur, vUv).rgb;
   col = mix(col, soft, uAds * 0.75 * smoothstep(0.22, 0.85, r2));
@@ -347,7 +380,9 @@ void main(){
   vec3 dirt = texture2D(tDirt, vUv).rgb;
   col = mix(col, bloom, uBloom);
   col += bloom * dirt * uDirt;
+#ifndef LOW_LOOK
   col += texture2D(tStreak, vUv).rgb * vec3(0.45, 0.62, 1.0) * uStreak;
+#endif
   // sun glare + flare (occlusion-tested)
   float vis = ad.g * uSunOn;
   if (vis > 0.002) { vec3 fl = flare(vUv, uSunUv, vis) * uFlare; col += fl * (1.0 + dirt * 1.5); }
@@ -355,7 +390,11 @@ void main(){
   col *= slExposure();
   col += vec3(1.0, 0.97, 0.9) * uFlash * 2.5;
   // filmic curve: ACES (Hill fit) for punch and burning oranges, pulled toward AgX so highlights roll off to white
+#ifdef LOW_LOOK
+  col = slAces(col);
+#else
   col = mix(slAces(col), slAgx(col), uAgxMix);
+#endif
 
   // ---- grade (display-linear) ----
   float l = luma(col);
@@ -400,6 +439,9 @@ void main(){
     vec4 B = A * 0.5 + 0.25 * (texture2D(tSrc, vUv - dir * 0.5) + texture2D(tSrc, vUv + dir * 0.5));
     col = (B.a < lMin || B.a > lMax) ? A.rgb : B.rgb;
   }
+#ifdef LOW_LOOK
+  col += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+#else
   // light unsharp mask, backed off on strong edges (those belong to FXAA)
   vec3 blur = (NW.rgb + NE.rgb + SW.rgb + SE.rgb) * 0.25;
   col += (M.rgb - blur) * uSharpen * (1.0 - smoothstep(0.04, 0.22, contrast));
@@ -410,6 +452,7 @@ void main(){
   col += g * uGrain * mix(1.0, 0.30, smoothstep(0.25, 0.9, l)) * (0.35 + 0.65 * smoothstep(0.0, 0.08, l));
   // dither against banding in the sky gradients
   col += (hash12(gl_FragCoord.xy * 1.37 + 11.0) + hash12(gl_FragCoord.xy * 0.71 + 3.0) - 1.0) / 255.0;
+#endif
   gl_FragColor = vec4(col, 1.0);
 }`;
 function t_(n, e, { noiseTex: t }) {
@@ -668,6 +711,13 @@ ${ge}`,
       uSharpen: { value: x.sharpen },
       uFxaa: { value: 1 },
     }),
+    lowGrade = a(
+      "low-grade",
+      tk,
+      { ...U.uniforms, ...z.uniforms, ...Z.uniforms, tBloom: { value: y.up[1].texture } },
+      { defines: { LOW_LOOK: "" } },
+    ),
+    lowFinal = a("low-final", nk, Q.uniforms, { defines: { LOW_LOOK: "" } }),
     W = new Je(),
     J = new Je(),
     G = new Je(),
@@ -676,7 +726,7 @@ ${ge}`,
     ee = !1;
   function le() {
     let me = Math.max(6, d().volSteps | 0),
-      ge = d().name === "test" || d().name === "low" ? 8 : d().name === "ultra" ? 16 : 12;
+      ge = d().name === "test" ? 8 : d().name === "ultra" ? 16 : 12;
     (z.defines.VOL_STEPS !== me && ((z.defines.VOL_STEPS = me), (z.needsUpdate = !0)),
       R.defines.AO_TAPS !== ge && ((R.defines.AO_TAPS = ge), (R.needsUpdate = !0)));
   }
@@ -736,7 +786,7 @@ ${ge}`,
   function O(me) {
     y.depthCopy && ((w.uniforms.tDepth.value = me), l(w, y.depthCopy));
   }
-  function q({ hdr: me, camera: ge, sun: ce, dt: P, post: D, exposure: B, time: X, fast: re, thunder: Y }) {
+  function q({ hdr: me, camera: ge, sun: ce, dt: P, post: D, exposure: B, time: X, fast: re, thunder: Y, low }) {
     let he = d(),
       V = ge.projectionMatrix.elements,
       ne = 1 / V[0],
@@ -753,10 +803,10 @@ ${ge}`,
       (S.uniforms.tDepth.value = Re),
       (S.uniforms.uNear.value = ge.near),
       (S.uniforms.uFar.value = ge.far),
-      l(S, y.depthHalf));
+      low || l(S, y.depthHalf));
     let Ue = 1 / _.hw,
       Ve = 1 / _.hh,
-      ze = !!he.ao;
+      ze = !low && !!he.ao;
     ze &&
       (R.uniforms.uTanHalf.value.set(ne, ye),
       R.uniforms.uTexel.value.set(Ue, Ve),
@@ -768,9 +818,18 @@ ${ge}`,
       (I.uniforms.tSrc.value = y.aoB.texture),
       I.uniforms.uDir.value.set(0, Ve),
       l(I, y.aoA));
-    let Ge = (he.volSteps | 0) > 0;
+    let Ge = !low && (he.volSteps | 0) > 0,
+      air = z.uniforms,
+      Ke = ce.intensity * x.volSunScale,
+      Bt = x.volAmbient * (1 + Y * 1.5);
+    (air.uCamWorld.value.copy(ge.matrixWorld),
+      air.uCamPos.value.setFromMatrixPosition(ge.matrixWorld),
+      air.uTanHalf.value.set(ne, ye),
+      (air.uFarZ.value = ge.far),
+      air.uSunRad.value.set(ce.color.r * Ke, ce.color.g * Ke, ce.color.b * Ke),
+      air.uAmb.value.set(T0.fog.r * Bt, T0.fog.g * Bt, T0.fog.b * Bt));
     if (Ge) {
-      let Oe = z.uniforms,
+      let Oe = air,
         mt = e.level && e.level.interiorBoxes && e.level.interiorBoxes[0];
       mt
         ? (Oe.uBoxMin.value.copy(mt.min), Oe.uBoxMax.value.copy(mt.max), (Oe.uBoxDust.value = x.volInteriorDust))
@@ -779,14 +838,6 @@ ${ge}`,
       ((Oe.tShadow.value = $e),
         (Oe.uHasShadow.value = $e ? 1 : 0),
         $e && Oe.uShadowMatrix.value.copy(ce.shadow.matrix),
-        Oe.uCamWorld.value.copy(ge.matrixWorld),
-        Oe.uCamPos.value.setFromMatrixPosition(ge.matrixWorld),
-        Oe.uTanHalf.value.set(ne, ye),
-        (Oe.uFarZ.value = ge.far));
-      let Ke = ce.intensity * x.volSunScale;
-      Oe.uSunRad.value.set(ce.color.r * Ke, ce.color.g * Ke, ce.color.b * Ke);
-      let Bt = x.volAmbient * (1 + Y * 1.5);
-      (Oe.uAmb.value.set(T0.fog.r * Bt, T0.fog.g * Bt, T0.fog.b * Bt),
         l(z, y.volA),
         (L.uniforms.tSrc.value = y.volA.texture),
         L.uniforms.uDir.value.set(Ue, 0),
@@ -804,10 +855,10 @@ ${ge}`,
         (Oe.uFar.value = ge.far),
         (Oe.uAoOn.value = ze ? 1 : 0),
         (Oe.uVolOn.value = Ge ? 1 : 0),
-        l(U, y.scene));
+        low || l(U, y.scene));
     }
-    let _e = y.scene.texture;
-    if ((W.multiplyMatrices(ge.projectionMatrix, ge.matrixWorldInverse), he.motionBlur && ee && P > 0)) {
+    let _e = low ? me.texture : y.scene.texture;
+    if ((W.multiplyMatrices(ge.projectionMatrix, ge.matrixWorldInverse), !low && he.motionBlur && ee && P > 0)) {
       let Oe = k.uniforms;
       ((Oe.tDepth.value = Re),
         Oe.uInvViewProj.value.copy(G.copy(W).invert()),
@@ -818,26 +869,28 @@ ${ge}`,
         (_e = y.motion.texture));
     }
     if ((J.copy(W), (ee = !0), he.bloom)) {
-      let Oe = _e,
-        mt = _.w,
-        $e = _.h;
-      for (let Gt = 0; Gt < b; Gt++)
+      let first = low ? 1 : 0,
+        Oe = _e,
+        mt = _.w >> first,
+        $e = _.h >> first;
+      for (let Gt = first; Gt < b; Gt++)
         ((C.uniforms.tSrc.value = Oe),
           C.uniforms.uTexel.value.set(1 / mt, 1 / $e),
-          (C.uniforms.uFirst.value = Gt === 0 ? 1 : 0),
+          (C.uniforms.uFirst.value = Gt === first ? 1 : 0),
           l(C, y.down[Gt]),
           (Oe = y.down[Gt].texture),
           (mt = y.down[Gt].width),
           ($e = y.down[Gt].height));
       let Ke = y.down[b - 1];
-      for (let Gt = b - 2; Gt >= 0; Gt--)
+      for (let Gt = b - 2; Gt >= first; Gt--)
         ((A.uniforms.tLow.value = Ke.texture),
           (A.uniforms.tHigh.value = y.down[Gt].texture),
           A.uniforms.uTexel.value.set(1 / Ke.width, 1 / Ke.height),
           l(A, y.up[Gt]),
           (Ke = y.up[Gt]));
       let Bt = 1 / y.streakA.width;
-      ((F.uniforms.tSrc.value = y.down[2].texture),
+      low ||
+        ((F.uniforms.tSrc.value = y.down[2].texture),
         F.uniforms.uDir.value.set(Bt * 1.5, 0),
         (F.uniforms.uThreshold.value = x.streakThreshold),
         l(F, y.streakA),
@@ -891,7 +944,7 @@ ${ge}`,
         (Oe.uFlash.value = ue(D.flash)),
         (Oe.uFade.value = ue(D.fade)),
         (Oe.uSaturation.value = Number.isFinite(D.saturation) ? D.saturation : 1),
-        l(Z, y.ldr));
+        l(low ? lowGrade : Z, y.ldr));
     }
     {
       let Oe = Q.uniforms;
@@ -899,7 +952,7 @@ ${ge}`,
         (Oe.uTime.value = X),
         (Oe.uGrain.value = x.grain),
         (Oe.uSharpen.value = x.sharpen),
-        l(Q, null));
+        l(low ? lowFinal : Q, null));
     }
   }
   let ue = (me) => (me > 0 ? (me < 1 ? me : 1) : 0);
@@ -937,6 +990,7 @@ ${ge}`,
   }
   let fe = {
     readAdapt: se,
+    adaptAtOnce: () => (E = 1),
     run: q,
     resize: xe,
     copyDepth: O,
@@ -956,6 +1010,9 @@ ${ge}`,
 }
 var n_ = 2,
   i_ = 1;
+const SKY_LIGHT = { color: 0x9fb4c8, ground: 0x5a4c3c, intensity: 4.2 };
+const ROOM_LIGHT = { color: 0xc9b498, ground: 0x6a5a48, intensity: 3.1 };
+const FIXED_SHADOWS = ["level", "backdrop", "explosives"];
 async function ov(n) {
   let e = n.params || {},
     t = document.getElementById("view"),
@@ -1045,7 +1102,7 @@ async function ov(n) {
   }
   let d = !1;
   try {
-    d = jM(h, { taps: n.quality.name === "low" ? 10 : 16, searchTaps: 8 });
+    d = jM(h, { taps: 16, searchTaps: 8 });
   } catch (G) {
     console.warn("[render] soft shadows unavailable: " + G);
   }
@@ -1053,6 +1110,15 @@ async function ov(n) {
     /#pragma unroll_loop_start(\s+for \( int i = 0; i < NUM_POINT_LIGHTS[^#]+)#if[^#]+#endif\s+RE_Direct([^#]+)#pragma unroll_loop_end/,
     "$1if ( directLight.visible ) RE_Direct$2",
   );
+  SLLowLook.install();
+  const skyLight = new ut.HemisphereLight();
+  ((skyLight.name = "sky-light"), (skyLight.visible = !1), skyLight.layers.enable(Ro), r.add(skyLight));
+  setSkyLight(SKY_LIGHT);
+  function setSkyLight({ color, ground, intensity }) {
+    skyLight.color.set(color);
+    skyLight.groundColor.set(ground);
+    skyLight.intensity = intensity;
+  }
   let m = 6,
     x = [];
   for (let G = 0; G < m; G++) {
@@ -1099,10 +1165,14 @@ async function ov(n) {
       },
     },
     y = null;
-  try {
-    ((y = YM(i, u)), (r.environment = y.texture), (r.environmentIntensity = n_));
-  } catch (G) {
-    console.error("[render] environment capture failed: " + ((G && G.stack) || G));
+  r.environmentIntensity = n_;
+  function skyReflections() {
+    try {
+      y ||= YM(i, u);
+    } catch (G) {
+      console.error("[render] environment capture failed: " + ((G && G.stack) || G));
+    }
+    return y && y.texture;
   }
   let b = new Xr(4, 4);
   ((b.type = oo), (b.minFilter = b.magFilter = Dn));
@@ -1173,12 +1243,100 @@ async function ov(n) {
       l.matrixWorld.copy(a.matrixWorld),
       l.matrixWorldInverse.copy(l.matrixWorld).invert());
   }
+  const wantsLow = () => n.quality.name === "low";
+  const ready = new Set();
+  const tested = new Set();
+  const roomReflections = new WeakMap();
+  const nowhere = new zn(1, 1, 0.1, 1);
+  const pixel = new Zn(1, 1, { depthBuffer: !1 });
+  let low = !1;
+  let busy = !1;
+  let staleShadows = !0;
+  nowhere.position.y = -5e3;
+  for (const change of ["explosive:blast", "explosive:reset"]) n.events.on(change, () => (staleShadows = !0));
+
+  function hide(objects) {
+    const hidden = objects.filter((o) => o.visible && !o.isLight);
+    hidden.forEach((o) => (o.visible = !1));
+    return () => hidden.forEach((o) => (o.visible = !0));
+  }
+
+  function drawFixedShadows() {
+    staleShadows = !1;
+    SLLevelCells.showAll();
+    const restore = hide(r.children.filter((o) => o !== a && !FIXED_SHADOWS.includes(o.name)));
+    const target = i.getRenderTarget();
+    try {
+      i.shadowMap.needsUpdate = !0;
+      i.setRenderTarget(pixel);
+      i.render(r, nowhere);
+    } finally {
+      restore();
+      i.setRenderTarget(target);
+    }
+  }
+
+  function showLook(next) {
+    low = next;
+    skyLight.visible = low;
+    u.mesh.renderOrder = low ? 500 : -1e3;
+    r.environment = low ? null : skyReflections();
+    r.traverse((o) => {
+      if (o.isPointLight) o.visible = !low;
+      for (const m of [o.material].flat()) if (m && m.userData.interior === !0) reflectRoom(m);
+    });
+    SLLevelCells.showAll();
+    staleShadows = !0;
+    E && E.adaptAtOnce();
+  }
+
+  function reflectRoom(material) {
+    if (!low) return void (material.envMap = roomReflections.get(material) || material.envMap);
+    if (!material.envMap) return;
+    roomReflections.set(material, material.envMap);
+    material.envMap = null;
+  }
+
+  async function prepareLook(next) {
+    showLook(next);
+    tested.has(next) || selfTest();
+    if (!next)
+      try {
+        const probe = probeCamera();
+        if (probe) {
+          compileFor(probe);
+          await SLWarmup.programsReady(i);
+        }
+        J();
+      } catch (G) {
+        console.error("[render] interior probe failed: " + ((G && G.stack) || G));
+      }
+    await warmUp();
+    ready.add(next);
+    staleShadows = !0;
+  }
+
+  async function changeLook() {
+    if (!ready.size || busy) return;
+    if (ready.has(wantsLow())) return showLook(wantsLow());
+    busy = !0;
+    bootCover(!0);
+    try {
+      await fa("Changing the graphics", 0.3);
+      while (!ready.has(wantsLow())) await prepareLook(wantsLow());
+      low === wantsLow() || showLook(wantsLow());
+    } finally {
+      busy = !1;
+      (i.setRenderTarget(null), S.restart(), bootCover(!1));
+    }
+  }
+
   function F() {
     (i.toneMapping !== Of && (i.toneMapping = Of),
       (i.toneMappingExposure = 0.6 * Q.exposure * (1 - Math.min(1, Math.max(0, Q.post.fade)))),
       i.setRenderTarget(null),
       i.clear(),
-      (i.shadowMap.needsUpdate = !0),
+      low || (i.shadowMap.needsUpdate = !0),
       i.render(r, a),
       i.clearDepth(),
       i.render(gunScene, l));
@@ -1191,7 +1349,7 @@ async function ov(n) {
     H.target.position.set(0.1, -0.1, -0.4),
     a.add(H, H.target));
   let N = () => {
-    let G = Q.interiorEnv && n.level && n.level.interiorBoxes && n.level.interiorBoxes[0];
+    let G = (low || Q.interiorEnv) && n.level && n.level.interiorBoxes && n.level.interiorBoxes[0];
     return !!(
       G &&
       G.min &&
@@ -1207,29 +1365,23 @@ async function ov(n) {
       (i.toneMappingExposure = 1),
       i.setRenderTarget(g),
       i.clear(!0, !0, !1),
-      SLDepthFirst.draw(i, r, a, gunScene, l, s),
-      (e.shot || (k & 1) === 0 || !f.shadow.map) && (i.shadowMap.needsUpdate = !0),
+      low ||
+        (SLDepthFirst.draw(i, r, a, gunScene, l, s),
+        (e.shot || (k & 1) === 0 || !f.shadow.map) && (i.shadowMap.needsUpdate = !0)),
       i.render(r, a),
-      T && (E.copyDepth(b), i.setRenderTarget(g)),
+      T && !low && (E.copyDepth(b), i.setRenderTarget(g)),
       s.depthRange(0, 0.05));
     let te = r.environmentIntensity,
       oe = r.environment;
-    H.intensity = (Q.viewKey == null ? 0.9 : Q.viewKey) * (N() ? 0.55 : 1);
-    let ee = Q.interiorEnv && n.level && n.level.interiorBoxes && n.level.interiorBoxes[0],
-      le = !!(
-        ee &&
-        ee.min &&
-        a.position.x > ee.min.x &&
-        a.position.x < ee.max.x &&
-        a.position.z > ee.min.z &&
-        a.position.z < ee.max.z &&
-        a.position.y < ee.max.y
-      );
-    (le && (r.environment = Q.interiorEnv), (r.environmentIntensity = te * (le ? i_ / n_ : 1) * (Q.viewFill || 1.1)));
+    const inside = N();
+    H.intensity = (Q.viewKey == null ? 0.9 : Q.viewKey) * (inside ? 0.55 : 1);
+    setSkyLight(inside ? ROOM_LIGHT : SKY_LIGHT);
+    (inside && !low && (r.environment = Q.interiorEnv),
+      (r.environmentIntensity = te * (inside ? i_ / n_ : 1) * (Q.viewFill || 1.1)));
     try {
       i.render(gunScene, l);
     } finally {
-      (s.depthRange(0, 1), (r.environmentIntensity = te), (r.environment = oe));
+      (s.depthRange(0, 1), (r.environmentIntensity = te), (r.environment = oe), setSkyLight(SKY_LIGHT));
     }
     if (
       (E.run({
@@ -1242,6 +1394,7 @@ async function ov(n) {
         time: n.time ? n.time.t : k / 60,
         fast: _,
         thunder: w.value,
+        low,
       }),
       i.setRenderTarget(null),
       o.post)
@@ -1263,18 +1416,18 @@ async function ov(n) {
   async function compileWorld() {
     compileFor(a);
     compileFor(l);
-    Q.interiorEnv && compileFor(l, Q.interiorEnv);
+    !low && Q.interiorEnv && compileFor(l, Q.interiorEnv);
     await SLWarmup.programsReady(i);
   }
   async function warmUp() {
     if (!M) return compileWorld();
     const copiedDepth = T;
     try {
-      ((T = !0),
-        E.ensureDepthCopy(),
+      E.adaptAtOnce();
+      (low || ((T = !0), E.ensureDepthCopy()),
         A(),
         await SLWarmup.run(r, compileWorld, () => {
-          ((i.shadowMap.needsUpdate = !0), Z(0.016));
+          (low ? drawFixedShadows() : (i.shadowMap.needsUpdate = !0), Z(0.016));
         }));
     } catch (G) {
       console.error("[render] warm-up failed: " + ((G && G.stack) || G));
@@ -1295,13 +1448,15 @@ async function ov(n) {
       lightPool: v,
       post: { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: 1, focusDist: 0, shake: 0, wet: 1 },
       exposure: 1,
-      env: y ? y.texture : null,
       interiorEnv: null,
       resolution: new We(4, 4),
       depthTextureIsLive: !1,
       tune: E ? E.TUNE : {},
       get advanced() {
         return M;
+      },
+      get busy() {
+        return busy;
       },
       get autoExposure() {
         return E ? E.autoExposure : !1;
@@ -1310,7 +1465,7 @@ async function ov(n) {
         E && (E.autoExposure = !!G);
       },
       get depthTexture() {
-        if (!E) return null;
+        if (!E || low) return null;
         T = !0;
         try {
           return E.ensureDepthCopy();
@@ -1339,19 +1494,12 @@ async function ov(n) {
         }
       },
       async onLevelReady() {
-        i.shadowMap.needsUpdate = !0;
-        try {
-          const probe = probeCamera();
-          if (probe) {
-            compileFor(probe);
-            await SLWarmup.programsReady(i);
-          }
-          J();
-        } catch (G) {
-          console.error("[render] interior probe failed: " + ((G && G.stack) || G));
-        }
+        ready.clear();
+        SLLowLook.lightRoom(n.level);
+        SLLevelCells.build(n.level, i);
         SLDepthFirst.mark(n.level, r);
-        await warmUp();
+        wantsLow() || (await prepareLook(!0));
+        await prepareLook(wantsLow());
         (i.setRenderTarget(null), S.restart());
       },
       setQuality(G, auto = !1) {
@@ -1361,7 +1509,7 @@ async function ov(n) {
         f.shadow.mapSize.x !== te &&
           (f.shadow.mapSize.set(te, te), f.shadow.map && (f.shadow.map.dispose(), (f.shadow.map = null)));
         let oe = G.msaa | 0;
-        (g.samples !== oe && ((g.samples = oe), g.dispose()), E && E.applyQuality(), Q.resize());
+        (g.samples !== oe && ((g.samples = oe), g.dispose()), E && E.applyQuality(), low === wantsLow() || changeLook(), Q.resize());
       },
       resize() {
         let G = Math.max(2, t.clientWidth || window.innerWidth),
@@ -1369,14 +1517,12 @@ async function ov(n) {
           oe = Math.min(window.devicePixelRatio || 1, n.quality.name === "ultra" ? 3 : 2),
           ee = n.quality.scale || 1;
         if (M) {
-          const canvasPixels = n.quality.name === "low" ? 1920 * 1080 : 1 / 0;
-          (i.setPixelRatio(Math.min(oe, Math.sqrt(canvasPixels / (G * te)))), i.setSize(G, te, !1));
-          let le = ee * S.scale,
-            xe = { low: 1e6, medium: 15e5, high: 23e5, ultra: 37e5 }[n.quality.name] || 23e5,
-            j = G * oe * te * oe * le * le;
-          j > xe && (le *= Math.sqrt(xe / j));
-          let O = Math.max(16, Math.round(G * oe * le)),
-            q = Math.max(16, Math.round(te * oe * le));
+          const pixels = { low: 1e6, medium: 15e5, high: 23e5, ultra: 37e5 }[n.quality.name] || 23e5;
+          const most = Math.sqrt(pixels / (G * te));
+          (i.setPixelRatio(wantsLow() ? Math.min(oe * ee, most) : oe), i.setSize(G, te, !1));
+          const [width, height, scene] = wantsLow() ? [t.width, t.height, S.scale] : [G, te, Math.min(oe * ee * S.scale, most)];
+          let O = Math.max(16, Math.round(width * scene)),
+            q = Math.max(16, Math.round(height * scene));
           (g.setSize(O, q),
             (b.image.width !== O || b.image.height !== q) &&
               ((b.image.width = O), (b.image.height = q), (b.needsUpdate = !0)),
@@ -1401,6 +1547,7 @@ async function ov(n) {
           (u.material.uniforms.uFlash.value = Math.max(0, w.value)),
           A(),
           (r.matrixWorldAutoUpdate = !1));
+        low && (staleShadows && drawFixedShadows(), SLLevelCells.showInView(a));
         for (let ee of z)
           try {
             ee(i, r, a, k);
@@ -1485,12 +1632,23 @@ async function ov(n) {
       j && console.log(`[render] interior probe assigned to ${j} material(s)`));
   }
   ((Q.captureInteriorProbe = J), Q.resize(), window.addEventListener("resize", () => Q.resize()));
-  try {
+  function selfTest() {
+    tested.add(low);
+    const restore = hide([...r.children, ...a.children].filter((o) => o !== a && o !== u.mesh));
+    try {
+      drawTestBox();
+    } catch (G) {
+      console.error("[render] self test threw: " + ((G && G.stack) || G));
+    } finally {
+      restore();
+    }
+  }
+  function drawTestBox() {
     let G = new L0({ color: 8421504 }),
       te = new ht(new R0(1, 1, 1), G);
-    ((te.castShadow = te.receiveShadow = !0), te.position.set(0, 0.5, -3), r.add(te));
+    ((te.castShadow = te.receiveShadow = !0), (te.frustumCulled = !1), te.position.set(0, 0.5, -3), r.add(te));
     let oe = () => {
-      (A(), M ? Z(0.016) : F());
+      ((i.shadowMap.needsUpdate = !0), A(), M ? Z(0.016) : F());
     };
     try {
       oe();
@@ -1530,9 +1688,9 @@ async function ov(n) {
       Q.resize();
     }
     k = 0;
-  } catch (G) {
-    console.error("[render] self test threw: " + ((G && G.stack) || G));
   }
+  showLook(wantsLow());
+  selfTest();
   return Q;
 }
 function ik(n) {

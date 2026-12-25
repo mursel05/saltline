@@ -1053,7 +1053,9 @@ float slN3(vec3 x){
   return mix(layers.x, layers.y, f.z);
 }
 `,
-  mk = `
+  mk = SLLowLook.pick(
+    SLLowLook.SURFACE,
+    `
 #ifdef SL_TRIPLANAR
   { vec3 slOn = normalize(vSlONrm); vec3 slW3 = pow(abs(slOn), vec3(6.0)); slTw = slW3 / (slW3.x + slW3.y + slW3.z);
     vec3 slQ = vSlPos * uSlUv.z; slUx = slQ.zy; slUy = slQ.xz; slUz = slQ.xy; }
@@ -1113,6 +1115,8 @@ float slN3(vec3 x){
     }
   }
 #endif
+`,
+  ) + `
 #if SL_TINT == 1
   diffuseColor.rgb = sampledDiffuseColor.rgb + diffuse * sampledDiffuseColor.a;
 #elif SL_TINT == 2
@@ -1123,11 +1127,16 @@ float slN3(vec3 x){
 #else
   diffuseColor.rgb *= sampledDiffuseColor.rgb;
 #endif
+` + SLLowLook.pick(
+    SLLowLook.FINISH,
+    `
 #ifdef SL_FX
   { float slLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
     diffuseColor.rgb = mix(vec3(slLum), diffuseColor.rgb, 1.0 + 0.25 * slWetK * uSlWetP.x * 2.0);
     diffuseColor.rgb *= 1.0 - uSlWetP.x * slWetK; }
 #endif
+`,
+  ) + `
 #ifdef SL_ACUT
   // alpha-tested wire mesh that survives distance: wires stay ~1 px wide through the mips (lowered threshold),
   // then dissolve into a stable ~1/3-coverage dither veil once the diamonds themselves are sub-pixel.
@@ -1140,7 +1149,7 @@ float slN3(vec3 x){
     diffuseColor.rgb *= mix(1.0, 0.45, smoothstep(1.5, 4.5, slLod)); }
 #endif
 `,
-  gk = `
+  gk = SLLowLook.pick("", `
 float roughnessFactor = roughness * slORM.g;
 #ifdef SL_FX
   roughnessFactor += uSlMacro.y * ((slMac2 - 0.5) * 1.4 + (slMac - 0.5) * 0.8);
@@ -1152,11 +1161,9 @@ float roughnessFactor = roughness * slORM.g;
     roughnessFactor = sqrt(roughnessFactor * roughnessFactor + clamp(1.0 - slNl, 0.0, 1.0) * 0.6); }
 #endif
 roughnessFactor = clamp(roughnessFactor, 0.045, 1.0);
-`,
-  xk = `
-float metalnessFactor = metalness * slORM.b;
-`,
-  vk = `
+`),
+  xk = SLLowLook.pick("", "float metalnessFactor = metalness * slORM.b;"),
+  vk = SLLowLook.pick("", `
 #ifdef SL_TRIPLANAR
   { vec3 slOn = normalize(vSlONrm);
     vec3 slTx = texture2D(normalMap, slUx).xyz * 2.0 - 1.0, slTy = texture2D(normalMap, slUy).xyz * 2.0 - 1.0, slTz = texture2D(normalMap, slUz).xyz * 2.0 - 1.0;
@@ -1174,8 +1181,8 @@ float metalnessFactor = metalness * slORM.b;
     mapN.xy *= normalScale * (1.0 - 0.45 * slWetK * slUp);
     normal = normalize(tbn * mapN); }
 #endif
-`,
-  yk = Yt.aomap_fragment.replace("texture2D( aoMap, vAoMapUv ).r", "slORM.r");
+`),
+  yk = SLLowLook.pick(SLLowLook.LAMPLIGHT, Yt.aomap_fragment.replace("texture2D( aoMap, vAoMapUv ).r", "slORM.r"));
 function layeredNoise() {
   const size = 256;
   const random = su(90210);
@@ -1197,23 +1204,23 @@ function layeredNoise() {
   return texture;
 }
 function g_(n, e) {
-  (Object.assign(n.uniforms, e),
+  (Object.assign(n.uniforms, e, SLLowLook.uniforms),
     (n.vertexShader = n.vertexShader
       .replace(
         "#include <common>",
         `#include <common>
-` + hk,
+` + hk + SLLowLook.WORLD_VARYING,
       )
       .replace(
         "#include <project_vertex>",
         `#include <project_vertex>
-` + dk,
+` + SLLowLook.pick(SLLowLook.WORLD_POSITION, dk),
       )),
     (n.fragmentShader = n.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
-` + pk,
+` + pk + SLLowLook.WORLD_VARYING + SLLowLook.ROOM_UNIFORMS,
       )
       .replace("#include <map_fragment>", mk)
       .replace("#include <roughnessmap_fragment>", gk)
