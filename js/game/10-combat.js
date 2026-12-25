@@ -369,15 +369,58 @@ function xE(n) {
   return A;
 }
 function ey(n) {
-  let e = { shots: 0, hits: 0, kills: 0 };
+  let e = { shots: 0, hits: 0, kills: 0 },
+    landed = new Set();
+  function hitEnemy(c, s, { damage: o, weak: wk, throughShield, shot } = {}) {
+    let side = SLVariants.shieldHit(c.enemy, s);
+    if (side === "block" && !throughShield) {
+      SLVariants.blocked(c.enemy, c.point, s, o);
+      return {
+        blocked: !0,
+        killed: !1,
+        dealt: 0,
+        impact: { point: c.point, dist: c.dist, surface: "metal", enemy: null, dir: s, from: "player", shield: !0 },
+      };
+    }
+    shot ? landed.has(shot.id) || (landed.add(shot.id), e.hits++) : e.hits++;
+    let u = c.part === "weak" ? wk || 2.2 : side === "back" ? SLVariants.SPEC.shield.backMul : 1,
+      sn = SLStealth.sneakMul(c.enemy),
+      hpBefore = c.enemy.hp,
+      f = c.enemy.damage(o * u * sn, c.point, s, c.part) === !0,
+      dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
+      h = {
+        point: c.point,
+        normal: c.normal || s.clone().negate(),
+        dist: c.dist,
+        surface: "enemy",
+        enemy: c.enemy,
+        part: c.part,
+        dir: s,
+        from: "player",
+        killed: f,
+      };
+    n.events.emit("impact", h);
+    n.events.emit("player:hitEnemy", {
+      enemy: c.enemy,
+      part: c.part,
+      killed: f,
+      weak: c.part === "weak",
+      dist: c.dist,
+      damage: dealt,
+      shot: shot && { id: shot.id, gun: shot.gun, ads: shot.ads },
+    });
+    return { blocked: !1, killed: f, dealt, impact: h };
+  }
   return (
     n.events.on("enemy:killed", () => {
       e.kills++;
     }),
     {
       stats: e,
+      hitEnemy,
       reset() {
         e.shots = e.hits = e.kills = 0;
+        landed.clear();
       },
       playerShot(i, s, { damage: o = 28, range: r = 300, impulse: a = 1, falloff: fo = null, weak: wk = 2.2 } = {}) {
         e.shots++;
@@ -386,34 +429,7 @@ function ey(n) {
           mh = SLVariants.mineHit(i, s, c ? c.dist : l ? l.dist : r);
         if (mh) return SLVariants.shootMine(mh, s);
         c && fo && c.dist > fo[0] && (o *= Math.max(fo[2], 1 - ((1 - fo[2]) * (c.dist - fo[0])) / (fo[1] - fo[0])));
-        if (c && SLVariants.shieldHit(c.enemy, s) === "block") {
-          SLVariants.blocked(c.enemy, c.point, s, o);
-          return { point: c.point, dist: c.dist, surface: "metal", enemy: null, dir: s, from: "player", shield: !0 };
-        }
-        if (c) {
-          e.hits++;
-          let u = c.part === "weak" ? wk || 2.2 : SLVariants.shieldHit(c.enemy, s) === "back" ? SLVariants.SPEC.shield.backMul : 1,
-            sn = SLStealth.sneakMul(c.enemy),
-            hpBefore = c.enemy.hp,
-            f = c.enemy.damage(o * u * sn, c.point, s, c.part) === !0,
-            dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
-            h = {
-              point: c.point,
-              normal: c.normal || s.clone().negate(),
-              dist: c.dist,
-              surface: "enemy",
-              enemy: c.enemy,
-              part: c.part,
-              dir: s,
-              from: "player",
-              killed: f,
-            };
-          return (
-            n.events.emit("impact", h),
-            n.events.emit("player:hitEnemy", { enemy: c.enemy, part: c.part, killed: f, weak: c.part === "weak", dist: c.dist, damage: dealt }),
-            h
-          );
-        }
+        if (c) return hitEnemy(c, s, { damage: o, weak: wk }).impact;
         if (l) {
           let u = {
             point: l.point,
@@ -730,7 +746,7 @@ function yE(n) {
   let listeners = [
     n.events.on("impact", (v) => {
     let y = v && v.box && i.get(v.box);
-    y && d(y, v.from === "player" ? (n.weapon && n.weapon.damage) || 26 : 9, v.point, v.dir);
+    y && d(y, v.damage ?? (v.from === "player" ? (n.weapon && n.weapon.damage) || 26 : 9), v.point, v.dir);
   }),
     n.events.on("explosion", (v) => {
       if (!v || !v.pos) return;

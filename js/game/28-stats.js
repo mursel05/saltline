@@ -11,6 +11,7 @@ const SLStats = (() => {
   let n = null;
   let cur = null;
   let shot = null;
+  let landed = new Set();
   let lastSrc = null;
   let tracked = new Map();
   let ui = null;
@@ -112,6 +113,7 @@ const SLStats = (() => {
       grenades: { frag: 0, smoke: 0, hits: 0, kills: 0 },
     };
     shot = null;
+    landed = new Set();
     lastSrc = null;
     tracked = new Map();
     frames = { count: 0, ms: 0, slow: 0, last: 0 };
@@ -189,25 +191,27 @@ const SLStats = (() => {
   function onHitEnemy(ev) {
     if (!cur || !ev || !ev.enemy) return;
     const now = cur.time;
+    const from = ev.shot || shot;
+    const hitKey = ev.shot ? "x" + ev.shot.id : shot && shot.id;
     if (ev.melee) {
       cur.melee.hits++;
       ev.takedown && cur.melee.takedowns++;
     } else if (ev.grenade) cur.grenades.hits++;
-    else if (shot) {
-      const g = gun(shot.gun);
-      if (!shot.hit) {
-        shot.hit = !0;
+    else if (from) {
+      const g = gun(from.gun);
+      if (!landed.has(hitKey)) {
+        landed.add(hitKey);
         g.hits++;
-        shot.ads && g.ads.hits++;
+        from.ads && g.ads.hits++;
         ev.dist != null && g.range[rangeOf(ev.dist)][0]++;
       }
       ev.weak && g.weak++;
       g.dmg += ev.damage || 0;
     }
-    const key = ev.melee ? "melee" : ev.grenade ? ev.grenade : shot ? shot.gun : "other";
+    const key = ev.melee ? "melee" : ev.grenade ? ev.grenade : from ? from.gun : "other";
     let t = tracked.get(ev.enemy);
     (!t || t.gun !== key) && tracked.set(ev.enemy, (t = { gun: key, k: 0, last: null, t0: now }));
-    const sid = ev.melee ? "m" + now : ev.grenade ? "g" + now : shot ? shot.id : null;
+    const sid = ev.melee ? "m" + now : ev.grenade ? "g" + now : from ? hitKey : null;
     sid !== t.last && ((t.last = sid), t.k++);
     if (ev.killed) {
       const type = pending.get(ev.enemy) || ev.enemy.type || ev.enemy.kind || "enemy";
@@ -238,7 +242,7 @@ const SLStats = (() => {
     const on = (e, f) => n.events.on(e, f);
     on("weapon:trigger", (ev) => {
       if (!cur || !ev) return;
-      shot = { gun: ev.gun, ads: !!ev.ads, hit: !1, blocked: !1, id: ++shots };
+      shot = { gun: ev.gun, ads: !!ev.ads, blocked: !1, id: ++shots };
       const g = gun(ev.gun);
       g.shots++;
       shot.ads && g.ads.shots++;

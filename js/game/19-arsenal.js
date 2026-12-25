@@ -499,6 +499,7 @@ var SLArsenal = (() => {
     rig.slot.reserve = def.reserve;
     rig.slot.gunId = gun.id;
     rig.slot.resupplyScale = Number.isFinite(def.reserve) ? def.reserve / 150 : 1;
+    rig.slot.carry = def.carry || null;
   }
 
   function equip(n, primaryId, sidearmId) {

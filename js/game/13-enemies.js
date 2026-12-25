@@ -2216,11 +2216,11 @@ async function W5(n) {
           ? ((H.id = I++), t.push(H), H._activate(C, A), (H.variant = A.variant || null), n.events.emit("enemy:spawn", { enemy: H }), H)
           : null;
       },
-      raycast(k, C, A = 300) {
+      raycast(k, C, A = 300, skip) {
         let F = null;
         for (let H = 0; H < t.length; H++) {
           let N = t[H];
-          if (!N.alive) continue;
+          if (!N.alive || (skip && skip.has(N))) continue;
           let Z = N.pos.x - k.x,
             Q = N.pos.y + (N.hitY ?? (N.type === "hound" ? 0.6 : 0)) - k.y,
             W = N.pos.z - k.z,

@@ -410,7 +410,7 @@ var SLMissionTypes = (() => {
         boxes: [],
       };
       s.boxes = solid(m.group, m.boxes, { noNav: !spec.blockPaths });
-      for (const b of s.boxes) shootables.set(b, (e) => hit(s, (n.weapon && n.weapon.damage) || 26));
+      for (const b of s.boxes) shootables.set(b, (e) => hit(s, e.damage ?? ((n.weapon && n.weapon.damage) || 26)));
       return s;
     });
     const total = sites.length;

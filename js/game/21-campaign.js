@@ -78,8 +78,11 @@ var SLCampaign = (() => {
     const i = opIndex(op.id);
     return unlockAll || i === 0 || (i > 0 && st.cleared.includes(OPS[i - 1].id)) || st.open.includes(op.id);
   };
-  const gunUnlocked = (g) => unlockAll || clearedCount() + st.gunCredit >= (g.unlock || 0);
-  const guns = (slot) => SLArsenal.GUNS.filter((g) => g.slot === slot);
+  const gatingOp = (g) => OPS.find((o) => o.id === g.unlockAfter);
+  const gunListed = (g) => unlockAll || !g.unlockAfter || !!gatingOp(g);
+  const gunUnlocked = (g) =>
+    unlockAll || (g.unlockAfter ? st.cleared.includes(g.unlockAfter) : clearedCount() + st.gunCredit >= (g.unlock || 0));
+  const guns = (slot) => SLArsenal.GUNS.filter((g) => g.slot === slot && gunListed(g));
   const unlockedGuns = (slot) => guns(slot).filter(gunUnlocked);
   const unlockedOps = () => OPS.filter(opUnlocked);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -191,6 +194,7 @@ var SLCampaign = (() => {
   }
 
   function gunLock(g) {
+    if (g.unlockAfter) return `Unlocks after ${gatingOp(g).name}`;
     const need = g.unlock - st.gunCredit;
     return `Unlocks after ${need} op${need > 1 ? "s" : ""} cleared`;
   }
