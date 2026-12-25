@@ -8,15 +8,18 @@ async function shadersCompiledInPlay(page) {
     const seen = new Set(G.renderer.info.programs.map((p) => p.cacheKey));
     const loaded = seen.size;
     const late = [];
-    const frames = async (n, moment, done = () => false) => {
+    const frames = async (n, moment) => {
       const giveUp = performance.now() + 90000;
-      for (const until = window.__frames + n; window.__frames < until && !done(); ) {
+      for (const until = window.__frames + n; window.__frames < until; ) {
         if (performance.now() > giveUp) throw new Error(`${moment}: only ${n - until + window.__frames} of ${n} frames in 90 s`);
         await new Promise((r) => setTimeout(r, 50));
       }
     };
-    const check = async (moment, n = 4, done) => {
-      await frames(n, moment, done);
+    const check = async (moment, n = 3, ticks = 3) => {
+      for (let i = 0; i < n; i++) {
+        T.sim(ticks);
+        await frames(1, moment);
+      }
       for (const p of G.renderer.info.programs) {
         if (seen.has(p.cacheKey)) continue;
         seen.add(p.cacheKey);
@@ -37,30 +40,31 @@ async function shadersCompiledInPlay(page) {
     };
     G.enemies.spawn("gull", ahead(12, 5), { state: "alert", target: P.pos });
     G.enemies.spawn("hound", ahead(10, 0), { state: "alert", target: P.pos });
-    await check("fight", 14);
+    await check("fight", 5);
     for (const gun of SLArsenal.GUNS) {
       SLArsenal.equip(G, gun.slot === "primary" ? gun.id : "pac9", gun.slot === "sidearm" ? gun.id : "pac4");
       G.weapon.switchTo(gun.rig);
-      await check(gun.id, 3);
+      await check(gun.id, 2);
     }
     fire = false;
 
     for (const [type, variant] of [["gull", "sniper"], ["hound", "shield"], ["gull", "mines"]]) {
       G.enemies.spawn(type, ahead(12, type === "gull" ? 6 : 0), { state: "alert", variant, target: P.pos });
-      await check(variant, 8);
+      await check(variant);
     }
     const aiming = () => G.scene.getObjectByName("variants").children.some((o) => o.visible && o.material && o.material.map);
-    await check("sniper aims", 60, aiming);
-    await check("sniper glint", 3);
+    for (let i = 0; i < 400 && !aiming(); i++) T.sim(1);
+    if (!aiming()) throw new Error("the sniper never aims");
+    await check("sniper aims", 2, 0);
     for (const kind of ["ammo", "health"]) SLPickups.drop(kind, ahead(5, 0), 0.5);
     await check("pickups");
     SLThrow.frag(ahead(9, 1));
-    await check("grenade", 6);
+    await check("grenade", 5);
     for (const kind of ["mastiff", "albatross"]) {
       G.enemies.clear();
       const at = ahead(14, 0);
       SLBosses.spawn(kind, [at.x, at.z], { hp: 900 });
-      await check(kind, 8);
+      await check(kind, 4);
       SLBosses.reset && SLBosses.reset();
     }
     return { loaded, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
@@ -101,7 +105,7 @@ module.exports = {
       const picture = async (depthFirst) => {
         SLDepthFirst.enabled = depthFirst;
         const giveUp = performance.now() + 90000;
-        for (const until = window.__frames + 4; window.__frames < until; ) {
+        for (const until = window.__frames + 2; window.__frames < until; ) {
           if (performance.now() > giveUp) throw new Error("the stepped page stopped drawing");
           window.__step = until - window.__frames;
           await new Promise((r) => setTimeout(r, 30));
