@@ -34,7 +34,7 @@ const DEVICES = [
 ];
 
 const checks = {
-  async "a first visit starts on a preset the device can run"(page) {
+  async "until the player picks a preset, the game starts on one the device can run"(page) {
     const { started, got } = await page.evaluate((devices) => ({ started: __G.quality.name, got: devices.map((d) => SLGovernor.presetFor(d)) }), DEVICES);
     const wrong = DEVICES.flatMap((d, i) => (got[i] === d.want ? [] : `${d.gpu || "no name"}: ${got[i]}, not ${d.want}`));
     assert.equal(wrong.length, 0, wrong.join("; "));
