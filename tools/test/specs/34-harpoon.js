@@ -83,6 +83,58 @@ async function flight(page, notes) {
   notes.push(`40 m in ${r.at40.toFixed(2)} s with ${r.drop.toFixed(2)} m of drop; four in a line take 260, 208, 166, 133`);
 }
 
+async function redirect(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    const { V } = H;
+    H.deploy();
+    const mirror = (p, keep) => (c) => {
+      const { normal } = c.hit;
+      p.vel.addScaledVector(normal, -2 * p.vel.dot(normal)).multiplyScalar(keep);
+      return "redirect";
+    };
+    const thin = G.physics.addBox([5, 28, -3], [5.004, 34, 3], { surface: "metal" });
+    const ball = { pos: V(4.9, 31, 0), vel: V(60, 0, 0), gravity: 0 };
+    SLSpecialFire.fly(ball, 1 / 60, mirror(ball, 0.5));
+    const out = { thin: { x: ball.pos.x, vx: ball.vel.x } };
+
+    const stubborn = { pos: V(4.9, 31, 0), vel: V(60, 0, 0), gravity: 0 };
+    let asked = 0;
+    for (let i = 0; i < 30; i++) SLSpecialFire.fly(stubborn, 1 / 60, () => (asked++, "redirect"));
+    out.stubborn = { x: stubborn.pos.x, asked };
+
+    const side = G.physics.addBox([2, 28, 1], [8, 34, 1.004], { surface: "metal" });
+    const corner = { pos: V(4.95, 31, 0.95), vel: V(60, 0, 60), gravity: 0 };
+    let touched = 0;
+    const turn = mirror(corner, 1);
+    SLSpecialFire.fly(corner, 1 / 120, (c) => (touched++, turn(c)));
+    out.corner = { x: corner.pos.x, z: corner.pos.z, vx: corner.vel.x, vz: corner.vel.z, touched };
+
+    const near = G.physics.addBox([4.99, 28, -3], [4.995, 34, 3], { surface: "metal" });
+    const slot = { pos: V(4.9975, 31, 0), vel: V(90, 0, 0), gravity: 0 };
+    for (let i = 0; i < 60; i++) SLSpecialFire.fly(slot, 1 / 60, mirror(slot, 1));
+    out.slot = slot.pos.x;
+
+    const back = G.physics.addBox([4.9985, 28, -3], [4.9992, 34, 3], { surface: "metal" });
+    const touching = { pos: V(4.9996, 31, 0), vel: V(60, 0, 0), gravity: 0 };
+    out.touching = [];
+    SLSpecialFire.fly(touching, 1 / 60, (c) => (out.touching.push(c.hit.box === thin ? "front" : c.hit.box === back ? "back" : "other"), mirror(touching, 1)(c)));
+    out.touchingAt = touching.pos.x;
+    for (const b of [thin, side, near, back]) G.physics.removeBox(b);
+    return out;
+  });
+  assert.ok(Math.abs(r.thin.x - 4.55) < 0.02, `after the bounce it is at x ${r.thin.x}, not 4.55`);
+  assert.equal(r.thin.vx, -30);
+  assert.ok(r.stubborn.x < 5, `a shot that keeps its course went through the wall to ${r.stubborn.x}`);
+  assert.ok(r.stubborn.asked < 1000, `asked ${r.stubborn.asked} times`);
+  assert.equal(r.corner.touched, 2, "the corner was not touched twice");
+  assert.ok(r.corner.vx < 0 && r.corner.vz < 0 && r.corner.x < 5 && r.corner.z < 1, `out of the corner ${JSON.stringify(r.corner)}`);
+  assert.ok(r.slot > 4.995 && r.slot < 5, `left a 5 mm gap to x ${r.slot}`);
+  assert.deepEqual(r.touching.slice(0, 2), ["front", "back"], "a shot fired against a wall missed the wall behind it");
+  assert.ok(r.touchingAt > 4.9992 && r.touchingAt < 5, `fired against a wall it ended at x ${r.touchingAt}`);
+  notes.push("a redirected shot turns at a 4 mm wall, in a corner and in a 5 mm gap without passing through");
+}
+
 async function shieldAndBosses(page, notes) {
   const r = await page.evaluate(() => {
     const G = __G;
@@ -416,7 +468,7 @@ module.exports = {
     const notes = [];
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
     await page.evaluate(helpers);
-    for (const part of [gunAndAmmo, flight, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
+    for (const part of [gunAndAmmo, flight, redirect, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;
