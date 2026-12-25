@@ -8,6 +8,7 @@ const SLSquad = (() => {
     lean: 0.7,
     moved: 2,
     retry: 1,
+    silent: 2,
     crowd: { within: 6, cost: 8 },
     cost: { exposedSide: 40, closed: 20 },
     probe: { beside: 1.8, ahead: 4.2, padding: 0.5 },
@@ -39,6 +40,20 @@ const SLSquad = (() => {
       const last = failed.get(spot);
       return last && !eyeMoved(last, eye) ? last.t : null;
     };
+
+    function dropSilent() {
+      for (const [id, { heard }] of known) if (time.t - heard > SPEC.silent) known.delete(id);
+    }
+
+    function mayRetry(entry) {
+      entry.waiting = true;
+      const longerWithout = [...known.values()].some((e) => e.waiting && e.retried < entry.retried);
+      if (time.t < retryAt || longerWithout) return false;
+      retryAt = time.t + SPEC.retry;
+      entry.retried = time.t;
+      entry.waiting = false;
+      return true;
+    }
 
     const others = (id) => [...known.values()].filter((e) => e.id !== id && e.point);
 
@@ -83,6 +98,7 @@ const SLSquad = (() => {
 
     function search(entry, member, target, flanking) {
       const budget = { left: SPEC.checks };
+      entry.waiting = false;
       const taken = others(member.id);
       const main = flanking && mainWay(member, target, taken);
       const [min, max] = member.range;
@@ -99,15 +115,17 @@ const SLSquad = (() => {
       }
       const open = cover.filter((spot) => spot !== held && nav.isWalkable(spot.x, spot.z) && allowed(spot));
       const untried = open.filter((spot) => failedAt(spot, target) === null);
-      if (!untried.length && time.t < retryAt) return null;
-      if (!untried.length) retryAt = time.t + SPEC.retry;
+      if (!open.length || (!untried.length && !mayRetry(entry))) return null;
       const ranked = untried.length
         ? untried.map((spot) => ({ spot, cost: cost(spot, member, target, taken) }))
         : open.map((spot) => ({ spot, cost: failedAt(spot, target) }));
       for (const { spot } of ranked.sort((a, b) => a.cost - b.cost)) {
         if (!budget.left) break;
         const point = inspect(spot, target, budget);
-        if (point) return point;
+        if (point) {
+          failed.delete(spot);
+          return point;
+        }
         if (point === null) failed.set(spot, { x: target.eye.x, y: target.eye.y, z: target.eye.z, t: time.t });
       }
       return null;
@@ -115,16 +133,19 @@ const SLSquad = (() => {
 
     function ask(member, target, flanking) {
       const now = time.frame;
-      const entry = known.get(member.id) || { id: member.id, point: null, served: -Infinity, flanking: false };
+      dropSilent();
+      const entry = known.get(member.id) || { id: member.id, point: null, served: -Infinity, retried: -Infinity, waiting: false, flanking: false };
       known.set(member.id, entry);
       entry.asked = now;
+      entry.heard = time.t;
       const behind = [...known.values()].some((e) => e.served < entry.served && e.asked >= now - 1);
       if (turn !== now && !behind) {
         turn = now;
         entry.served = now;
         const before = entry.point && entry.point.spot;
         entry.point = search(entry, member, target, flanking);
-        if (!entry.point || entry.point.spot !== before) entry.flanking = flanking;
+        const kept = entry.point && entry.point.spot === before;
+        entry.flanking = flanking || (kept && entry.flanking);
       }
       return shown(entry);
     }
@@ -135,7 +156,10 @@ const SLSquad = (() => {
       pick: (member, target) => ask(member, target, false),
       flank: (member, target) => ask(member, target, true),
       leave: (member) => known.delete(member.id),
-      members: () => [...known.values()].map((e) => ({ id: e.id, point: shown(e) })),
+      members() {
+        dropSilent();
+        return [...known.values()].map((e) => ({ id: e.id, point: shown(e) }));
+      },
     };
   }
 
