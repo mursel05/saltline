@@ -47,7 +47,7 @@ const shipState = () => {
         .map(([name, { value }]) => [name, plain(value)]),
     );
   T.tp(10, 0);
-  render.update();
+  render.frame(0.016);
   const { sun } = render;
   const { camera, mapSize } = sun.shadow;
   return {

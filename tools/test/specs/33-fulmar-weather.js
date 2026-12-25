@@ -4,6 +4,28 @@ const { openGame } = require("../harness");
 const LOW_SHADOW_STEP = 6;
 const viewport = { width: 480, height: 270 };
 
+const carryCamera = () => {
+  window.moveTo = (x, z) => {
+    T.tp(x, z);
+    __G.camera.position.set(x, __G.player.pos.y + 1.6, z);
+  };
+};
+
+const awayFromPlayer = async ([x, z]) => {
+  const { camera, render, player, time } = __G;
+  T.tp(x, z);
+  window.__setShot({ cam: [x - 40, 2, z + 30, x, 2, z].join(",") });
+  const from = time.frame;
+  while (time.frame < from + 4) await new Promise((r) => setTimeout(r, 30));
+  const { target } = render.sun;
+  const found = {
+    toCamera: Math.hypot(target.position.x - camera.position.x, target.position.z - camera.position.z),
+    toPlayer: Math.hypot(target.position.x - player.pos.x, target.position.z - player.pos.z),
+  };
+  window.__setShot({ cam: "" });
+  return found;
+};
+
 const visit = async (id) => {
   const ok = await SLAreas.ensure(id);
   const from = __G.time.frame;
@@ -135,11 +157,10 @@ const sunNow = () => {
   return { position: sun.position.toArray(), target: sun.target.position.toArray() };
 };
 
-const standAt = async ([x, z]) => {
-  T.tp(x, z);
-  const from = __G.time.frame;
-  while (__G.time.frame < from + 3) await new Promise((r) => setTimeout(r, 30));
+const standAt = ([x, z]) => {
   const { renderer, scene, camera, render } = __G;
+  moveTo(x, z);
+  render.frame(0.016);
   renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
   const { sun } = render;
@@ -155,6 +176,8 @@ const standAt = async ([x, z]) => {
 
 const boxShadow = () => {
   const G = __G;
+  moveTo(G.player.pos.x, G.player.pos.z);
+  G.render.frame(0.016);
   const { THREE, renderer, scene, ground } = G;
   const P = G.player.pos;
   const centre = new THREE.Vector3(P.x + 3, P.y + 1.5, P.z);
@@ -263,13 +286,11 @@ const walkRedraws = ([x, z]) => {
     if (this.needsUpdate && lights.length) redraws++;
     return original.call(this, lights, ...rest);
   };
-  T.tp(x, z);
-  render.update();
+  moveTo(x, z);
   render.frame(0.016);
   redraws = 0;
   for (let i = 1; i <= 40; i++) {
-    T.tp(x - i * 0.5, z);
-    render.update();
+    moveTo(x - i * 0.5, z);
     render.frame(0.016);
   }
   shadowMap.render = original;
@@ -288,11 +309,10 @@ const heldShadow = ([x, z]) => {
   };
   const frame = () => {
     const before = redraws;
-    render.update();
     render.frame(0.016);
     return redraws > before;
   };
-  T.tp(x, z);
+  moveTo(x, z);
   const centre = new THREE.Vector3(x + 3, G.player.pos.y + 1.5, z);
   const box = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), new THREE.MeshStandardMaterial());
   box.position.copy(centre);
@@ -327,7 +347,7 @@ const heldShadow = ([x, z]) => {
   frame();
   const before = picture();
   const sunBefore = render.sun.position.clone();
-  T.tp(x - 8, z);
+  moveTo(x - 8, z);
   const movedRedrew = frame();
   const moved = picture();
   const shifted = render.sun.position.distanceTo(sunBefore);
@@ -365,22 +385,37 @@ const climbRedraws = () => {
     level.climb.set(on);
     redraws = 0;
     for (let i = 0; i < 4; i++) {
-      render.update();
       render.frame(0.016);
     }
     return redraws;
   };
-  render.update();
   render.frame(0.016);
   const found = [after(true), after(true), after(false)];
   shadowMap.render = original;
   return found;
 };
 
+const higherPreset = async (browser, spot) => {
+  const { page, errors } = await openGame(browser, { viewport, params: { q: "medium" } });
+  await page.evaluate(carryCamera);
+  const yard = await page.evaluate(walkRedraws, [3, 4]);
+  await page.evaluate(visit, "island");
+  const island = await page.evaluate(walkRedraws, spot);
+  const held = await page.evaluate(heldShadow, spot);
+  assert.equal(island, yard, "walking redraws shadows more often on the island on Medium");
+  assert.ok(held.shifted > 1, `the shadow area did not move on Medium: ${JSON.stringify(held)}`);
+  assert.deepEqual(held.redrew, [false, true], `moving forced a shadow redraw on Medium: ${JSON.stringify(held)}`);
+  assert.ok(held.changed.every((share) => share < 0.01), `the shadow jumped on Medium: ${JSON.stringify(held)}`);
+  assert.deepEqual(errors, []);
+  await page.close();
+  return island;
+};
+
 module.exports = {
   name: "fulmar-weather",
   async run(browser) {
     const { page, errors } = await openGame(browser, { viewport });
+    await page.evaluate(carryCamera);
     const boot = await page.evaluate(sunNow);
     const yard = await page.evaluate(visit, "yard");
     const ship = await page.evaluate(visit, "ship");
@@ -409,6 +444,8 @@ module.exports = {
     assert.ok(beach.line > beach.open * 1.4 && beach.lineBright > beach.openBright + 0.2, `the waterline does not show from the beach: ${JSON.stringify(beach)}`);
 
     const spots = await page.evaluate(() => SLFulmar.SPOTS);
+    const toured = await page.evaluate(awayFromPlayer, spots.cliff);
+    assert.ok(toured.toCamera < LOW_SHADOW_STEP + 0.15 && toured.toPlayer > 40, `the shadow area is not around the camera: ${JSON.stringify(toured)}`);
     const stands = [];
     for (const name of ["jetty", "cliff"]) {
       const at = await page.evaluate(standAt, spots[name]);
@@ -457,6 +494,7 @@ module.exports = {
     assert.equal(yardRedraws, 0, "walking redraws the yard's shadow map on Low");
     assert.ok(islandRedraws >= 2 && islandRedraws <= 4, `${islandRedraws} shadow redraws in 20 m of walking on the island`);
     assert.deepEqual(errors, []);
-    return [`${islandRedraws} shadow redraws in 20 m of walking on the island, ${yardRedraws} in the yard`, `waterline ${beach.line} against ${beach.open} for open water`, `foam ${(shore.band / shore.open).toFixed(1)}x open water, ${Math.round(shore.bandBright * 100)}% bright in the band`];
+    const medium = await higherPreset(browser, spots.cliff);
+    return [`${medium} shadow redraws in 40 frames on Medium`, `${islandRedraws} shadow redraws in 20 m of walking on the island, ${yardRedraws} in the yard`, `waterline ${beach.line} against ${beach.open} for open water`, `foam ${(shore.band / shore.open).toFixed(1)}x open water, ${Math.round(shore.bandBright * 100)}% bright in the band`];
   },
 };

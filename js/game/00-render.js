@@ -1095,7 +1095,7 @@ async function ov(n) {
     const camera = f.shadow.camera,
       pixelRight = (camera.right - camera.left) / f.shadow.mapSize.x,
       pixelUp = (camera.top - camera.bottom) / f.shadow.mapSize.y;
-    nextShift.set(n.player.pos.x - targetHome.x, 0, n.player.pos.z - targetHome.z);
+    nextShift.set(n.camera.position.x - targetHome.x, 0, n.camera.position.z - targetHome.z);
     const right = Math.round(nextShift.dot(lightRight) / pixelRight) * pixelRight,
       up = Math.round(nextShift.dot(lightUp) / pixelUp) * pixelUp;
     nextShift.copy(lightRight).multiplyScalar(right).addScaledVector(upAcross, up / upAcross.lengthSq());
@@ -1448,7 +1448,6 @@ async function ov(n) {
       sky: u.mesh,
       sunDir: Z0.dir.clone(),
       followShadow,
-      update: moveShadow,
       lightPool: v,
       post: { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: 1, focusDist: 0, shake: 0, wet: 1 },
       exposure: 1,
@@ -1539,6 +1538,7 @@ async function ov(n) {
         ((a.aspect = l.aspect = G / te), a.updateProjectionMatrix(), l.updateProjectionMatrix());
       },
       frame(G) {
+        moveShadow();
         let te = performance.now();
         (C && R(te - C), (C = te), k++, i.info.reset(), v.update(G));
         let oe = n.time ? n.time.t : k / 60;
