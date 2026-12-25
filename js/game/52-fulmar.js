@@ -102,6 +102,7 @@
     hold: "Hold the island",
     exit: { name: "boat", label: "Boat", cue: "boat", early: "the boat will not leave yet" },
     shape,
+    followShadow: true,
     create,
   });
 })();

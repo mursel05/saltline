@@ -375,11 +375,15 @@ var CP = Og.map(
       `  slopeB += vec2(${ui(n[0])}, ${ui(n[1])}) * (${ui(n[3] * n[4])} * cos(${ui(n[4])} * dot(vec2(${ui(n[0])}, ${ui(n[1])}), sxz) - ${ui(n[5])} * uTime));`,
   ).join(`
 `),
+  ISLE_GLSL = `
+uniform vec4 uIsle;
+float wReach(vec2 p){ vec2 q = p / uIsle.xy; float a = atan(q.y, q.x); return length(q) / (1.0 + 0.05 * sin(3.0 * a + 1.0) + 0.035 * sin(7.0 * a)); }
+`,
   IP = `
 uniform float uTime, uQuay; uniform sampler2D uDetail, uDetailN; uniform vec3 uHazeA, uHazeB, uSunDirW;
 varying vec3 vGWorld; varying float vSAmp;
 float gRough; vec2 gNxz; float gOcc; float gSDist; float gSpark;
-`,
+${ISLE_GLSL}`,
   zP = `
 {
   vec2 sxz = vGWorld.xz;
@@ -397,6 +401,7 @@ ${PP}
   vec2 hq = abs(sxz - vec2(41.0, -34.5)) - vec2(4.0, 21.5);
   float dh = length(max(hq, 0.0)) + min(max(hq.x, hq.y), 0.0) - 4.0;
   float de = mix(1e3, min(dq, dh), uQuay);
+  if (uIsle.x > 0.0) de = (wReach(sxz) - uIsle.w) * min(uIsle.x, uIsle.y);
   vec4 fn = texture2D(uDetail, sxz * 0.41 + uTime * vec2(-0.012, 0.007));
   vec4 fn2 = texture2D(uDetail, sxz * 0.093 + uTime * vec2(0.004, 0.003));
   float band = 1.0 - smoothstep(0.0, 0.2 + fn2.g * fn2.g * 2.2, de);
@@ -508,6 +513,7 @@ function Ow(n, e) {
       uHazeB: { value: v },
       uSunDirW: { value: Z0.dir.clone() },
       uQuay: { value: 1 },
+      uIsle: { value: new Jt() },
     },
     b = new L0({ color: 16777215, roughness: 0.1, metalness: 0 });
   ((b.name = "sea"),
@@ -575,10 +581,14 @@ ${CP}
 var Ww = `
 uniform vec3 uBoxMin[4]; uniform vec3 uBoxMax[4];
 uniform vec4 uLand; uniform vec3 uShore;
-bool wLand(vec2 p){
+${ISLE_GLSL}bool wLand(vec2 p){
   float taper = clamp((p.x - uLand.w) / (uLand.y - uLand.w), 0.0, 1.0);
   float reach = min(uLand.z * sqrt(1.0 - pow(taper, 2.1)), uShore.x + (p.x - uLand.x) * uShore.y);
   return p.x > uLand.x && p.x < uLand.y && abs(p.y) < reach;
+}
+float wGround(vec2 p){
+  if (uIsle.x > 0.0) return max(uShore.z, -5.0 * smoothstep(0.88, 1.1, wReach(p)));
+  return wLand(p) ? 0.0 : uShore.z;
 }
 bool wInside(vec3 p){
   for (int i = 0; i < 4; i++) { if (all(greaterThan(p, uBoxMin[i])) && all(lessThan(p, uBoxMax[i]))) return true; }
@@ -614,7 +624,7 @@ void main(){
     if (fract(aSeed.w * 7.13 + aSeed.x) > uRain) kill = 1.0;
     if (wInside(p) && !wSky(p)) kill = 1.0;
   }
-  if (p.y < (wLand(p.xz) ? 0.0 : uShore.z)) kill = 1.0;
+  if (p.y < wGround(p.xz)) kill = 1.0;
   vec3 dir = normalize(vel);
   vec3 toP = p - cameraPosition; float dist = length(toP);
   vec3 side = normalize(cross(dir, toP));
@@ -649,13 +659,15 @@ void main(){
   vec2 snap = floor(cameraPosition.xz / 4.0) * 4.0;
   vec3 p = vec3(snap.x + rr.x * 30.0, 0.0, snap.y + rr.y * 30.0);
   float kill = 0.0;
+  bool isle = uIsle.x > 0.0;
+  if (isle) p.y = wGround(p.xz);
   vec2 muv = (p.xz - uMaskRect.xy) * uMaskRect.z;
   float inM = step(0.0, muv.x) * step(muv.x, 1.0) * step(0.0, muv.y) * step(muv.y, 1.0);
   float pud = step(textureLod(uMask, muv, 0.0).r, 0.49) * inM;
   float k = fract(aSeed.w * 5.3 + cyc * 0.17);
   if (pud < 0.5 && k > 0.3) kill = 1.0;
   if (k > 0.2 + 0.8 * uRain) kill = 1.0;
-  if (!wLand(p.xz + vec2(0.3, 0.0)) || wInside(p + vec3(0.0, 0.2, 0.0))) kill = 1.0;
+  if ((!isle && !wLand(p.xz + vec2(0.3, 0.0))) || wInside(p + vec3(0.0, 0.2, 0.0))) kill = 1.0;
   float sz = mix(0.04, 0.08, aSeed.z) * mix(0.65, 1.0, pud);
   float wd = sz * (0.7 + 1.5 * life), ht = sz * (0.4 + 1.3 * sin(life * 3.14159));
   vec3 toP = p - cameraPosition; float dist = length(toP);
@@ -712,6 +724,7 @@ function Gw(n, e) {
       uBoxMax: { value: l },
       uLand: { value: new Jt() },
       uShore: { value: new K() },
+      uIsle: { value: new Jt() },
       uSunDir: { value: Z0.dir.clone() },
       uSunCol: { value: c },
       uAmb: { value: u },
@@ -763,7 +776,8 @@ function Gw(n, e) {
     rain: m,
     splash: y,
     wind: p.uVel.value,
-    setArea({ land = NO_LAND, seaY }) {
+    setArea({ land = NO_LAND, seaY, isle }) {
+      isle ? f.uIsle.value.set(isle.rx, isle.rz, isle.walk, isle.shore) : f.uIsle.value.set(0, 0, 0, 0);
       (f.uLand.value.set(land.minX, land.maxX, land.halfZ, land.taper), f.uShore.value.set(land.stern[0], land.stern[1], seaY));
     },
     setRain(w) {
@@ -845,7 +859,7 @@ async function Vg(n) {
     g = (_, T) => _ > Fi.x0 && _ < Fi.x0 + Fi.size && T > Fi.z0 && T < Fi.z0 + Fi.size,
     E = 0,
     quaySea = x.mesh.geometry,
-    shipSea = null,
+    openSeas = new Map(),
     M = {
       root: d,
       apron: m.mesh,
@@ -892,9 +906,12 @@ async function Vg(n) {
       setArea(id, shape) {
         let yard = id === "yard";
         ((m.mesh.visible = x.skirt.visible = yard),
-          (x.mesh.geometry = yard ? quaySea : (shipSea ||= openSea(shape.seaY))),
+          (!yard && !openSeas.has(shape.seaY) && openSeas.set(shape.seaY, openSea(shape.seaY))),
+          (x.mesh.geometry = yard ? quaySea : openSeas.get(shape.seaY)),
           (x.uniforms.uQuay.value = yard ? 1 : 0),
           v.setArea(shape));
+        let { isle } = shape;
+        isle ? x.uniforms.uIsle.value.set(isle.rx, isle.rz, isle.walk, isle.shore) : x.uniforms.uIsle.value.set(0, 0, 0, 0);
       },
       update(_) {
         ((E += _),

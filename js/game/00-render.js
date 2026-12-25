@@ -1013,6 +1013,36 @@ async function ov(n) {
     (f.shadow.autoUpdate = !0),
     r.add(f, f.target),
     f.layers.enable(Ro));
+  const sunHome = f.position.clone(),
+    targetHome = f.target.position.clone(),
+    lightDir = sunHome.clone().sub(targetHome).normalize(),
+    lightRight = new K(0, 1, 0).cross(lightDir).normalize(),
+    lightUp = lightDir.clone().cross(lightRight),
+    upAcross = new K(lightUp.x, 0, lightUp.z),
+    shadowShift = new K(),
+    nextShift = new K();
+  let following = !1;
+  function placeSun(shift) {
+    shadowShift.copy(shift);
+    f.position.copy(sunHome).add(shift);
+    f.target.position.copy(targetHome).add(shift);
+    i.shadowMap.needsUpdate = !0;
+  }
+  function followShadow(on) {
+    following = on;
+    placeSun(nextShift.set(0, 0, 0));
+  }
+  function moveShadow() {
+    if (!following) return;
+    const camera = f.shadow.camera,
+      pixelRight = (camera.right - camera.left) / f.shadow.mapSize.x,
+      pixelUp = (camera.top - camera.bottom) / f.shadow.mapSize.y;
+    nextShift.set(n.player.pos.x - targetHome.x, 0, n.player.pos.z - targetHome.z);
+    const right = Math.round(nextShift.dot(lightRight) / pixelRight) * pixelRight,
+      up = Math.round(nextShift.dot(lightUp) / pixelUp) * pixelUp;
+    nextShift.copy(lightRight).multiplyScalar(right).addScaledVector(upAcross, up / upAcross.lengthSq());
+    nextShift.distanceToSquared(shadowShift) > 1e-8 && placeSun(nextShift);
+  }
   let d = !1;
   try {
     d = jM(h, { taps: n.quality.name === "low" ? 10 : 16, searchTaps: 8 });
@@ -1260,6 +1290,8 @@ async function ov(n) {
       sun: f,
       sky: u.mesh,
       sunDir: Z0.dir.clone(),
+      followShadow,
+      update: moveShadow,
       lightPool: v,
       post: { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: 1, focusDist: 0, shake: 0, wet: 1 },
       exposure: 1,
