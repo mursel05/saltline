@@ -1,5 +1,5 @@
 const SLStealth = (() => {
-  const LOUD = new Set(["elim", "boss", "nests", "payload"]);
+  const LOUD = new Set(["elim", "boss", "nests", "payload", "escape"]);
   const SPEC = {
     hound: { range: 25, cone: 125, time: 0.75, report: 2.8 },
     gull: { range: 30, cone: 150, time: 0.9, report: 1.9 },
@@ -15,6 +15,8 @@ const SLStealth = (() => {
     walk: 3.6,
     body: 11,
     bodyReport: 2.2,
+    postRadius: [8, 18],
+    postDist: 22,
     extra: { gull: 0, hound: 1 },
     response: { gull: 2, hound: 1 },
   };
@@ -44,7 +46,7 @@ const SLStealth = (() => {
   const op = () => SLOperations.current;
   const quiet = () => phase === "quiet";
   const supports = (o) => !LOUD.has((SLOperations.tasksOf(o)[0] || {}).type);
-  const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => LOUD.has(t.type) || t.type === "charges" || t.type === "recon");
+  const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => LOUD.has(t.type) || (t.type === "charges" && !t.arm) || t.type === "recon");
 
   function init(game) {
     n = game;
@@ -107,9 +109,10 @@ const SLStealth = (() => {
     if (!posts.length) return null;
     const THREE = n.THREE;
     let best = null;
-    for (let k = 0; k < 10; k++) {
-      const s = posts[(i + (k >> 2)) % posts.length];
-      const q = n.physics.nav.randomPoint(new THREE.Vector3(s[0], 0, s[1]), 8);
+    for (let k = 0; k < 20; k++) {
+      if (k === 10 && best && best.d >= SPEC.postDist) break;
+      const s = posts[(i + ((k % 10) >> 2)) % posts.length];
+      const q = n.physics.nav.randomPoint(new THREE.Vector3(s[0], 0, s[1]), SPEC.postRadius[k < 10 ? 0 : 1]);
       if (!q) continue;
       const d = Math.hypot(q.x - from.x, q.z - from.z);
       const eye = new THREE.Vector3(q.x, q.y + 1.2, q.z);
@@ -117,7 +120,7 @@ const SLStealth = (() => {
       const score = Math.min(d, 24) + (hidden ? 8 : 0);
       (!best || score > best.score) && (best = { q, score, d });
     }
-    if (!best || best.d < 14) return null;
+    if (!best || best.d < SPEC.postDist) return null;
     const at = new THREE.Vector3(best.q.x, best.q.y, best.q.z);
     type === "gull" && (at.y = Math.max(5.5, n.physics.groundHeight(at.x, at.z, 14) + 3.2));
     return at;

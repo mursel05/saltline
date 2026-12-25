@@ -208,7 +208,7 @@ var SLBosses = (() => {
         const p = m.to.clone();
         p.y += 0.3;
         blast(p, 3.4, m.dmg, 1.1);
-        root.remove(m.ring, m.shell);
+        discard(m.ring, m.shell);
         marks.splice(i, 1);
       }
     }
@@ -230,7 +230,7 @@ var SLBosses = (() => {
       if (hit || near || s.life <= 0 || s.pos.y < -1) {
         const p = hit ? hit.point : s.pos;
         blast(p.clone(), 3.2, s.dmg, 0.9);
-        root.remove(s.obj);
+        discard(s.obj);
         shots.splice(i, 1);
         continue;
       }
@@ -253,6 +253,7 @@ var SLBosses = (() => {
     b.subtitle = "Harbormaster heavy walker";
     b.intro = spec.radio || "Control: heavy walker inbound — the Mastiff. Its armor is too thick up front. Hit the glowing reactor on its back, or bait a charge into a wall.";
     b.maxHp = b.hp = Math.round((spec.hp || 2600) * b.hpMul);
+    b.wake = spec.wake || 0;
     b.hitR2 = 7.5;
     b.hitY = 1.55;
     b.vel = new T.Vector3();
@@ -290,6 +291,7 @@ var SLBosses = (() => {
         b.armorFlash = 0.12;
         return !1;
       }
+      b.state === "guard" && wakeMastiff(b);
       let k = part === "armor" ? 0.35 : part === "weak" ? 1.15 : 0.7;
       b.state === "stunned" && (k *= 1.7);
       b.hp -= amt * k;
@@ -305,8 +307,7 @@ var SLBosses = (() => {
     b._deactivate = () => {
       b.active = !1;
       b.alive = !1;
-      root.remove(b.group);
-      root.remove(b.laser);
+      discard(b.group, b.laser);
       unlist(b);
     };
     b._update = (dt) => b.active && mastiffUpdate(b, dt);
@@ -391,7 +392,10 @@ var SLBosses = (() => {
     b.laser.visible = !1;
     switch (b.state) {
       case "intro":
-        if (b.stateT <= 0) ((b.state = "walk"), (bar = bar || topBar(b.title)), play("alert", b.pos, 1.2, 0.6));
+        if (b.stateT <= 0) ((bar = bar || topBar(b.title)), b.wake && dist > b.wake ? (b.state = "guard") : wakeMastiff(b));
+        break;
+      case "guard":
+        if (dist <= b.wake) wakeMastiff(b);
         break;
       case "walk": {
         turnTo(b, yawTo, 1.5, dt);
@@ -541,6 +545,12 @@ var SLBosses = (() => {
     finishPose(b, dt);
   }
 
+  function wakeMastiff(b) {
+    b.state === "guard" && (b.cd = 1);
+    b.state = "walk";
+    play("alert", b.pos, 1.2, 0.6);
+  }
+
   function chooseMastiffAttack(b, dist, enraged) {
     let los = !0;
     try {
@@ -653,7 +663,7 @@ var SLBosses = (() => {
     b._deactivate = () => {
       b.active = !1;
       b.alive = !1;
-      root.remove(b.group);
+      discard(b.group);
       try {
         b.loop && b.loop.stop();
       } catch {}
@@ -807,12 +817,17 @@ var SLBosses = (() => {
     i >= 0 && L.splice(i, 1);
   }
 
+  function discard(...objects) {
+    root.remove(...objects);
+    for (const object of objects) object.traverse((o) => o.isMesh && !o.geometry.userData.shared && o.geometry.dispose());
+  }
+
   function wipe() {
     for (const b of bosses) b.active && b._deactivate();
     bosses.length = 0;
-    for (const s of shots) root.remove(s.obj);
+    for (const s of shots) discard(s.obj);
     shots.length = 0;
-    for (const m of marks) root.remove(m.ring, m.shell);
+    for (const m of marks) discard(m.ring, m.shell);
     marks.length = 0;
     bar && (bar.remove(), (bar = null));
   }
@@ -826,7 +841,7 @@ var SLBosses = (() => {
       m.t += dt;
       m.ring.scale.setScalar(1 + m.t * 9);
       m.ring.material.opacity = Math.max(0, 1 - m.t * 2);
-      if (m.t > 0.5) (root.remove(m.ring), marks.splice(i, 1));
+      if (m.t > 0.5) (discard(m.ring), marks.splice(i, 1));
     }
   }
 

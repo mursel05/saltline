@@ -801,6 +801,20 @@ var ZP = { bullet_metal: 0.25, bullet_concrete: 0.34, bullet_wood: 0.24, scorch:
         (this.count = 0),
         (this.mesh.visible = !1));
     }
+    erase({ min, max }, margin = 0.05) {
+      const corners = this.pos.array;
+      for (let u = 0; u < this.count; u++) {
+        const at = u * 12;
+        const inside = [min.x, min.y, min.z].every((low, axis) => {
+          const middle = (corners[at + axis] + corners[at + 6 + axis]) / 2;
+          return middle >= low - margin && middle <= max.getComponent(axis) + margin;
+        });
+        if (!inside) continue;
+        this.baseA[u] = 0;
+        for (let corner = 0; corner < 4; corner++) this.col.array[u * 16 + corner * 4 + 3] = 0;
+        this.col.needsUpdate = !0;
+      }
+    }
     add(e, t, i, s, o = 1, r = 1) {
       let a = this.uvs[i] || this.uvs.bullet_concrete,
         l = a[(Math.random() * a.length) | 0],
@@ -2142,6 +2156,7 @@ async function f1(n) {
     decal(j, O, q = "bullet_concrete", ue) {
       (Ut.copy(O || Ri), p.add(j, Ut, q, ue));
     },
+    eraseDecals: (box) => p.erase(box),
     wind: t,
     root: d,
     stats() {

@@ -20,6 +20,9 @@ module.exports = {
     assert.deepEqual(home, ["Campaign", "Holdout", "How to play", "Settings", "Stats"]);
     assert.equal(await q(() => document.querySelector("#l-tm").offsetParent), null, "mode selector should be hidden");
 
+    assert.equal(await q(() => [...document.querySelectorAll(".m-title-main [data-d]")].filter((e) => e.offsetParent).length), 0, "the home page offers difficulty");
+    assert.equal(await q(() => __G.game.difficulty), "standard", "a new player does not start on Standard");
+
     await page.click('[data-sl="campaign"]');
     const ops = await q(() => ({
       cards: document.querySelectorAll(".sl-opc").length,
@@ -29,7 +32,7 @@ module.exports = {
     }));
     assert.deepEqual(ops, { cards: 13, locked: 10, on: "dockworker", deploy: "Deploy · Op 03" });
 
-    await page.click('[data-op="last-light"]');
+    await page.click('[data-op="kennel-master"]');
     assert.equal(await q(() => document.querySelector('[data-sl="deploy"]').disabled), true, "locked op must disable deploy");
 
     await page.click('[data-op="dry-tanks"]');
@@ -38,13 +41,14 @@ module.exports = {
     assert.equal(await q(() => SLCampaign.state.primary), "vx7", "locked gun must not be selectable");
 
     await page.click('.sl-diff [data-d="brutal"]');
-    assert.equal(await q(() => document.querySelector('.sl-home-pick [data-d="brutal"]').getAttribute("aria-pressed")), "true");
+    assert.equal(await q(() => document.querySelector('.panel [data-d="brutal"]').getAttribute("aria-pressed")), "true");
+    assert.equal(await q(() => __G.game.difficulty), "brutal");
     await page.click('.sl-diff [data-d="hard"]');
 
-    await page.click('[data-op="last-light"]');
+    await page.click('[data-op="kennel-master"]');
     await page.keyboard.press("Escape");
     assert.equal(await q(() => SLCampaign.view), "home");
-    assert.notEqual(await q(() => SLCampaign.state.op), "last-light", "locked selection must be reverted");
+    assert.notEqual(await q(() => SLCampaign.state.op), "kennel-master", "locked selection must be reverted");
 
     const normalSize = page.viewportSize();
     for (const [width, height] of [[1280, 720], [1536, 703], [1920, 1080], [2560, 1440]]) {
@@ -117,8 +121,41 @@ module.exports = {
     await q(() => document.querySelector('[data-act="perf"]').click());
     assert.equal(await q(() => document.querySelector(".sl-perf").hidden), true, "overlay should hide when toggled off");
 
+    for (const [width, height] of [[1280, 720], [780, 360]]) {
+      await page.setViewportSize({ width, height });
+      const debriefs = await q(async () => {
+        const card = document.querySelector('.m-screen[data-s="complete"]');
+        const title = card.querySelector(".m-h");
+        const current = title.textContent;
+        const menu = card.closest(".menu");
+        const screen = menu.dataset.screen;
+        await document.fonts.ready;
+        menu.dataset.screen = "complete";
+        const out = SLOperations.OPS.map((op) => {
+          title.textContent = op.debrief;
+          const words = document.createRange();
+          words.selectNodeContents(title);
+          const text = words.getBoundingClientRect();
+          const box = card.getBoundingClientRect();
+          return {
+            title: op.debrief,
+            wide: title.clientWidth > 0,
+            fits: text.left >= box.left && text.right <= box.right && title.scrollWidth <= title.clientWidth && card.scrollWidth <= card.clientWidth,
+            onScreen: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+          };
+        });
+        title.textContent = current;
+        menu.dataset.screen = screen;
+        return out;
+      });
+      assert.equal(debriefs.length, 13);
+      const cut = debriefs.filter((d) => !d.wide || !d.fits || !d.onScreen);
+      assert.deepEqual(cut, [], `debrief titles cut off at ${width}x${height}: ${JSON.stringify(cut)}`);
+    }
+    await page.setViewportSize(normalSize);
+
     assert.deepEqual(errors, []);
     await page.close();
-    return [`home, ops select, locks, loadout, difficulty, back, holdout, quit, deploy, shortcut guard, perf overlay`];
+    return [`home, ops select, locks, loadout, difficulty, back, holdout, quit, deploy, shortcut guard, perf overlay, debrief titles`];
   },
 };

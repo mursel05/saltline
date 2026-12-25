@@ -2,9 +2,10 @@ var SLCampaign = (() => {
   const KEY = "saltline.campaign.v1";
   const OPS = SLOperations.OPS;
   const unlockAll = /[?&]unlockall=1\b/.test(location.search);
-  const VERSION = 2;
-  const FINALE = OPS[OPS.length - 1].id;
-  const FINALE_USED_TO_FOLLOW = "black-water";
+  const VERSION = 3;
+  const V2_ORDER = ["first-light", "dry-tanks", "dockworker", "last-light", "kennel-master", "storm-surge", "blackout", "iron-gulls", "black-water", "quiet-boarding", "passenger", "sink-the-signal", "saltline-zero"];
+  const CUT_OPS = ["last-light", "blackout"];
+  const CHANGED_OPS = ["kennel-master", "saltline-zero", "black-water", "sink-the-signal"];
   const HOLDOUT = {
     yard: {
       name: "Yard",
@@ -17,9 +18,9 @@ var SLCampaign = (() => {
       card: "MV Kittiwake \u00B7 Open sea \u00B7 05:42",
     },
   };
-  const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4", holdoutArea: "yard" });
+  const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4", holdoutArea: "yard", gunCredit: 0 });
   const STORY =
-    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Thirteen operations to take the harbor back.";
+    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Thirteen operations to take the harbor back and hunt it down at sea.";
   let st = load();
   let menu = null;
   let els = null;
@@ -28,22 +29,38 @@ var SLCampaign = (() => {
   let deadReason = null;
   let notice = "";
 
-  function alreadyOpen(s, cleared) {
-    if (s.version === VERSION) return knownOps(s.open);
-    return cleared.includes(FINALE) || cleared.includes(FINALE_USED_TO_FOLLOW) ? [FINALE] : [];
+  function list(ids) {
+    return Array.isArray(ids) ? ids : [];
   }
 
   function knownOps(ids) {
-    return Array.isArray(ids) ? ids.filter((id) => SLOperations.byId[id]) : [];
+    return list(ids).filter((id) => SLOperations.byId[id]);
+  }
+
+  function unlockedInV2(saved, cleared) {
+    const reachedFinale = cleared.includes("saltline-zero") || cleared.includes("black-water");
+    const open = saved.version === 2 ? list(saved.open) : reachedFinale ? ["saltline-zero"] : [];
+    return V2_ORDER.filter((id, i) => i === 0 || cleared.includes(V2_ORDER[i - 1]) || open.includes(id));
+  }
+
+  function wholeCount(value) {
+    return Number.isFinite(+value) && +value > 0 ? Math.floor(+value) : 0;
+  }
+
+  function migrate(saved) {
+    const cleared = list(saved.cleared);
+    const best = { ...(saved.best && typeof saved.best === "object" ? saved.best : {}) };
+    const state = { ...fresh(), ...saved, version: VERSION, cleared: knownOps(cleared), best, holdoutArea: HOLDOUT[saved.holdoutArea] ? saved.holdoutArea : "yard" };
+    if (saved.version >= VERSION) return { ...state, open: knownOps(saved.open), gunCredit: wholeCount(saved.gunCredit) };
+    if (saved.gunCredit === undefined) for (const id of CHANGED_OPS) delete best[id];
+    const cutOpsCleared = CUT_OPS.filter((id) => cleared.includes(id)).length;
+    return { ...state, open: knownOps(unlockedInV2(saved, cleared)), gunCredit: Math.max(wholeCount(saved.gunCredit), cutOpsCleared) };
   }
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (s && typeof s === "object") {
-        const cleared = knownOps(s.cleared);
-        return { ...fresh(), ...s, version: VERSION, cleared, open: alreadyOpen(s, cleared), best: s.best && typeof s.best === "object" ? s.best : {}, holdoutArea: HOLDOUT[s.holdoutArea] ? s.holdoutArea : "yard" };
-      }
+      if (s && typeof s === "object") return migrate(s);
     } catch {}
     return fresh();
   }
@@ -61,7 +78,7 @@ var SLCampaign = (() => {
     const i = opIndex(op.id);
     return unlockAll || i === 0 || (i > 0 && st.cleared.includes(OPS[i - 1].id)) || st.open.includes(op.id);
   };
-  const gunUnlocked = (g) => unlockAll || clearedCount() >= (g.unlock || 0);
+  const gunUnlocked = (g) => unlockAll || clearedCount() + st.gunCredit >= (g.unlock || 0);
   const guns = (slot) => SLArsenal.GUNS.filter((g) => g.slot === slot);
   const unlockedGuns = (slot) => guns(slot).filter(gunUnlocked);
   const unlockedOps = () => OPS.filter(opUnlocked);
@@ -129,11 +146,15 @@ var SLCampaign = (() => {
       else if (t.type === "fuel") out.push(`Carry ${t.cans.length} fuel cans to the ${exit}`);
       else if (t.type === "hostage") out.push(`Free ${t.name || "the hostage"} and escort them to the ${exit} alive`);
       else if (t.type === "uplink")
-        out.push(t.label === "Boat" ? `Guard the boat for ${t.seconds || 45}s` : `Hold the uplink zone for ${t.seconds || 45}s`);
-      else if (t.type === "charges") out.push(`Plant charges on ${t.targets.length} generators`);
+        out.push(`${t.holdText || "Hold the uplink zone"} for ${t.seconds || 45}s`);
+      else if (t.type === "charges") out.push(t.arm ? `Plant ${t.targets.length} charges in the ${t.unit || "hull"}` : `Plant charges on ${t.targets.length} generators`);
+      else if (t.type === "escape") out.push("Light the fuses and get off the ship");
       else if (t.type === "boss") out.push(t.kind === "albatross" ? "Destroy the Albatross gunship" : "Destroy the Mastiff heavy walker");
       else if (t.type === "elim") out.push(`Clear the ${t.label || "area"} of hostiles`);
-      else if (t.type === "hunt") out.push(`Hunt down ${t.targets.length} armored ${(t.name || "alpha").toLowerCase()}s`);
+      else if (t.type === "hunt") {
+        const name = (t.name || "alpha").toLowerCase();
+        out.push(t.targets.length === 1 ? `Hunt down the armored ${name}` : `Hunt down ${t.targets.length} armored ${name}s`);
+      }
       else if (t.type === "nests") out.push(`Destroy ${t.sites.length} kennel docks`);
       else if (t.type === "defuse") out.push(`Defuse ${t.bombs.length} timed ${t.label || "charge"}s`);
       else if (t.type === "recon") out.push(`Paint ${t.targets.length} ${(t.unit || "roost").toLowerCase()} masts through your sights`);
@@ -144,7 +165,7 @@ var SLCampaign = (() => {
   }
 
   function taskIcons(op) {
-    const map = { relays: "Relays", fuel: "Fuel", hostage: "Rescue", uplink: "Defend", charges: "Demolition", boss: "Boss", elim: "Clear", hunt: "Hunt", nests: "Sabotage", defuse: "Defuse", recon: "Recon", payload: "Escort" };
+    const map = { relays: "Relays", fuel: "Fuel", hostage: "Rescue", uplink: "Defend", charges: "Demolition", boss: "Boss", elim: "Clear", hunt: "Hunt", nests: "Sabotage", defuse: "Defuse", recon: "Recon", payload: "Escort", escape: "Escape" };
     return [...new Set((SLOperations.tasksOf(op) || []).map((t) => map[t.type]).filter(Boolean))];
   }
 
@@ -170,7 +191,8 @@ var SLCampaign = (() => {
   }
 
   function gunLock(g) {
-    return `Unlocks after ${g.unlock} op${g.unlock > 1 ? "s" : ""} cleared`;
+    const need = g.unlock - st.gunCredit;
+    return `Unlocks after ${need} op${need > 1 ? "s" : ""} cleared`;
   }
 
   function attach(n, m) {
@@ -511,7 +533,7 @@ var SLCampaign = (() => {
     if (!els) return;
     const op = SLOperations.current;
     const nx = nextOp();
-    const last = opIndex(op.id) === OPS.length - 1;
+    const ended = opIndex(op.id) === OPS.length - 1 && OPS.every((o) => st.cleared.includes(o.id));
     els.debriefK.textContent = `Op ${num(op)} · ${op.name} · Debrief`;
     els.debriefH.textContent = op.debrief;
     els.nextBtn.hidden = !nx;
@@ -520,8 +542,8 @@ var SLCampaign = (() => {
     els.redeploy.textContent = nx ? "Replay operation" : "Redeploy";
     els.unlockLine.textContent = lastUnlocks.length
       ? `Unlocked: ${lastUnlocks.join(" · ")}`
-      : last
-        ? "Campaign complete. Saltline Terminal is back in human hands."
+      : ended
+        ? "Campaign complete. The Kittiwake is on the seabed, but something on the island is still signalling."
         : "";
     els.unlockLine.hidden = !els.unlockLine.textContent;
   }

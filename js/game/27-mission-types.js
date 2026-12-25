@@ -227,7 +227,7 @@ var SLMissionTypes = (() => {
     };
     return {
       spec,
-      text: () => `Hunt the pack ${name.toLowerCase()}s (${killed}/${total})`,
+      text: () => (total === 1 ? `Hunt the ${name.toLowerCase()}` : `Hunt the pack ${name.toLowerCase()}s (${killed}/${total})`),
       start() {
         spawnPending();
         api().radio(spec.radio || `Three ${name.toLowerCase()}s are running the packs. Their positions ping every few seconds. Put them down.`, 4.6);
@@ -284,10 +284,12 @@ var SLMissionTypes = (() => {
     P.box(1.7, 0.04, 1.5, rubber, g, 0, 0.24, 0.25);
     for (const x of [-0.55, 0, 0.55]) P.box(0.07, 0.03, 1.3, coil, g, x, 0.27, 0.25);
     const meshes = [];
+    const pylons = [];
     for (const sx of [-1, 1]) {
       const pylon = new T.Group();
       pylon.position.set(sx * 1.15, 0.22, -0.1);
       g.add(pylon);
+      pylons.push(pylon);
       P.prism(
         [
           [-0.35, 0],
@@ -324,7 +326,7 @@ var SLMissionTypes = (() => {
       P.box(0.08, 1.0, 0.08, gun, coreG, Math.cos(a) * 0.36, 0.7, Math.sin(a) * 0.36);
     }
     P.cylY(0.42, 0.38, 0.14, dark, coreG, 0, 1.22, 0);
-    for (const sx of [-1, 1])
+    const hoses = [-1, 1].map((sx) =>
       P.tube(
         [
           [sx * 0.3, 0.75, -0.8],
@@ -334,7 +336,8 @@ var SLMissionTypes = (() => {
         0.04,
         rubber,
         g,
-      );
+      ),
+    );
     g.traverse((m) => m.isMesh && meshes.push(m));
     return {
       group: g,
@@ -351,6 +354,14 @@ var SLMissionTypes = (() => {
         gantry.position.y = 1.95;
         gantry.position.x = 0.25;
         for (const m of meshes) m.material === orange && (m.material = dark);
+      },
+      flatten() {
+        const crush = (part, position, rotation, scale) => (part.position.set(...position), part.rotation.set(...rotation), part.scale.set(...scale));
+        crush(pylons[0], [-1, 0.33, 0.42], [0, 0.12, -Math.PI / 2], [0.35, 1, 1]);
+        crush(pylons[1], [1.05, 0.33, -0.42], [0, 0.1, Math.PI / 2], [0.35, 1, 1]);
+        crush(gantry, [0.1, 0.36, 0], [Math.PI / 2, 0.02, 0.35], [1, 1, 0.3]);
+        crush(coreG, [-0.55, 0.33, -0.8], [0, 0.12, -Math.PI / 2], [0.2, 1, 1]);
+        for (const hose of hoses) hose.visible = !1;
       },
       boxes: [
         [
@@ -398,7 +409,7 @@ var SLMissionTypes = (() => {
         flash: 0,
         boxes: [],
       };
-      s.boxes = solid(m.group, m.boxes);
+      s.boxes = solid(m.group, m.boxes, { noNav: !spec.blockPaths });
       for (const b of s.boxes) shootables.set(b, (e) => hit(s, (n.weapon && n.weapon.damage) || 26));
       return s;
     });
@@ -422,10 +433,23 @@ var SLMissionTypes = (() => {
       for (const b of s.boxes) shootables.delete(b);
       boom(s.pos.clone(), 1.9, 5, 80);
       s.m.wreck();
+      spec.blockPaths && clearWay(s);
       play("explosion_big", s.pos, 1);
       wrecked++;
       api().objectiveDone("nest", wrecked, total);
       if (wrecked < total) api().radio(wrecked === 1 ? spec.firstLine || "Dock is scrap. That is one less printer." : `${total - wrecked} dock left.`, 3);
+    }
+    function besideDock(s) {
+      const free = n.physics.nav.nearest(...s.door);
+      return free ? [free.x, free.z] : s.door;
+    }
+    function clearWay(s) {
+      s.m.flatten();
+      const [, ...standing] = s.boxes;
+      for (const b of standing) {
+        k.removeCollider(b);
+        n.fx.eraseDecals(b);
+      }
     }
     return {
       spec,
@@ -449,7 +473,8 @@ var SLMissionTypes = (() => {
           if (s.spawnT > 0) continue;
           s.spawnT = EVERY;
           if (s.out.length >= MAX_OUT) continue;
-          const e = spawnAt(spec.kind || "hound", s.door[0], s.door[1], { state: "alert", target: p.pos });
+          const [x, z] = spec.blockPaths ? besideDock(s) : s.door;
+          const e = spawnAt(spec.kind || "hound", x, z, { state: "alert", target: p.pos });
           if (!e) continue;
           s.out.push(tag(e));
           s.flash = 0.4;
@@ -489,6 +514,7 @@ var SLMissionTypes = (() => {
 
   function chargeModel() {
     const g = new T.Group();
+    g.name = "charge";
     const dark = P.mat("steel_dark", 0x3d4146);
     const gun = P.mat("gunmetal", 0x2a2d31);
     const red = P.mat("paint_red", 0xa02a20);
@@ -521,6 +547,18 @@ var SLMissionTypes = (() => {
       );
     P.label("DANGER", 0.5, g, 0, 0.21, 0.315, 0, "red");
     return { group: g, light, lightMat, screen, screenMat };
+  }
+
+  function detonatorModel() {
+    const g = new T.Group();
+    g.name = "detonator";
+    const bare = P.mat("steel_bare", 0xb4b8bb);
+    P.box(0.34, 0.3, 0.26, P.mat("paint_red", 0xa02a20), g, 0, 0.15, 0);
+    P.box(0.36, 0.05, 0.28, P.mat("hazard_stripes", 0xd29a17), g, 0, 0.29, 0);
+    P.cylY(0.014, 0.014, 0.22, bare, g, 0, 0.42, 0, 8);
+    P.box(0.26, 0.035, 0.035, bare, g, 0, 0.53, 0);
+    P.mesh(new T.SphereGeometry(0.02, 8, 6), P.glow(0xff2a1a, 10), g, 0.12, 0.33, 0.09);
+    return g;
   }
 
   function defuse(spec) {
@@ -1042,5 +1080,5 @@ var SLMissionTypes = (() => {
 
   const api = () => k.api;
 
-  return { create, shootables };
+  return { create, shootables, chargeModel, detonatorModel };
 })();

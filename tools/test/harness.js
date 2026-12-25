@@ -143,6 +143,13 @@ async function installHelpers(page) {
         G.player.reset({ pos: new G.THREE.Vector3(x, y, z), yaw: 0 });
         G.player.enabled = true;
       },
+      killBoss(boss) {
+        for (let i = 0; i < 400 && boss.state === "intro"; i++) boss._update(0.05);
+        for (let i = 0; i < 40 && boss.alive; i++) {
+          boss.shield = false;
+          boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
+        }
+      },
       marker(prefix) {
         return SLMissions.markers().find((m) => m.id.startsWith(prefix));
       },

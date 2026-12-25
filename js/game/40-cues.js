@@ -121,6 +121,7 @@ const SLCues = (() => {
     ji.music.layers.music_boss = 1;
     Ir.music_boss = vu(bossLoop, i5);
     Ir.cue_task = Ga(phrase([[0, 62, 0.5, 0.35], [0.16, 69, 0.6, 0.4], [0.32, 74, 0.7, 0.7]], 1.8), 1, Ko, 0.42, 1);
+    Ir.cue_signal = Ga(phrase([[0, 81, 0.6, 0.16]], 0.8), 1, Ko, 0.3, 3);
     for (const [who, speaker] of Object.entries(SPEAKERS))
       for (const word of Object.keys(WORDS)) Ir[`voice_${who}_${word}`] = { gen: speak(speaker, word), n: 1, sr: Ko, peak: 0.7, bus: "world", max: 2, pri: 7, ref: 5, roll: 0.5 };
   }

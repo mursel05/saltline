@@ -57,7 +57,8 @@ module.exports = {
     await page.waitForFunction(() => /\(1\/3\)/.test(document.querySelector(".h-obj-t").textContent), null, { timeout: 150000 });
     notes.push(`docks: ${docks.shots} rifle shots to wreck, printed ${docks.printed} hound(s)`);
 
-    await begin(page, "last-light", false);
+    await begin(page, "kennel-master", false);
+    await page.evaluate(() => SLMissions.debugSkip());
     const hunt = await page.evaluate(() => {
       const G = __G;
       const alphas = G.enemies.list.filter((e) => e.elite && e.alive);
@@ -73,13 +74,14 @@ module.exports = {
       }
       T.tick(95);
       const pinged = Math.abs(markOf().pos.x - a.pos.x) < 0.01;
-      return { count: alphas.length, hp: alphas.map((e) => e.hp), stale, pinged };
+      return { count: alphas.length, hp: alphas.map((e) => e.hp), stale, pinged, text: SLMissions.text };
     });
-    assert.equal(hunt.count, 3, "three alphas should spawn");
+    assert.equal(hunt.count, 1, "one alpha should spawn");
+    assert.equal(hunt.text, "Hunt the alpha");
     assert.ok(hunt.hp.every((h) => h >= 300), `alpha hp too low: ${hunt.hp}`);
     assert.ok(hunt.stale, "far alpha marker should hold the last ping");
     assert.ok(hunt.pinged, "alpha marker did not refresh on ping");
-    notes.push(`alphas: hp ${hunt.hp.join("/")}`);
+    notes.push(`alpha: hp ${hunt.hp.join("/")}`);
 
     await begin(page, "storm-surge");
     const surge = await page.evaluate(() => {
@@ -136,6 +138,9 @@ module.exports = {
 
     await begin(page, "saltline-zero");
     const mule = await page.evaluate(() => {
+      SLMissions.debugSkip();
+      SLBosses.clear();
+      __G.enemies.clear();
       const G = __G;
       const task = SLMissions.current;
       const M = task.mule;

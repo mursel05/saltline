@@ -29,12 +29,10 @@ module.exports = {
         }
         byOp[op.id] = { table: Object.keys(table).sort(), got: [...got].sort() };
       }
-      T.start("kennel-master");
+      await T.start("kennel-master");
       const patrol = G.enemies.list.filter((e) => e.alive).map((e) => e.variant || e.type);
-      const alpha = (() => {
-        T.start("last-light");
-        return G.enemies.list.filter((e) => e.alive && e.elite).map((e) => e.variant || "plain");
-      })();
+      SLMissions.debugSkip();
+      const alpha = G.enemies.list.filter((e) => e.alive && e.elite).map((e) => e.variant || "plain");
       G.game.start({ skipIntro: true, mode: "holdout" });
       const holdout = {};
       for (const w of [1, 3, 4, 5]) {
@@ -179,6 +177,20 @@ module.exports = {
       const G = __G;
       const V = G.THREE.Vector3;
       const P = G.player;
+      T.tp(x, z);
+      const chest = () => P.pos.clone().setY(P.pos.y + 1.1);
+      const perch = Array.from({ length: 32 }, (_, i) => {
+        const a = (i / 32) * Math.PI * 2;
+        return new V(x + Math.cos(a) * 22, 10, z + Math.sin(a) * 22);
+      }).find((at) => {
+        const side = new V(z - at.z, 0, at.x - x).normalize();
+        return [-6, -4, -2, 0, 2, 4, 6].every((offset) =>
+          [-1, 0, 1].every((dx) =>
+            G.physics.lineOfSight(at.clone().add(new V(dx, 0, 0)), chest().addScaledVector(side, offset))
+          )
+        );
+      });
+      if (!perch) return { perch: null };
       const run = (strafe, seconds) => {
         G.enemies.clear();
         SLVariants.reset();
@@ -189,9 +201,9 @@ module.exports = {
         const dmg = P.damage;
         P.damage = (a, f, src) => (taken.push({ a, src }), dmg.call(P, a, f, src));
         const snipes = [];
-        const off = (ev) => snipes.push(ev.hit);
+        const off = (ev) => snipes.push({ hit: ev.hit, clear: G.physics.lineOfSight(ev.enemy.muzzle, chest()) });
         G.events.on("enemy:snipe", off);
-        const e = G.enemies.spawn("gull", new V(x + 22, 10, z - 18), { state: "alert", variant: "sniper", target: P.pos });
+        const e = G.enemies.spawn("gull", perch.clone(), { state: "alert", variant: "sniper", target: P.pos });
         e.mode = "engage";
         e.seeT = 2;
         let laser = 0;
@@ -207,24 +219,27 @@ module.exports = {
             T.tp(P.pos.x + dir * side.x * 0.25, P.pos.z + dir * side.z * 0.25);
           }
           P.eye.copy(P.pos).setY(P.pos.y + 1.6);
+          e.pos.copy(perch);
+          e.vel.set(0, 0, 0);
           G.enemies.update(0.05);
           SLVariants.update(0.05);
           e.vx.laser.visible && laser++;
         }
         P.damage = dmg;
-        return { snipes: snipes.length, hits: snipes.filter(Boolean).length, taken: taken.filter((d) => d.src === "sniper").map((d) => Math.round(d.a)), laser, alive: e.alive, dist: +e.pos.distanceTo(P.pos).toFixed(1) };
+        return { snipes: snipes.length, hits: snipes.filter((s) => s.hit).length, clear: snipes.filter((s) => s.clear).length, taken: taken.filter((d) => d.src === "sniper").map((d) => Math.round(d.a)), laser, alive: e.alive, dist: +e.pos.distanceTo(P.pos).toFixed(1) };
       };
       const still = run(false, 16);
       const strafe = run(true, 40);
       G.enemies.clear();
       P.health = P.maxHealth = 100;
       T.god();
-      return { still, strafe };
+      return { perch: perch.toArray(), still, strafe };
     }, spot);
-    assert.ok(sniper.still.snipes >= 1 && sniper.still.hits >= 1, `sniper never hit a still player: ${JSON.stringify(sniper.still)}`);
+    assert.ok(sniper.perch, `no clear sniper perch around ${JSON.stringify(spot)}`);
+    assert.ok(sniper.still.snipes >= 1 && sniper.still.hits === sniper.still.snipes, `sniper missed a still player in clear view: ${JSON.stringify(sniper.still)}`);
     assert.ok(sniper.still.taken.every((d) => d >= 30), `sniper damage ${sniper.still.taken}`);
     assert.ok(sniper.still.laser >= 20, `laser shown ${sniper.still.laser} frames`);
-    assert.ok(sniper.strafe.snipes >= 1 && sniper.strafe.hits === 0, `strafing player still got hit: ${JSON.stringify(sniper.strafe)}`);
+    assert.ok(sniper.strafe.clear >= 1 && sniper.strafe.hits === 0, `strafing player still got hit: ${JSON.stringify(sniper.strafe)}`);
     notes.push(`Sniper drone: still player hit ${sniper.still.hits}/${sniper.still.snipes} for ${sniper.still.taken.join(", ")}; strafing hit 0/${sniper.strafe.snipes}`);
 
     const mines = await page.evaluate(({ x, z }) => {

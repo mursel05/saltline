@@ -8,7 +8,7 @@ function step() {
   const t = SLMissions.taskType;
   if (G.game.run.allCut) return "done";
   if (G.game.state !== "playing") return "state:" + G.game.state;
-  if (!t) {
+  if (!t || (t === "uplink" && SLMissions.escortPending)) {
     if (!SLMissions.escortPending) return "idle";
     const hm = T.marker("hostage");
     if (hm && Math.hypot(hm.pos.x - G.player.pos.x, hm.pos.z - G.player.pos.z) > 15) {
@@ -41,10 +41,18 @@ function step() {
     return "hold";
   }
   if (t === "charges") {
-    const m = T.marker("gen");
+    const m = T.marker("gen") || T.marker("charge");
     if (m) return T.holdAt(m.pos, 2), "plant";
     T.tick(120);
     return "fuse";
+  }
+  if (t === "escape") {
+    const m = T.marker("detonator");
+    if (m) return T.holdAt(m.pos, 1.7), "light";
+    const { x, z } = G.level.extraction.pos;
+    T.tp(x - 1, z);
+    T.tick(2);
+    return "escape";
   }
   if (t === "elim" || t === "hunt") {
     T.tick(5);
