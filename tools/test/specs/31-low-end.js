@@ -1,45 +1,25 @@
 const assert = require("assert");
 const { openGame } = require("../harness");
 
-const d3d = (vendor, name) => `ANGLE (${vendor}, ${name} (0x36334330) Direct3D11 vs_5_0 ps_5_0, D3D11)`;
-
-const DEVICES = [
-  { gpu: "Apple GPU", phone: true, want: "low" },
-  { gpu: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)", cores: 16, memory: 16, want: "low" },
-  { gpu: d3d("Microsoft", "Microsoft Basic Render Driver"), cores: 8, memory: 8, want: "low" },
-  { gpu: d3d("Intel", "Intel(R) HD Graphics 530"), cores: 8, memory: 16, want: "low" },
-  { gpu: d3d("Intel", "Intel(R) UHD Graphics 620"), cores: 8, memory: 8, want: "low" },
-  { gpu: d3d("Intel", "Intel(R) UHD Graphics"), cores: 4, memory: 8, want: "low" },
-  { gpu: d3d("AMD", "AMD Radeon(TM) Graphics"), cores: 12, memory: 4, want: "low" },
-  { gpu: "ANGLE (Intel, Intel(R) HD Graphics 400 Direct3D11 vs_5_0 ps_5_0), or similar", cores: 8, want: "low" },
-  { gpu: "ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)", cores: 8, memory: 4, want: "low" },
-  { gpu: d3d("Qualcomm", "Qualcomm(R) Adreno(TM) 690 GPU"), cores: 8, memory: 16, want: "low" },
-  { gpu: d3d("Intel", "Intel(R) UHD Graphics"), cores: 12, memory: 16, want: "medium" },
-  { gpu: d3d("Intel", "Intel(R) Iris(R) Xe Graphics"), cores: 16, memory: 16, want: "medium" },
-  { gpu: "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar", cores: 12, want: "medium" },
-  { gpu: d3d("AMD", "AMD Radeon(TM) Graphics"), cores: 12, memory: 16, want: "medium" },
-  { gpu: d3d("AMD", "AMD Radeon(TM) RX Vega 10 Graphics"), cores: 8, memory: 8, want: "medium" },
-  { gpu: d3d("NVIDIA", "NVIDIA GeForce MX150"), cores: 8, memory: 8, want: "medium" },
-  { gpu: d3d("NVIDIA", "NVIDIA GeForce GT 710"), cores: 8, memory: 16, want: "medium" },
-  { gpu: d3d("Qualcomm", "Qualcomm(R) Adreno(TM) X1-85 GPU"), cores: 12, memory: 16, want: "medium" },
-  { gpu: "Brave", cores: 2, memory: 4, want: "medium" },
-  { gpu: "", cores: 8, memory: 8, want: "medium" },
-  { gpu: d3d("NVIDIA", "NVIDIA GeForce GTX 1650"), cores: 4, memory: 8, want: "high" },
-  { gpu: "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar", cores: 12, want: "high" },
-  { gpu: d3d("NVIDIA", "NVIDIA GeForce RTX 4060 Laptop GPU"), cores: 16, memory: 16, want: "high" },
-  { gpu: d3d("AMD", "AMD Radeon RX 6600"), cores: 12, memory: 16, want: "high" },
-  { gpu: d3d("AMD", "AMD Radeon 780M Graphics"), cores: 16, memory: 16, want: "high" },
-  { gpu: d3d("Intel", "Intel(R) Arc(TM) A750 Graphics"), cores: 12, memory: 16, want: "high" },
-  { gpu: "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)", cores: 8, memory: 8, want: "high" },
-];
-
 const checks = {
-  async "until the player picks a preset, the game starts on one the device can run"(page) {
-    const { started, got } = await page.evaluate((devices) => ({ started: __G.quality.name, got: devices.map((d) => SLGovernor.presetFor(d)) }), DEVICES);
-    const wrong = DEVICES.flatMap((d, i) => (got[i] === d.want ? [] : `${d.gpu || "no name"}: ${got[i]}, not ${d.want}`));
-    assert.equal(wrong.length, 0, wrong.join("; "));
-    assert.equal(started, "low", `a browser without a graphics card starts on ${started}`);
-    return `${DEVICES.length} graphics chips get a preset that suits them, and names a browser hides get Medium`;
+  async "the game starts on Low until the player picks a preset"(page) {
+    const r = await page.evaluate(() => {
+      const key = "saltline.settings.v1";
+      const before = localStorage.getItem(key);
+      const load = (settings) => {
+        settings ? localStorage.setItem(key, JSON.stringify(settings)) : localStorage.removeItem(key);
+        const { quality, sens } = iL();
+        return { quality, sens };
+      };
+      const pressed = [...document.querySelectorAll('.seg button[data-q][aria-pressed="true"]')].map((b) => b.dataset.q);
+      const result = { started: __G.quality.name, pressed, fresh: load(null), automatic: load({ quality: "auto", sens: 1.5 }), picked: load({ quality: "high", sens: 1.5 }) };
+      before ? localStorage.setItem(key, before) : localStorage.removeItem(key);
+      return result;
+    });
+    assert.deepEqual([r.started, r.pressed, r.fresh.quality], ["low", ["low"], "low"], "a first visit does not start on Low");
+    assert.deepEqual(r.automatic, { quality: "low", sens: 1.5 }, "settings from the time of automatic presets do not start on Low, or lose the rest");
+    assert.deepEqual(r.picked, { quality: "high", sens: 1.5 }, "a preset the player picked is not kept");
+    return "the game starts on Low, also with settings from the time of automatic presets; a picked preset stays";
   },
 
   async "drawing the gun does not reset the world's lights"(page) {
@@ -131,7 +111,7 @@ const checks = {
     return "a surface is only shaded by the lights that reach it";
   },
 
-  async "Low does not fill a 4K canvas"(page) {
+  async "Low draws no more pixels than its scene has"(page) {
     const r = await page.evaluate(() => {
       const G = __G;
       const view = G.renderer.domElement;
@@ -154,11 +134,12 @@ const checks = {
       };
     });
     const sizesAre = (name, got, want) => assert.deepEqual(got, want, `${name}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
-    sizesAre("Low on a 4K screen", r.low4k, { canvas: [1920, 1080], scene: [1333, 750] });
-    sizesAre("Low on a 1080p laptop", r.lowLaptop.canvas, [1920, 1080]);
-    sizesAre("Low on a phone", r.lowPhone.canvas, [1830, 824]);
+    const both = (width, height) => ({ canvas: [width, height], scene: [width, height] });
+    sizesAre("Low on a 4K screen", r.low4k, both(1333, 750));
+    sizesAre("Low on a 1080p laptop", r.lowLaptop, both(1333, 750));
+    sizesAre("Low on a phone", r.lowPhone, both(1281, 576));
     sizesAre("Medium on a 4K screen", r.medium4k.canvas, [3840, 2160]);
-    return "on Low a 4K screen gets a 1080p canvas; the scene, phones and Medium keep their resolution";
+    return "on Low the canvas is as small as the scene on every screen; Medium still fills a 4K canvas";
   },
 };
 

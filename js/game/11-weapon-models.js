@@ -267,7 +267,7 @@ function Uz() {
         .replace(
           "#include <normal_fragment_maps>",
           `#include <normal_fragment_maps>
-normal = dBump(normal, -diffuseColor.a * 0.00005);`,
+` + SLLowLook.pick("", "normal = dBump(normal, -diffuseColor.a * 0.00005);"),
         );
     }),
     (n.customProgramCacheKey = () => "pac-markings-2"),
@@ -665,17 +665,17 @@ vObjP = position; vONrm = normal; vWNrm = normalize(mat3(modelMatrix) * normal);
           .replace(
             "#include <metalnessmap_fragment>",
             `#include <metalnessmap_fragment>
-` + Oz,
+` + SLLowLook.pick(SLLowLook.GUN, Oz),
           )
           .replace(
             "#include <normal_fragment_maps>",
             `#include <normal_fragment_maps>
-` + Vz,
+` + SLLowLook.pick("", Vz),
           )
           .replace(
             "#include <aomap_fragment>",
             `#include <aomap_fragment>
-` + Wz,
+` + SLLowLook.pick(SLLowLook.GUN_SHEEN, Wz),
           )));
     }),
     (n.customProgramCacheKey = () => "pac-detail-3-" + e),
@@ -4649,8 +4649,12 @@ uniform float uArmWet; varying vec4 vArmRest; varying vec4 vArmHand; varying vec
   vec3 armPx = dFdx(-vViewPosition), armPy = dFdy(-vViewPosition), armNg = normalize(cross(armPx, armPy)), armR1 = cross(armPy, armNg), armR2 = cross(armNg, armPx);
   float armGD = length(dFdx(vArmHand.z) * armR1 + dFdy(vArmHand.z) * armR2) / max(abs(dot(armPx, armR1)), 1e-12);
   float armRough, armH, armKind; vec3 armCol = armSurface(vArmHand, vArmRest, armGD, armRough, armH, armKind);
-  armCol = armMicro(armCol, vArmHand, vArmRest, normalize(vArmN), armKind, uArmWet, armRough, armH);
-  diffuseColor.rgb = armCol;`,
+` +
+              SLLowLook.pick(
+                "",
+                "armCol = armMicro(armCol, vArmHand, vArmRest, normalize(vArmN), armKind, uArmWet, armRough, armH);",
+              ) +
+              "diffuseColor.rgb = armCol;",
           )
           .replace(
             "#include <roughnessmap_fragment>",
@@ -4660,7 +4664,7 @@ uniform float uArmWet; varying vec4 vArmRest; varying vec4 vArmHand; varying vec
           .replace(
             "#include <normal_fragment_maps>",
             `#include <normal_fragment_maps>
-  normal = armBump(normal, -vViewPosition, armH);`,
+` + SLLowLook.pick("", "normal = armBump(normal, -vViewPosition, armH);"),
           )));
     }),
     (e.customProgramCacheKey = () => "saltline-arm-1"),

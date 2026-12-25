@@ -218,8 +218,8 @@ function Nw(n, e) {
             `#include <common>
 ` + TP,
           )
-          .replace("#include <map_fragment>", AP)
-          .replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;")
+          .replace("#include <map_fragment>", SLLowLook.pick(SLLowLook.GROUND, AP))
+          .replace("#include <roughnessmap_fragment>", SLLowLook.pick("", "float roughnessFactor = gRough;"))
           .replace(
             "#include <normal_fragment_maps>",
             `#include <normal_fragment_maps>
@@ -228,17 +228,22 @@ function Nw(n, e) {
           .replace(
             "#include <lights_physical_fragment>",
             `#include <lights_physical_fragment>
-  material.specularColor = mix(material.specularColor, vec3(0.075), max(gPuddle, gSoak * 0.5));`,
+` +
+              SLLowLook.pick("", "material.specularColor = mix(material.specularColor, vec3(0.075), max(gPuddle, gSoak * 0.5));"),
           )
           .replace(
             "#include <lights_fragment_maps>",
             `#include <lights_fragment_maps>
-` + RP,
+` + SLLowLook.pick("", RP),
           )
           .replace(
             "#include <lights_fragment_end>",
             `#include <lights_fragment_end>
-  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(40.0));`,
+` +
+              SLLowLook.pick(
+                SLLowLook.GROUND_SKY,
+                "reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(40.0));",
+              ),
           )));
     }),
     (i.customProgramCacheKey = () => "saltline-apron-3"));
@@ -532,8 +537,8 @@ ${CP}
             `#include <common>
 ` + IP,
           )
-          .replace("#include <map_fragment>", zP)
-          .replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;")
+          .replace("#include <map_fragment>", SLLowLook.pick(SLLowLook.SEA, zP))
+          .replace("#include <roughnessmap_fragment>", SLLowLook.pick("", "float roughnessFactor = gRough;"))
           .replace(
             "#include <normal_fragment_maps>",
             `#include <normal_fragment_maps>
@@ -542,16 +547,21 @@ ${CP}
           .replace(
             "#include <lights_fragment_maps>",
             `#include <lights_fragment_maps>
-  radiance *= gOcc; iblIrradiance *= gOcc;`,
+` + SLLowLook.pick("", "radiance *= gOcc; iblIrradiance *= gOcc;"),
           )
           .replace(
             "#include <lights_fragment_end>",
             `#include <lights_fragment_end>
+` +
+              SLLowLook.pick(
+                SLLowLook.SEA_SKY,
+                `
   { // sun glitter: strongest along the sun's azimuth, calmer to the sides; broken by swell and cat's paws
     vec3 sv = normalize(vGWorld - cameraPosition);
     float az = max(dot(normalize(sv.xz + vec2(1e-5)), normalize(uSunDirW.xz)), 0.0);
     reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(40.0)) * gSpark * mix(0.3, 1.0, az * az * az);
   }`,
+              ),
           )
           .replace(
             "#include <opaque_fragment>",

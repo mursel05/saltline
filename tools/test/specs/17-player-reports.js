@@ -255,15 +255,16 @@ const checks = {
       localStorage.setItem("saltline.settings.v1", JSON.stringify({ quality: "ultra" }));
       localStorage.setItem("saltline.boot", "2");
     });
-    r.guard = await page.evaluate(() => SLGovernor.saved());
+    await reloadGame(page);
+    r.guard = await page.evaluate(() => __G.quality.name);
     await page.evaluate(() => {
       localStorage.removeItem("saltline.boot");
       localStorage.removeItem("saltline.settings.v1");
     });
     assert.deepEqual([r.boot.name, r.boot.tex, r.boot.flag, r.boot.restart], ["medium", 1024, null, false]);
     assert.deepEqual(r.changed, { name: "low", restart: true }, "changing the preset does not offer a restart");
-    assert.equal(r.guard, "", "a preset that failed to load twice is used again");
-    return `the saved preset loads its own textures (${r.boot.mb} MB on Medium); changing it offers a restart; two failed loads fall back`;
+    assert.equal(r.guard, "low", "a preset that failed to load twice is used again");
+    return `the saved preset loads its own textures (${r.boot.mb} MB on Medium); changing it offers a restart; two failed loads fall back to Low`;
   },
 };
 
