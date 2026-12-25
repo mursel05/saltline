@@ -10,6 +10,9 @@ const SLFulmar = (() => {
   const SPAN = { x: 72, z: 52 };
   const SHORE_FALL = { from: 0.88, to: 1.1, depth: 5 };
   const JAMB = 0.5;
+  const STAIR = { z: -17.5, foot: 27.9, step: 0.436, rise: 0.335, first: 4.5, count: 14, width: 2.6 };
+  const LANDING = { minX: 18.4, maxX: 21.8, minZ: -23.6, maxZ: -16 };
+  const CONTAINER = { low: [33.72, -16.47], along: [-0.743, -0.669], length: 5.28, width: 2.4, lowTop: 0.76, highTop: 3.81 };
   const SPOTS = {
     jetty: [-50, 5],
     beach: [-35, 20],
@@ -137,5 +140,5 @@ const SLFulmar = (() => {
     surf: (x, z) => [x, SEA_Y, z],
   };
 
-  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, shape };
+  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, STAIR, LANDING, CONTAINER, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, shape };
 })();

@@ -366,6 +366,7 @@ var SLOperations = (() => {
   let expired = !1;
 
   const walkArea = (location.search.match(/[?&]walk=([\w-]+)/) || [])[1];
+  const climbAsked = /[?&]climb=1(&|$)/.test(location.search);
   const walkOp = {
     id: "walk",
     name: "Fulmar Island",
@@ -444,6 +445,7 @@ var SLOperations = (() => {
     captureBase(n);
     const lvl = n.level;
     if (!lvl) return;
+    lvl.climb?.set(current === walkOp && climbAsked);
     const all = lvl.relaysAll || lvl.objectives || [];
     expired = !1;
     thunderT = 6;

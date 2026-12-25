@@ -100,10 +100,12 @@ const places = () => {
 const drawn = () => {
   const G = __G;
   const { THREE } = G;
+  const { LANDING } = SLFulmar;
   const ray = new THREE.Raycaster();
   const visible = (x, z) => {
     ray.set(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0));
-    const hit = ray.intersectObject(G.level.root, true).find((h) => /^(island_|wood_)/.test(h.object.material.name));
+    const ground = G.level.root.children.filter((child) => child !== G.level.climb.object);
+    const hit = ray.intersectObjects(ground, true).find((h) => /^(island_|wood_)/.test(h.object.material.name));
     return hit ? hit.point.y : -Infinity;
   };
   const wrong = [];
@@ -112,6 +114,7 @@ const drawn = () => {
     for (let z = -37.3; z < 38; z += 2) {
       const floor = G.physics.groundHeight(x, z, 20);
       const around = [[-0.6, 0], [0.6, 0], [0, -0.6], [0, 0.6]].map(([dx, dz]) => G.physics.groundHeight(x + dx, z + dz, 20));
+      if (x > LANDING.minX && x < LANDING.maxX && z > LANDING.minZ && z < LANDING.maxZ) continue;
       if (![0, 5, 9].includes(floor) || (floor === 5 && !SLFulmar.ridge(x, z)) || around.some((y) => y !== floor)) continue;
       checked++;
       const y = visible(x, z);
@@ -500,6 +503,207 @@ async function hasPlaces(browser) {
   await page.close();
 }
 
+const climbRoute = () => {
+  const G = __G;
+  const { CONTAINER, STAIR, SPOTS, onHeadland } = SLFulmar;
+  const { low, along, length } = CONTAINER;
+  const at = (d, side = 0) => [low[0] + along[0] * d - along[1] * side, low[1] + along[1] * d + along[0] * side];
+  const before = new Set(G.physics.boxes);
+  G.level.climb.set(true);
+  const cells = G.physics.boxes.filter((b) => !before.has(b));
+  const alongOf = (b) => ((b.min.x + b.max.x) / 2 - low[0]) * along[0] + ((b.min.z + b.max.z) / 2 - low[1]) * along[1];
+  const firstStep = {
+    minX: STAIR.foot - STAIR.step,
+    maxX: STAIR.foot,
+    minZ: STAIR.z - STAIR.width / 2,
+    maxZ: STAIR.z + STAIR.width / 2,
+  };
+  const gap = (b) => Math.hypot(Math.max(b.min.x - firstStep.maxX, 0, firstStep.minX - b.max.x), Math.max(b.min.z - firstStep.maxZ, 0, firstStep.minZ - b.max.z));
+  const [nearest] = cells.filter((b) => b.max.y >= STAIR.first - 0.95).sort((a, b) => gap(a) - gap(b));
+  const once = () => {
+    let pressed = 0;
+    return () => pressed++ === 0;
+  };
+  const P = G.player.pos;
+  const [edgeX, edgeZ] = at(0.2);
+  const first = G.physics.groundHeight(edgeX, edgeZ, 2);
+  const [sx, sz] = at(-2);
+  T.place(sx, 0, sz);
+  T.stride([at(-0.4)], { reach: 0.1 });
+  T.stride([at(1.4)], { jump: once() });
+  const onContainer = P.y > 0.6 && alongOf({ min: P, max: P }) > 0 && alongOf({ min: P, max: P }) < length;
+  const edge = [29.3, -19.3];
+  let takeoff = null;
+  const atTheEdge = () => {
+    if (takeoff !== null || Math.hypot(P.x - edge[0], P.z - edge[1]) > 0.3) return false;
+    takeoff = P.y;
+    return true;
+  };
+  T.stride([at(length / 2), edge, [firstStep.minX - 0.5, STAIR.z - 0.3]], { jump: atTheEdge });
+  const onStairs = P.y >= STAIR.first - 0.01 && P.x < STAIR.foot && Math.abs(P.z - STAIR.z) < STAIR.width / 2;
+  T.stride([[21, STAIR.z], [20, -20], [24, -30]]);
+  return {
+    first,
+    takeoff,
+    frontCells: cells.filter((b) => alongOf(b) < 0.6).map((b) => +b.max.y.toFixed(2)),
+    second: STAIR.first - nearest.max.y,
+    across: gap(nearest),
+    onContainer,
+    onStairs,
+    onTop: onHeadland(P.x, P.z) && Math.abs(P.y - 9) < 0.01,
+    end: P.y,
+    cells: cells.length,
+  };
+};
+
+const standing = () => {
+  const G = __G;
+  const { shape, onHeadland, STAIR, SPOTS } = SLFulmar;
+  const STEP = 0.5;
+  const FOOT = 0.22;
+  const RADIUS = 0.32;
+  const DUCKED = 1.15;
+  const { grid } = shape;
+  const columns = Math.ceil((grid.maxX - grid.minX) / STEP);
+  const rows = Math.ceil((grid.maxZ - grid.minZ) / STEP);
+  const point = (i, k) => [grid.minX + (i + 0.5) * STEP, grid.minZ + (k + 0.5) * STEP];
+  const solid = G.physics.boxes.filter((b) => !b.bulletOnly);
+  const near = Array.from({ length: columns * rows }, () => []);
+  for (const b of solid)
+    for (let i = Math.max(0, Math.floor((b.min.x - 0.5 - grid.minX) / STEP)); i < columns && point(i, 0)[0] <= b.max.x + 0.5; i++)
+      for (let k = Math.max(0, Math.floor((b.min.z - 0.5 - grid.minZ) / STEP)); k < rows && point(0, k)[1] <= b.max.z + 0.5; k++) near[i * rows + k].push(b);
+  const places = near.map((boxes, n) => {
+    const [x, z] = point(Math.floor(n / rows), n % rows);
+    const tops = new Set(shape.groundAt(x, z) ? [0] : []);
+    for (const b of boxes) if (b.min.x <= x + FOOT && b.max.x >= x - FOOT && b.min.z <= z + FOOT && b.max.z >= z - FOOT) tops.add(b.max.y);
+    const fits = (y) =>
+      !boxes.some((b) => b.max.y > y + 0.42 && b.min.y < y + DUCKED && Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z)) < RADIUS);
+    return [...tops].filter(fits).map((y) => ({ y, x, z, seen: false }));
+  });
+  const offsets = [];
+  const span = Math.round(3.5 / STEP);
+  for (let i = -span; i <= span; i++) for (let k = -span; k <= span; k++) if (Math.hypot(i, k) <= span) offsets.push([i, k]);
+  const indexOf = ([x, z]) => [Math.floor((x - grid.minX) / STEP), Math.floor((z - grid.minZ) / STEP)];
+  const [si, sk] = indexOf(SPOTS.jetty);
+  const start = places[si * rows + sk].find((p) => p.y === 0);
+  start.seen = true;
+  const todo = [[si, sk, start]];
+  const high = [];
+  let headland = 0;
+  let reached = 0;
+  const onStairs = ({ x, y, z }) => y >= 4.4 && x > STAIR.foot - STAIR.count * STAIR.step && x < STAIR.foot && Math.abs(z - STAIR.z) < STAIR.width / 2;
+  while (todo.length) {
+    const [i, k, from] = todo.pop();
+    reached++;
+    if (onHeadland(from.x, from.z) && from.y > 8.5) headland++;
+    if (from.y > 6 || onStairs(from) || (onHeadland(from.x, from.z) && from.y > 6)) high.push(`${from.x} ${from.y.toFixed(2)} ${from.z}`);
+    for (const [di, dk] of offsets) {
+      const [a, b] = [i + di, k + dk];
+      if (a < 0 || b < 0 || a >= columns || b >= rows) continue;
+      for (const to of places[a * rows + b])
+        if (!to.seen && to.y <= from.y + 1.05) {
+          to.seen = true;
+          todo.push([a, b, to]);
+        }
+    }
+  }
+  return { reached, headland, high: high.slice(0, 6) };
+};
+
+const appearing = async () => {
+  const G = __G;
+  const { nav, boxes } = G.physics;
+  const { CONTAINER, SPOTS } = SLFulmar;
+  const state = () => {
+    let tris = 0;
+    G.level.root.traverseVisible((o) => o.isMesh && (tris += (o.geometry.index || o.geometry.attributes.position).count / 3));
+    nav.isWalkable(0, 0);
+    return { boxes: G.physics.boxes.length, grid: nav._grid().blocked.join(""), tris };
+  };
+  const [x, z] = [0, 1].map((k) => CONTAINER.low[k] + (CONTAINER.along[k] * CONTAINER.length) / 2);
+  T.place(38, 0, -10);
+  G.player.yaw = Math.atan2(38 - x, -10 - z);
+  T.sim(2);
+  G.render.frame(0.016);
+  const before = state();
+  const programs = G.render.renderer.info.programs.length;
+  G.level.climb.set(true);
+  G.level.climb.set(true);
+  const shown = state();
+  G.render.frame(0.016);
+  G.render.frame(0.016);
+  const late = G.render.renderer.info.programs.length - programs;
+  const under = nav.isWalkable(x, z);
+  const cliff = nav.isWalkable(...SPOTS.cliff);
+  G.level.climb.set(false);
+  const after = state();
+  return {
+    added: shown.boxes - before.boxes,
+    moreTris: shown.tris - before.tris,
+    asBefore: [after.boxes === before.boxes, after.grid === before.grid, after.tris === before.tris],
+    late,
+    under,
+    cliff,
+  };
+};
+
+const fallSouth = ([x, z]) => {
+  T.place(x, 9, z);
+  const [end] = T.stride([[x, -11]], { secs: 3 });
+  const health = __G.player.health;
+  const [on] = T.stride([[x + 3, -9]], { secs: 3 });
+  return { lost: 100 - health, y: end.y, walked: Math.hypot(on.x - end.x, on.z - end.z) };
+};
+
+async function walking(browser, params) {
+  const { page, errors } = await openGame(browser, { params: { walk: "island", ...params }, viewport });
+  await page.evaluate(async () => {
+    await __G.game.start({ skipIntro: true, mode: "mission" });
+    T.sim(20);
+  });
+  return { page, errors };
+}
+
+async function climbsToTheMast(browser) {
+  const { page, errors } = await walking(browser);
+  const without = await page.evaluate(standing);
+  assert.ok(without.reached > 10000, `only ${without.reached} standing places were reached`);
+  assert.deepEqual(without.high, [], "there is another way up");
+  const { added, moreTris, asBefore, late, under, cliff } = await page.evaluate(appearing);
+  assert.equal(added, 53, "the container adds its boxes once");
+  assert.ok(moreTris > 0, "nothing new is drawn with the container");
+  assert.deepEqual(asBefore, [true, true, true], "boxes, walkable grid or triangles differ after the container left");
+  assert.equal(late, 0, "a shader was compiled when the container appeared");
+  assert.deepEqual([under, cliff], [false, true], "enemies walk through the container or cannot reach the cliff");
+  const fall = await page.evaluate(fallSouth, [29.2, -21]);
+  assert.ok(fall.y === 0 && fall.lost >= 35 && fall.lost <= 55 && fall.walked > 1, `falling off the headland: ${JSON.stringify(fall)}`);
+  const on = await page.evaluate(climbRoute);
+  assert.ok(on.first <= 0.95 && on.first >= 0.6, `jump 1 is ${on.first} m`);
+  assert.ok(on.frontCells.filter((top) => top <= 0.95).length >= 3, `the low end is too narrow to jump on: ${on.frontCells}`);
+  assert.ok(on.second <= 0.95 && on.across <= 1.3, `jump 2 is ${on.second} m up and ${on.across} m across`);
+  assert.deepEqual([on.onContainer, on.onStairs, on.onTop], [true, true, true], `the climb fails at walking speed: ${JSON.stringify(on)}`);
+  assert.equal(on.end, 9);
+  assert.ok((await page.evaluate(standing)).headland > 100, "the headland is not reached with the container");
+  const onto = await page.evaluate(fallSouth, [29.2, -21]);
+  assert.ok(onto.lost <= 55 && onto.walked > 1, `stuck after falling onto the container: ${JSON.stringify(onto)}`);
+  const { tris, boxes } = await page.evaluate(budget);
+  assert.ok(tris <= MAX_TRIS, `the island is ${tris} triangles with the container`);
+  assert.ok(boxes <= YARD_BOXES, `the island has ${boxes} collision boxes with the container`);
+  const again = await page.evaluate(async () => {
+    const shown = __G.physics.boxes.length;
+    await __G.game.start({ skipIntro: true, mode: "mission" });
+    return shown - __G.physics.boxes.length;
+  });
+  assert.equal(again, 53, "a new run keeps the container");
+  assert.deepEqual(errors, []);
+  await page.close();
+  const asked = await walking(browser, { climb: "1" });
+  assert.ok(await asked.page.evaluate(() => !__G.physics.nav.isWalkable(31.5, -18.5)), "climb=1 does not show the container");
+  assert.deepEqual(asked.errors, []);
+  await asked.page.close();
+  return `climb: ${on.first.toFixed(2)} m, then ${on.second.toFixed(2)} m up and ${on.across.toFixed(2)} m across; ${tris} triangles, ${boxes} boxes with the container`;
+}
+
 async function ignoresAnUnknownPlace(browser) {
   const { page, errors } = await openGame(browser, { params: { walk: "nonsense" }, viewport });
   const started = await page.evaluate(async () => {
@@ -519,7 +723,8 @@ module.exports = {
     await walksTheIsland(browser);
     await hasPlaces(browser);
     const notes = await keepsThePlayerAshore(browser);
+    const climbed = await climbsToTheMast(browser);
     await ignoresAnUnknownPlace(browser);
-    return [notes];
+    return [notes, climbed];
   },
 };

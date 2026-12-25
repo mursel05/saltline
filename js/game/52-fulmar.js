@@ -60,9 +60,12 @@
     const works = SLFulmarWorks.build(t);
     t.staticRoot.updateMatrixWorld(true);
     const { atlas } = mergeStatic(n, t, root);
+    const climb = SLFulmarLand.container(t);
+    root.add(climb.object);
     const at = (x, y, z) => new n.THREE.Vector3(x, y, z);
     return {
       root,
+      climb,
       playerStart: { pos: at(START.x, 0, START.z), yaw: -Math.PI / 2 },
       objectives: [],
       relaysAll: [],

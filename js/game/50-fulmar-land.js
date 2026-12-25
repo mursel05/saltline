@@ -1,5 +1,5 @@
 const SLFulmarLand = (() => {
-  const { HEADLAND, TOP, RIDGE, SPAN, SEA_Y, reach, smooth, shoreHeight, onHeadland, groundAt, ridge, runs } = SLFulmar;
+  const { HEADLAND, TOP, RIDGE, SPAN, SEA_Y, STAIR, LANDING, CONTAINER, reach, smooth, shoreHeight, onHeadland, groundAt, ridge, runs } = SLFulmar;
   const GUARD_TOP = 40;
   const RIDGE_TOP = 5;
   const RIDGE_FACE = Math.floor(RIDGE.front);
@@ -13,6 +13,31 @@ const SLFulmarLand = (() => {
   const REACHABLE = 0.5 - PLAYER_RADIUS;
   const CORNERS = [-REACHABLE, REACHABLE].flatMap((dx) => [-REACHABLE, REACHABLE].map((dz) => [dx, dz]));
   const NEIGHBOURS = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => [dx, dz]));
+  const RAIL = 0.95;
+  const BROKEN_NORTH_STEPS = 2;
+  const STAIR_POSTS = [
+    [26.4, 5.2],
+    [22, 8.6],
+  ];
+  const RUBBLE = [
+    [30.5, -14.2, 1.9, 0.5, 0.3],
+    [35.4, -19.6, 2.2, -0.4, -0.25],
+    [37.4, -16.6, 1.6, 1.1, 0.4],
+    [27.6, -14.4, 1.4, 1.4, -0.5],
+  ];
+  const CONTAINER_POSE = { position: [31.28, 1.25, -18.67], roll: 5, yaw: -42, tilt: -30, height: 2.59 };
+  const CELL = 0.5;
+  const SKID_COLOR = 0x3f382f;
+  const DIRT_COLOR = 0x5c4c39;
+  const SKID = { from: 2.9, to: 9.5, step: 0.55, halfWidth: 0.34, sides: [-0.95, 0.95] };
+  const DIRT_MOUNDS = [
+    [0.2, -1.75, 0.85],
+    [0.1, 1.8, 0.9],
+    [-1.2, -1.7, 0.7],
+    [-1.3, 1.75, 0.75],
+    [0.9, -1.3, 0.55],
+    [0.8, 1.4, 0.5],
+  ];
 
   const solid = (x, z) => groundAt(x, z) || onHeadland(x, z);
   const standable = (x, z) => CORNERS.every(([dx, dz]) => solid(x + dx, z + dz));
@@ -53,7 +78,7 @@ const SLFulmarLand = (() => {
     else quad(sheet, b, c, d, a, towards);
   }
 
-  function sheets(t) {
+  function sheets(t, parent) {
     const byMaterial = new Map();
     const of = (material) => byMaterial.get(material) || byMaterial.set(material, { position: [], uv: [] }).get(material);
     const commit = () => {
@@ -62,7 +87,7 @@ const SLFulmarLand = (() => {
         geometry.setAttribute("position", new t.THREE.Float32BufferAttribute(position, 3));
         geometry.setAttribute("uv", new t.THREE.Float32BufferAttribute(uv, 2));
         geometry.computeVertexNormals();
-        t.add(geometry, material);
+        t.add(geometry, material, { parent });
       }
     };
     return { of, commit };
@@ -185,6 +210,119 @@ const SLFulmarLand = (() => {
     boxes(behind, RIDGE_TOP, GUARD_TOP, invisible);
   }
 
+  function post(t, x, z, height) {
+    t.cyl("steel_dark", 0.18, height, x, height / 2, z, { seg: 10 });
+    t.col(x - 0.16, 0, z - 0.16, x + 0.16, height, z + 0.16, "metal");
+  }
+
+  function stairs(t) {
+    const { z, foot, step, rise, first, count, width } = STAIR;
+    const sides = [z - width / 2, z + width / 2];
+    const end = foot - count * step;
+    const treadTop = (i) => first + i * rise;
+    const treadMiddle = (i) => foot - (i + 0.5) * step;
+    for (let i = 0; i < count; i++) {
+      const [x0, x1, top] = [foot - (i + 1) * step, foot - i * step, treadTop(i)];
+      t.slab("concrete", x0 - 0.03, top - rise, sides[0], x1 + 0.03, top, sides[1]);
+      t.col(x0, top - rise, sides[0], x1, top, sides[1], "concrete");
+      sides.forEach((side, s) => {
+        if (s === 0 && i < BROKEN_NORTH_STEPS) return;
+        t.col(x0, top, side - 0.06, x1, top + RAIL, side + 0.06, "metal", { playerOnly: true, noNav: true });
+      });
+    }
+    sides.forEach((side, s) => {
+      const from = s === 0 ? BROKEN_NORTH_STEPS : 0;
+      t.rod("steel_rust", [foot + 0.3, first - 0.6, side], [end - 0.2, treadTop(count) - 0.45, side], 0.12);
+      t.rod("paint_yellow", [treadMiddle(from), treadTop(from) + RAIL, side], [treadMiddle(count - 1), treadTop(count - 1) + RAIL, side], 0.045);
+      for (let i = from; i < count; i += 3) t.rod("paint_yellow", [treadMiddle(i), treadTop(i), side], [treadMiddle(i), treadTop(i) + RAIL, side], 0.035);
+      for (const [x, height] of STAIR_POSTS) post(t, x, side, height);
+    });
+    t.rod("steel_rust", [foot + 0.3, first - 0.6, sides[1]], [foot + 1.2, first - 1.8, sides[1] + 0.3], 0.08);
+    t.rod("paint_yellow", [treadMiddle(BROKEN_NORTH_STEPS), treadTop(BROKEN_NORTH_STEPS) + RAIL, sides[0]], [foot - 0.2, first + 0.7, sides[0] - 0.35], 0.045);
+    for (const [at, droop] of [[0.3, 0.25], [1, 0.45], [1.7, 0.15], [2.3, 0.35]])
+      t.rod("steel_rust", [foot, first - rise / 2, sides[0] + at], [foot + 0.35, first - rise / 2 - droop, sides[0] + at + 0.08], 0.018);
+  }
+
+  function landing(t) {
+    const { minX, maxX, minZ, maxZ } = LANDING;
+    t.slab("concrete", minX, TOP - 0.4, minZ, maxX, TOP + 0.02, maxZ);
+    t.col(minX, TOP - 0.4, minZ, maxX, TOP, maxZ, "concrete");
+    for (const x of [minX + 0.4, maxX - 0.4]) post(t, x, maxZ - 0.4, TOP - 0.2);
+  }
+
+  function rubble(t) {
+    for (const [x, z, length, yaw, tilt] of RUBBLE) {
+      t.box("concrete", length, 0.25, 0.75, x, 0.1, z, { r: [0, yaw, tilt * 0.25] });
+      t.col(x - 0.3, 0, z - 0.3, x + 0.3, 0.22, z + 0.3, "concrete", { noNav: true });
+    }
+  }
+
+  function footprint() {
+    const { low, along, length, width, lowTop, highTop } = CONTAINER;
+    const span = length + width;
+    const found = [];
+    for (let column = Math.floor((low[0] - span) / CELL); column * CELL < low[0] + span; column++)
+      for (let row = Math.floor((low[1] - span) / CELL); row * CELL < low[1] + span; row++) {
+        const [dx, dz] = [(column + 0.5) * CELL - low[0], (row + 0.5) * CELL - low[1]];
+        const run = dx * along[0] + dz * along[1];
+        const side = dz * along[0] - dx * along[1];
+        if (run >= 0 && run <= length && Math.abs(side) <= width / 2)
+          found.push([column * CELL, row * CELL, (column + 1) * CELL, (row + 1) * CELL, lowTop + ((highTop - lowTop) * run) / length]);
+      }
+    return found;
+  }
+
+  function skid(t, parent) {
+    const { low, along } = CONTAINER;
+    const behind = (distance, side) => [low[0] - along[0] * distance - along[1] * side, low[1] - along[1] * distance + along[0] * side];
+    const mesh = sheets(t, parent);
+    const scraped = mesh.of(t.G.mats.get("island_earth", { color: SKID_COLOR }));
+    const { from, to, step, halfWidth, sides } = SKID;
+    for (const side of sides) {
+      const edges = steps(from, to, step).map((distance) => {
+        const half = halfWidth * Math.sqrt((to - distance) / (to - from)) * (0.6 + 0.8 * jitter(distance, side));
+        const middle = side + 0.3 * (jitter(side, distance) - 0.5);
+        return [middle - half, middle + half].map((across) => {
+          const [x, z] = behind(distance, across);
+          return [x, 0.012, z];
+        });
+      });
+      for (let i = 1; i < edges.length; i++) quad(scraped, edges[i - 1][0], edges[i - 1][1], edges[i][1], edges[i][0], [0, 1, 0]);
+    }
+    mesh.commit();
+    const dirt = t.G.mats.get("island_earth", { color: DIRT_COLOR });
+    for (const [distance, side, radius] of DIRT_MOUNDS) {
+      const mound = new t.THREE.DodecahedronGeometry(radius, 0);
+      mound.scale(1.3, 0.4, 1.1);
+      const [x, z] = behind(distance, side);
+      t.add(mound, dirt, { p: [x, 0.03, z], r: [0, distance * 5 + side, 0], parent });
+    }
+  }
+
+  function container(t) {
+    const { position, roll, yaw, tilt, height } = CONTAINER_POSE;
+    const radians = t.THREE.MathUtils.degToRad;
+    const object = new t.THREE.Group();
+    object.name = "fallen-container";
+    object.visible = false;
+    const wreck = new t.THREE.Group();
+    wreck.position.set(...position);
+    wreck.rotation.set(radians(roll), radians(yaw), radians(tilt), "YZX");
+    const shell = t.G.props.build("container20", { color: "teal", seed: 410, wear: 0.8, doors: 0 });
+    shell.position.y = -height / 2;
+    wreck.add(shell);
+    object.add(wreck);
+    skid(t, object);
+    let boxes = [];
+    const set = (on) => {
+      if (on === object.visible) return;
+      object.visible = on;
+      if (on) boxes = footprint().map(([minX, minZ, maxX, maxZ, top]) => t.col(minX, 0, minZ, maxX, top, maxZ, "metal"));
+      else boxes.forEach((box) => t.G.physics.removeBox(box));
+    };
+    return { object, set };
+  }
+
   function build(t) {
     const mesh = sheets(t);
     ground(mesh);
@@ -192,7 +330,10 @@ const SLFulmarLand = (() => {
     cliffs(mesh);
     mesh.commit();
     collision(t);
+    stairs(t);
+    landing(t);
+    rubble(t);
   }
 
-  return { build };
+  return { build, container };
 })();

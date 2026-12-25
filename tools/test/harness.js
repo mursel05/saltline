@@ -115,7 +115,7 @@ async function installHelpers(page) {
         const dt = 1 / 60;
         const arrived = [];
         P.enabled = true;
-        G.input.pressed = (k) => (k === "jump" ? jump : false);
+        G.input.pressed = (k) => k === "jump" && (typeof jump === "function" ? jump() : jump);
         G.input.update = function (step) {
           read.call(this, step);
           this.move.x = 0;
