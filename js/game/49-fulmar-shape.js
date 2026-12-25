@@ -6,6 +6,8 @@ const SLFulmar = (() => {
   const EXIT = { x: -60.4, z: 5 };
   const HEADLAND = [[13, -24], [18.2, -21.5], [24, -20.6], [30.5, -20.9], [33, -24], [34, -30], [31, -37], [24, -39], [16, -37], [12.5, -31]];
   const TOP = 9;
+  const RIDGE = { front: -29.5, west: -38 };
+  const SPAN = { x: 72, z: 52 };
 
   function reach(x, z) {
     const u = x / ISLE.rx;
@@ -25,6 +27,31 @@ const SLFulmar = (() => {
 
   const onJetty = (x, z) => x >= JETTY.minX && x <= JETTY.maxX && z >= JETTY.minZ && z <= JETTY.maxZ;
   const groundAt = (x, z) => reach(x, z) <= ISLE.walk || onJetty(x, z);
+  const ridge = (x, z) => z < RIDGE.front && x > RIDGE.west && reach(x, z) <= ISLE.walk && !onHeadland(x, z);
+
+  function runs(test, cell = 1) {
+    const found = [];
+    const columns = Math.ceil(SPAN.x / cell);
+    const rows = Math.ceil(SPAN.z / cell);
+    let above = new Map();
+    for (let row = -rows; row < rows; row++) {
+      const here = new Map();
+      let from = null;
+      for (let column = -columns; column <= columns; column++) {
+        const inside = column < columns && test((column + 0.5) * cell, (row + 0.5) * cell);
+        if (inside) from ??= column;
+        else if (from !== null) {
+          const key = `${from} ${column}`;
+          const run = above.get(key) || found[found.push([from * cell, row * cell, column * cell, 0]) - 1];
+          run[3] = (row + 1) * cell;
+          here.set(key, run);
+          from = null;
+        }
+      }
+      above = here;
+    }
+    return found;
+  }
 
   const shape = {
     grid: { minX: -64, maxX: 58, minZ: -42, maxZ: 39 },
@@ -36,5 +63,5 @@ const SLFulmar = (() => {
     surf: (x, z) => [x, SEA_Y, z],
   };
 
-  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, reach, onHeadland, groundAt, shape };
+  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, reach, onHeadland, onJetty, groundAt, ridge, runs, shape };
 })();
