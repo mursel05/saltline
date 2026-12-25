@@ -18,6 +18,11 @@ async function walksTheIsland(browser) {
   const storage = { [SAVE]: { v: 3, op: "dockworker", cleared: ["first-light", "dry-tanks"] } };
   const { page, errors } = await openGame(browser, { params: { walk: "island" }, viewport, storage });
   const saved = await page.evaluate((key) => localStorage.getItem(key), SAVE);
+  const { drawn, shore, walls, ...card } = await page.evaluate(map);
+  assert.ok(drawn, "the island has no map");
+  assert.ok(shore >= 40, `the shore has ${shore} points`);
+  assert.ok(walls >= 12, `the map shows ${walls} walls`);
+  assert.deepEqual(card, { view: [-66, -44, 126, 86], offCoast: 0, labels: ["Start", "Boat", "N \u2191"], outside: [] });
   const open = await page.evaluate(async () => {
     await __G.game.start({ skipIntro: true, mode: "mission" });
     T.sim(200);
@@ -35,6 +40,35 @@ async function walksTheIsland(browser) {
   assert.deepEqual(errors, []);
   await page.close();
 }
+
+const map = () => {
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:0;top:0;width:600px";
+  host.innerHTML = SLBriefing.markup({ area: "island", tasks: [] });
+  document.body.append(host);
+  const svg = host.querySelector("svg");
+  if (!svg) return { drawn: false };
+  const { x, y, width, height } = svg.viewBox.baseVal;
+  const outside = [...svg.querySelectorAll("rect, polygon, path, text")]
+    .filter((e) => {
+      const b = e.getBBox();
+      return b.x < x || b.y < y || b.x + b.width > x + width || b.y + b.height > y + height;
+    })
+    .map((e) => `${e.tagName} ${e.textContent}`);
+  const { reach, ISLE } = SLFulmar;
+  const coast = svg.querySelector("polygon.sl-map-ground");
+  const result = {
+    drawn: true,
+    view: [x, y, width, height],
+    shore: coast ? coast.points.numberOfItems : 0,
+    offCoast: coast ? [...coast.points].filter((p) => Math.abs(reach(p.x, p.y) - ISLE.walk) > 0.01).length : -1,
+    walls: svg.querySelectorAll(".sl-map-yard rect").length,
+    labels: [...svg.querySelectorAll(".sl-map-label")].map((t) => t.textContent),
+    outside,
+  };
+  host.remove();
+  return result;
+};
 
 const shore = () => {
   const { shape, JETTY, ISLE, reach, onHeadland, ridge } = SLFulmar;

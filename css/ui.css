@@ -598,6 +598,8 @@ html, body { overscroll-behavior: none; }
 .sl-map svg { display: block; width: 100%; height: auto; }
 .sl-map-ground { fill: #1a1f22; }
 .sl-map-yard rect { fill: #4a5257; }
+.sl-map-jetty rect { fill: #2e3538; }
+.sl-map-cliff { fill: #343b40; }
 .sl-map-area { fill: rgba(255, 179, 71, .1); stroke: rgba(255, 179, 71, .5); stroke-width: .35; stroke-dasharray: 1.2 1; }
 .sl-map-route { stroke: var(--signal); stroke-width: .6; stroke-dasharray: 1.6 1.2; }
 .sl-map-pin circle { fill: var(--signal); stroke: #0b0d0f; stroke-width: .5; }

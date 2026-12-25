@@ -129,6 +129,22 @@ const SLFulmar = (() => {
     return found;
   }
 
+  const COAST_POINTS = 90;
+  const MAP_WALL_HEIGHT = 1.6;
+
+  function outline() {
+    const coast = Array.from({ length: COAST_POINTS }, (_, i) => {
+      const a = (i / COAST_POINTS) * Math.PI * 2;
+      const [x, z] = [Math.cos(a) * ISLE.rx, Math.sin(a) * ISLE.rz];
+      const inward = ISLE.walk / reach(x, z);
+      return [x * inward, z * inward];
+    });
+    return {
+      shore: coast,
+      walls: BLOCKS.filter((b) => b.h > MAP_WALL_HEIGHT).map(({ x, z, w, d }) => ({ x, z, w, h: d })),
+    };
+  }
+
   const shape = {
     grid: { minX: -64, maxX: 58, minZ: -42, maxZ: 39 },
     bounds: { min: [-64, 0, -42], max: [58, 40, 39] },
@@ -140,5 +156,5 @@ const SLFulmar = (() => {
     surf: (x, z) => [x, SEA_Y, z],
   };
 
-  return { SEA_Y, SHORE_FALL, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, STAIR, LANDING, CONTAINER, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, shape };
+  return { SEA_Y, SHORE_FALL, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, STAIR, LANDING, CONTAINER, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, outline, shape };
 })();

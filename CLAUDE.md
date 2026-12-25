@@ -26,6 +26,7 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `node tools/boss-shots.js <outDir> [names...]` | Boss screenshots with the AI frozen |
 | `node tools/analyze.js <log.json> [--diff=hard]` | Balance report from a log exported on the in-game Stats screen |
 | `node tools/icons.js` | Renders the app icons |
+| `node tools/frame-time.js <area> [area...] [--q=low]` | Frame time of the named areas (`yard`, `ship`, `island`) on the real graphics chip |
 
 - Don't take screenshots or measure speed while specs run: both get slow enough to time out.
 - Specs read the files as they are on disk. To keep editing during a long run, copy the project and test the copy.
@@ -39,6 +40,8 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `?autostart=1` | Skips the title screen |
 | `?noaudio=1` | Mutes audio |
 | `?q=low` | Sets the graphics preset |
+| `?walk=island` | Deploying starts a walk on Fulmar Island: no tasks, no enemies, nothing saved or logged. An unknown area name is ignored. No operation uses the island yet |
+| `?walk=island&climb=1` | The same, with the fallen container that leads up to the headland |
 
 `window.__G` is the game context: `game` (the director: `start({skipIntro, mode})`, `debugCut()`, `run`), `weapon`, `level`, `player`, `enemies`, `render`.
 
@@ -49,7 +52,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | File | What it holds | Key symbols |
 |---|---|---|
 | `css/ui.css` | All menu and HUD styles; campaign styles at the end | `.sl-*` |
-| `00-render.js` | Renderer, post-processing, sky, exposure, thunder flash | `render.exposure`, `render.sun`, `render.post.saturation` |
+| `00-render.js` | Renderer, post-processing, sky, exposure, thunder flash | `render.exposure`, `render.sun`, `render.post.saturation`, `render.followShadow` |
 | `01-materials.js` | Procedural textures, decals, material library | `$i` (prop collider) |
 | `02-props.js` | Containers, cranes, props, relay node | `G_` relay with `userData.setState("live"\|"cutting"\|"cut")` |
 | `03-level.js` | Port layout, relay placement, spawns, extraction | `Pg` (level build), `objectives`, `relaysAll` |
@@ -84,16 +87,20 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `36-install.js` | Install app button and the steps for browsers without a prompt | `SLInstall` |
 | `37-people.js` | Hostage models (head, face texture, body) | `SLPeople.build` |
 | `38-governor.js` | Measures the screen's refresh rate and adjusts resolution and preset to hold it; at boot, loads the saved preset or picks one from the graphics chip | `SLGovernor`, `presetFor` |
-| `39-briefing.js` | Map on the op card for both areas: the yard from the level boxes, the ship from `SLShip.outline()`, pins numbered like the objectives | `SLBriefing` |
+| `39-briefing.js` | Map on the op card for all three areas: the yard from the level boxes, the ship from `SLShip.outline()`, the island from `SLFulmar.outline()`, pins numbered like the objectives | `SLBriefing` |
 | `40-cues.js` | Boss music loop, a cue for the next objective, hostage voices (all synthesised) | `SLCues` |
 | `41-weld.js` | Merges identical vertices after static geometry, enemies and the skyline are built | `SLWeld` |
 | `42-scope.js` | Magnifying scope: view angle, aim speed, scope picture, when the gun model hides | `SLScope` |
-| `43-areas.js` | The two play areas and the swap between them: one is built at a time, the other is disposed. A failed build brings the previous area back | `SLAreas.ensure(id)`, `register`, `current`, `exit` |
+| `43-areas.js` | The three play areas and the swap between them: one is built at a time, the other is disposed. A failed build brings the previous area back | `SLAreas.ensure(id)`, `register`, `current`, `exit` |
 | `44-ship-deck.js` | The Kittiwake: hull, containers, crane, rails, spawns, nav shape, sway. `SLShip.lean` adds degrees of starboard list to the camera only: the deck never moves during play, and turning sway off removes the lean too. The `escape` task sets it and resets it to 0 when it ends for any reason; after a death the director eases it out | `SLShip`, `SPOTS`, `outline`, `lean` |
 | `45-ship-interior.js` | Crew block of the ship: rooms, doors, stairs, bridge | `SLShipInterior.build` |
 | `46-frame-cost.js` | Depth-only first pass, so hidden surfaces are not shaded (desktop only), and the warm-up that draws everything once behind the loading screen so no shader compiles during play | `SLDepthFirst`, `SLWarmup` |
 | `47-island.js` | The island east of the ship: outline, fade, size and signal light. It hangs in the scene, not in the level, so an area swap or a sinking ship does not move it. Every run, quit and area swap resets it | `SLIsland.begin(mode)`, `set(0..1)`, `signal(on)`, `lampAt()` |
 | `48-scenes.js` | Short camera scenes between the exit and the results (game state `scene`): player, skipping, `departure` (the boat leaves the quay) and `sinking` (the ship goes down, the island signals). A scene can be skipped at any moment, so `end` has to restore everything `frame` moves: `sinking` puts back the ship, the barrels and the sea outline | `SLScenes.register`, `play`, `stop` |
+| `49-fulmar-shape.js` | Fulmar Island's outline and layout numbers, without any three.js objects. Collision, visible ground, sea foam, rain and the map all read them, so change sizes here | `SLFulmar`: `reach`, `ISLE`, `BLOCKS`, `HEADLAND`, `runs`, `shape`, `outline` |
+| `50-fulmar-land.js` | Island ground, shore, cliffs, guards, stairs and the fallen container | `SLFulmarLand.build`, `container` (shown with `level.climb.set(on)`) |
+| `51-fulmar-works.js` | Jetty, village, range, generator house, hall, works yard, mast, lamps | `SLFulmarWorks.build` |
+| `52-fulmar.js` | Puts the island level together (spawns, zones, cover, camera path) and registers the area | `SLAreas.register("island", ...)` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 Tuning constants in `15-menu.js`:
@@ -111,12 +118,14 @@ Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at th
 
 ## How it fits together
 
-- **Areas:** only one area exists at a time. `SLAreas.ensure(id)` disposes the current one and builds the other behind the loading screen. If the build fails, the previous area comes back and the menu shows a message. Read `n.level` when you need it and don't keep a copy, because it is replaced on every swap.
+- **Areas:** only one area exists at a time. `SLAreas.ensure(id)` disposes the current one and builds the one asked for behind the loading screen. If the build fails, the previous area comes back and the menu shows a message. Read `n.level` when you need it and don't keep a copy, because it is replaced on every swap.
+- **Area shapes:** what an area gives `register` as `shape` sets the nav grid, the bounds, the ground and the sea (`seaY`). The island also sets `isle`, the ellipse that the sea foam and the rain are cut to (`reach` in `49-fulmar-shape.js`, repeated as `wReach` in `05-water-weather.js`), and `pathLimit`, how many cells a path search may visit before it gives up: its grid is larger than the 9,000 default allows.
+- **Shadows:** the sun's shadow covers a fixed rectangle in the yard and on the ship. An area registered with `followShadow: true` (the island) moves it with the player in whole shadow-map pixels, so edges don't crawl. It is redrawn on the normal schedule, every second frame; moving it forces no extra redraw.
 - **Saves:** `localStorage`, under `saltline.campaign.v1`, `saltline.settings.v1`, `saltline.runs` and `saltline.holdout.best` (`.ship` for the ship). Old saves must keep working. The campaign save is at version 3. On load, `migrate` in `21-campaign.js` turns versions 1 and 2 into it: operations that were unlocked in the old order stay unlocked through the `open` list, cleared ones stay cleared, and best times go for the four operations whose content changed (`CHANGED_OPS`). `gunCredit` counts the removed operations (`CUT_OPS`) the player had cleared. If you remove, move or rebuild an operation, raise the version and extend `migrate`.
 - **Variants:** `SLVariants.assign` turns every Nth spawn of the base type into a variant, from `mods.variants` in an operation (`{ shield: 3 }` is every third Hound) or from `HOLDOUT` by wave.
 - **Graphics:** the governor aims at the screen's refresh rate. It lowers the resolution first (down to 65%), then settles for 60 FPS, then drops the preset. Texture size is fixed at start, so a preset change can need a restart. Until the player picks a preset, every start gets one from the chip's name (`presetFor`): Low for weak chips and High for strong ones. A name that says nothing gets Medium, because Brave hides the real one. The governor never raises a preset, so a strong PC with a hidden name stays on Medium until the player changes it. On Low the canvas stops at 1080p: the scene has fewer pixels than that, and a 4K canvas costs 4 ms per frame for slightly crisper edges.
-- **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`. Compile shaders together before drawing with them (`compileFor` in `00-render.js`, `compileBakers` in `01-materials.js`): one at a time, a first visit takes over 30 seconds. Texture shaders write one output per pass, because Direct3D compiles shaders with several outputs a second time on first draw. Mark a texture set `rare` in `p_` if neither area uses it; the `startup-shaders` spec checks this.
-- **Passes:** a frame draws the scene several times (depth, world, gun, shadows, reflection). Positions are worked out once, at the start of `frame()`. The gun is drawn through `gunScene`, the same scene with its own set of lights: when both shared one set, Three.js checked about 100 materials again in every frame. Point lights run in a loop that skips the ones that do not reach a surface. A shader then holds the light code once instead of once per light, which makes a first visit load faster, but point lights cannot cast shadows. The number of lights is part of every shader, so give a new area four lamps like the other two; otherwise a swap between areas compiles all shaders again.
+- **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`. Compile shaders together before drawing with them (`compileFor` in `00-render.js`, `compileBakers` in `01-materials.js`): one at a time, a first visit takes over 30 seconds. Texture shaders write one output per pass, because Direct3D compiles shaders with several outputs a second time on first draw. Mark a texture set `rare` in `p_` if the yard and the ship don't use it; the `startup-shaders` spec checks this.
+- **Passes:** a frame draws the scene several times (depth, world, gun, shadows, reflection). Positions are worked out once, at the start of `frame()`. The gun is drawn through `gunScene`, the same scene with its own set of lights: when both shared one set, Three.js checked about 100 materials again in every frame. Point lights run in a loop that skips the ones that do not reach a surface. A shader then holds the light code once instead of once per light, which makes a first visit load faster, but point lights cannot cast shadows. The number of lights is part of every shader, so give a new area four lamps like the others; otherwise a swap between areas compiles all shaders again.
 - **Phones:** the first tap enters full screen and locks landscape. iPhone Safari has no full-screen API for pages, so it needs Add to Home Screen.
 - **Campaign hooks:** the director calls into the campaign at these points.
 
@@ -147,7 +156,7 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 |---|---|
 | `id`, `name`, `clock` | Identity and in-game time |
 | `tasks` | Ordered list of task specs (see below) |
-| `area` (optional) | `"ship"`; the yard when left out |
+| `area` (optional) | `"ship"`; the yard when left out. The island has no operations yet |
 | `premise`, `card`, `brief` | Briefing text |
 | `par` | `[fastSeconds, okSeconds]` |
 | `debrief` | Debrief title |

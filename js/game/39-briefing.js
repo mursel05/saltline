@@ -1,6 +1,8 @@
 const SLBriefing = (() => {
   const YARD_VIEW = { x: -41, z: -31, w: 76, h: 62 };
   const SHIP_VIEW = { x: -45, z: -22, w: 92, h: 44 };
+  const ISLAND_VIEW = { x: -66, z: -44, w: 126, h: 86 };
+  const ISLAND_MIN_WALL = 0.6;
   const QUAY_X = 30.5;
   const WALL_HEIGHT = 1.6;
   const MIN_AREA = 1.2;
@@ -11,6 +13,8 @@ const SLBriefing = (() => {
 
   const round = (v) => Math.round(v * 10) / 10;
   const rect = (r) => `<rect x="${round(r.x)}" y="${round(r.z)}" width="${round(r.w)}" height="${round(r.h)}"/>`;
+  const centred = ({ x, z, w, h }) => rect({ x: x - w / 2, z: z - h / 2, w, h });
+  const polygon = (kind, points) => `<polygon class="${kind}" points="${points.map(([x, z]) => `${round(x)},${round(z)}`).join(" ")}"/>`;
 
   function footprint(box) {
     const x0 = Math.max(box.min.x, YARD_VIEW.x);
@@ -51,8 +55,8 @@ const SLBriefing = (() => {
     return {
       view: SHIP_VIEW,
       about: "Map of the ship, north up, the bow points east. Start at the stern, bow ladder in the east.",
-      ground: `<polygon class="sl-map-ground" points="${hull.map(([x, z]) => `${round(x)},${round(z)}`).join(" ")}"/>`,
-      walls: walls.map(({ x, z, w, h }) => rect({ x: x - w / 2, z: z - h / 2, w, h })).join(""),
+      ground: polygon("sl-map-ground", hull),
+      walls: walls.map(centred).join(""),
       start: START,
       startLabel: { x: START.x, z: SHIP_LABEL_Z },
       boat: { x: LADDER.x - 3, z: LADDER.z + 5.2, w: 6, h: 2.6 },
@@ -60,10 +64,32 @@ const SLBriefing = (() => {
     };
   }
 
+  function islandMap() {
+    const { walls, shore } = SLFulmar.outline();
+    const { START, EXIT, JETTY, HEADLAND, ridge, runs } = SLFulmar;
+    const jetty = { x: JETTY.minX, z: JETTY.minZ, w: JETTY.maxX - JETTY.minX, h: JETTY.maxZ - JETTY.minZ };
+    const cliffs = runs(ridge).map(([x0, z0, x1, z1]) => rect({ x: x0, z: z0, w: x1 - x0, h: z1 - z0 }));
+    const thick = ({ x, z, w, h }) => centred({ x, z, w: Math.max(w, ISLAND_MIN_WALL), h: Math.max(h, ISLAND_MIN_WALL) });
+    return {
+      view: ISLAND_VIEW,
+      about: "Map of Fulmar Island, north up. Start and boat at the western jetty, the headland in the north-east.",
+      ground:
+        polygon("sl-map-ground", shore) +
+        `<g class="sl-map-jetty">${rect(jetty)}</g>` +
+        `<g class="sl-map-cliff">${cliffs.join("")}${polygon("sl-map-headland", HEADLAND)}</g>`,
+      walls: walls.map(thick).join(""),
+      start: START,
+      startLabel: { x: START.x, z: START.z - 4.6 },
+      boat: { x: EXIT.x - 3, z: JETTY.maxZ + 0.8, w: 6, h: 2.6 },
+      exitLabel: { x: EXIT.x + 1, z: JETTY.maxZ + 7 },
+    };
+  }
+
   function init(game) {
     if (!game.level || !game.level.relaysAll || !game.physics) return;
     maps.yard = yardMap(game);
     maps.ship = shipMap();
+    maps.island = islandMap();
     for (const { id, pos } of game.level.relaysAll) relays.set(id, { x: pos.x, z: pos.z });
     for (const { id, x, z } of SLOperations.RELAYS) relays.set(id, { x, z });
   }
