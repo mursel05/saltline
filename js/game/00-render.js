@@ -1735,6 +1735,14 @@ void surf(vec2 uv){
   float pa = smoothstep(0.40, 0.47, fbm(uv, vec2(9.0), 5, 16.0) + (mid - 0.5) * 0.2) * (1.0 - chip) * (1.0 - crack) * (1.0 - pore);
   emit(col, pa, h, ao, r, 0.0);
 }`;
+cn.soil = `
+void surf(vec2 uv){
+  float big = fbm(uv, vec2(3.0), 4, 1.0), clump = fbm(uv, vec2(13.0), 4, 2.0), fine = fbm(uv, vec2(70.0), 3, 3.0);
+  vec4 v = vor(uv * 38.0, vec2(38.0), 4.0); float lump = smoothstep(0.75, 0.1, v.x + (fine - 0.5) * 0.5) * v.w;
+  float h = sat(0.2 + 0.4 * clump + 0.25 * fine + 0.3 * lump);
+  vec3 col = L(0.8, 0.8, 0.8) * (1.0 + 0.2 * (big - 0.5) + 0.5 * (clump - 0.5) + 0.4 * (fine - 0.5) + 0.2 * (lump - 0.2));
+  emit(col, 1.0, h, mix(0.7, 1.0, smoothstep(0.2, 0.7, h)), 0.93 + (fine - 0.5) * 0.1, 0.0);
+}`;
 cn.brick = `
 void surf(vec2 uv){
   float rows = 24.0, cols = 8.0; float y = uv.y * rows; float row = floor(y); float x = uv.x * cols + 0.5 * mod(row, 2.0); float cl = floor(x);

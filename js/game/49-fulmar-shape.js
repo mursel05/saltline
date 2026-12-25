@@ -8,6 +8,7 @@ const SLFulmar = (() => {
   const TOP = 9;
   const RIDGE = { front: -29.5, west: -38 };
   const SPAN = { x: 72, z: 52 };
+  const SHORE_FALL = { from: 0.88, to: 1.1, depth: 5 };
 
   function reach(x, z) {
     const u = x / ISLE.rx;
@@ -24,6 +25,12 @@ const SLFulmar = (() => {
     });
     return inside;
   }
+
+  const smooth = (from, to, v) => {
+    const t = Math.min(1, Math.max(0, (v - from) / (to - from)));
+    return t * t * (3 - 2 * t);
+  };
+  const shoreHeight = (x, z) => -SHORE_FALL.depth * smooth(SHORE_FALL.from, SHORE_FALL.to, reach(x, z));
 
   const onJetty = (x, z) => x >= JETTY.minX && x <= JETTY.maxX && z >= JETTY.minZ && z <= JETTY.maxZ;
   const groundAt = (x, z) => reach(x, z) <= ISLE.walk || onJetty(x, z);
@@ -58,10 +65,11 @@ const SLFulmar = (() => {
     bounds: { min: [-64, 0, -42], max: [58, 40, 39] },
     groundAt,
     seaY: SEA_Y,
+    landHeight: shoreHeight,
     isle: ISLE,
     pathLimit: 40000,
     surf: (x, z) => [x, SEA_Y, z],
   };
 
-  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, reach, onHeadland, onJetty, groundAt, ridge, runs, shape };
+  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, shape };
 })();

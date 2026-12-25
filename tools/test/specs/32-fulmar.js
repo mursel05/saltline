@@ -90,10 +90,10 @@ const places = () => {
     ...[[43, 0], [43, 3], [33, 21], [12, 13], [19, 15]].flatMap(([x, z]) => rect(`container at ${x} ${z}`, x - 3.05, z - 1.2, x + 3.05, z + 1.2)),
     ...HEADLAND.filter(([, z]) => z > -26).map(([x, z]) => ["headland foot", x, z]),
   ];
-  const surface = (x, z) => __G.physics.raycast(new __G.THREE.Vector3(x, 3, z), new __G.THREE.Vector3(0, -1, 0), 10).surface;
+  const surface = (x, z) => __G.physics.raycast(new __G.THREE.Vector3(x, 12, z), new __G.THREE.Vector3(0, -1, 0), 20).surface;
   return {
     wet: corners.filter(([, x, z]) => !shape.groundAt(x, z)).map((c) => c.join(" ")),
-    surfaces: [[-57, 5], [JETTY.maxX - 0.5, 5], [0, 0], [-35, 20]].map(([x, z]) => surface(x, z)),
+    surfaces: [[-57, 5], [JETTY.maxX - 0.5, 5], [0, 0], [-35, 20], [24, -30]].map(([x, z]) => surface(x, z)),
   };
 };
 
@@ -121,6 +121,47 @@ const drawn = () => {
   return { checked, wrong: wrong.slice(0, 8) };
 };
 
+const shots = () => {
+  const G = __G;
+  const { THREE } = G;
+  const { reach } = SLFulmar;
+  const down = new THREE.Raycaster();
+  const drawnAt = (x, z) => {
+    down.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
+    const [hit] = down.intersectObject(G.level.root, true);
+    return hit ? hit.point.y : -Infinity;
+  };
+  const at = (degrees, r) => {
+    const a = (degrees * Math.PI) / 180;
+    const radius = r / reach(Math.cos(a), Math.sin(a));
+    return [Math.cos(a) * radius, Math.sin(a) * radius];
+  };
+  const fire = (from, [x, y, z]) => G.physics.raycast(from, new THREE.Vector3(x, y, z).sub(from).normalize(), 200);
+  const wrong = [];
+  let lowest = 0;
+  for (const degrees of [30, 90, 140]) {
+    const stand = at(degrees, 0.85);
+    for (const r of [0.9, 0.94]) {
+      const [x, z] = at(degrees, r);
+      const target = [x, drawnAt(x, z), z];
+      const origins = [new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(stand[0], 1.6, stand[1]), new THREE.Vector3(x, 3, z)];
+      for (const from of origins) {
+        const hit = fire(from, target);
+        const gap = hit ? Math.abs(hit.point.y - drawnAt(hit.point.x, hit.point.z)) : Infinity;
+        if (hit) lowest = Math.min(lowest, hit.point.y);
+        if (!hit || hit.surface !== "dirt" || gap > 0.1)
+          wrong.push(`${degrees} degrees, reach ${r}, from ${from.toArray().map((v) => v.toFixed(1))}: ${hit && hit.surface} at ${hit && hit.point.y.toFixed(2)}, ${gap.toFixed(2)} m off`);
+      }
+    }
+    for (const r of [1, 1.1, 1.3]) {
+      const [x, z] = at(degrees, r);
+      const hit = fire(new THREE.Vector3(x, 3, z), [x, -1.6, z]);
+      if (!hit || hit.surface !== "water" || Math.abs(hit.point.y + 1.6) > 0.001) wrong.push(`${degrees} degrees, reach ${r}: ${hit && hit.surface} at ${hit && hit.point.y.toFixed(2)}`);
+    }
+  }
+  return { wrong, lowest };
+};
+
 const budget = () => {
   const G = __G;
   let tris = 0;
@@ -145,7 +186,10 @@ async function keepsThePlayerAshore(browser) {
   }
   const land = await page.evaluate(places);
   assert.deepEqual(land.wet, [], "places stand in the sea");
-  assert.deepEqual(land.surfaces, ["wood", "wood", "concrete", "concrete"]);
+  assert.deepEqual(land.surfaces, ["wood", "wood", "dirt", "dirt", "dirt"]);
+  const fired = await page.evaluate(shots);
+  assert.deepEqual(fired.wrong, [], "shots at the shore do not hit what is drawn there");
+  assert.ok(fired.lowest < -0.5, `no shot reached the slope of the beach: lowest hit ${fired.lowest}`);
   const seen = await page.evaluate(drawn);
   assert.ok(seen.checked > 1000, `only ${seen.checked} points were compared`);
   assert.deepEqual(seen.wrong, [], "the visible ground does not match the walking height");

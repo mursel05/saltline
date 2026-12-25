@@ -1,5 +1,5 @@
 const SLFulmarLand = (() => {
-  const { HEADLAND, JETTY, TOP, RIDGE, SPAN, SEA_Y, reach, onHeadland, groundAt, ridge, runs } = SLFulmar;
+  const { HEADLAND, JETTY, TOP, RIDGE, SPAN, SEA_Y, reach, smooth, shoreHeight, onHeadland, groundAt, ridge, runs } = SLFulmar;
   const GUARD_TOP = 40;
   const RIDGE_TOP = 5;
   const RIDGE_FACE = Math.floor(RIDGE.front);
@@ -8,6 +8,7 @@ const SLFulmarLand = (() => {
   const HIDDEN = -4;
   const BUMP = 0.3;
   const WORKS = { minX: 0, maxX: 48, minZ: -12, maxZ: 20 };
+  const SAND_BELOW = -0.25;
   const PLAYER_RADIUS = 0.32;
   const REACHABLE = 0.5 - PLAYER_RADIUS;
   const CORNERS = [-REACHABLE, REACHABLE].flatMap((dx) => [-REACHABLE, REACHABLE].map((dz) => [dx, dz]));
@@ -16,11 +17,6 @@ const SLFulmarLand = (() => {
   const solid = (x, z) => groundAt(x, z) || onHeadland(x, z);
   const standable = (x, z) => CORNERS.every(([dx, dz]) => solid(x + dx, z + dz));
   const guarded = (x, z) => !standable(x, z) && NEIGHBOURS.some(([dx, dz]) => standable(x + dx, z + dz));
-  const smooth = (from, to, v) => {
-    const t = Math.min(1, Math.max(0, (v - from) / (to - from)));
-    return t * t * (3 - 2 * t);
-  };
-  const shoreHeight = (x, z) => SEABED * smooth(0.88, 1.1, reach(x, z));
   const wobble = (x, z) => Math.sin(x * 0.31 + z * 0.17) + Math.sin(x * 0.13 - z * 0.37 + 2) + 0.6 * Math.sin(x * 0.71 + z * 0.53);
   const ridgeHeight = (x, z) => SEABED + (5.55 - SEABED + 0.17 * wobble(x, z)) * (1 - smooth(0.9, 1.08, reach(x, z))) * (1 - smooth(...RIDGE_FADE, x));
   const jitter = (a, b) => {
@@ -72,10 +68,30 @@ const SLFulmarLand = (() => {
     return { of, commit };
   }
 
-  function groundTone(corners) {
-    const [x, y, z] = [0, 1, 2].map((i) => corners.reduce((sum, c) => sum + c[i], 0) / corners.length);
-    if (y < -0.25) return "island_sand";
-    return x > WORKS.minX && x < WORKS.maxX && z > WORKS.minZ && z < WORKS.maxZ ? "island_earth" : "island_grass";
+  const sandEdge = ([, y]) => y - SAND_BELOW;
+  const worksEdge = ([x, , z]) =>
+    Math.max(WORKS.minX - x, x - WORKS.maxX, WORKS.minZ - z, z - WORKS.maxZ) +
+    0.9 * Math.sin(x * 0.47 + z * 0.29) +
+    0.5 * Math.sin(z * 0.83 - x * 0.31 + 1);
+
+  function split(polygon, edge) {
+    const inside = [];
+    const outside = [];
+    polygon.forEach((a, i) => {
+      const b = polygon[(i + 1) % polygon.length];
+      const from = edge(a);
+      const to = edge(b);
+      (from < 0 ? inside : outside).push(a);
+      if (from < 0 === to < 0) return;
+      const crossing = a.map((v, k) => v + ((b[k] - v) * from) / (from - to));
+      inside.push(crossing);
+      outside.push(crossing);
+    });
+    return [inside, outside];
+  }
+
+  function cover(sheet, polygon) {
+    for (let i = 2; i < polygon.length; i++) face(sheet, [polygon[0], polygon[i - 1], polygon[i]], [0, 1, 0]);
   }
 
   function ground(mesh) {
@@ -83,8 +99,14 @@ const SLFulmarLand = (() => {
     for (let x = -SPAN.x; x < SPAN.x; x++)
       for (let z = -SPAN.z; z < SPAN.z; z++) {
         const [a, b, c, d] = [at(x, z), at(x, z + 1), at(x + 1, z + 1), at(x + 1, z)];
-        for (const corners of [[a, b, d], [b, c, d]])
-          if (corners.some(([, y]) => y > HIDDEN)) face(mesh.of(groundTone(corners)), corners, [0, 1, 0]);
+        for (const corners of [[a, b, d], [b, c, d]]) {
+          if (corners.every(([, y]) => y <= HIDDEN)) continue;
+          const [sand, dry] = split(corners, sandEdge);
+          const [earth, grass] = split(dry, worksEdge);
+          cover(mesh.of("island_sand"), sand);
+          cover(mesh.of("island_earth"), earth);
+          cover(mesh.of("island_grass"), grass);
+        }
       }
   }
 
@@ -153,11 +175,11 @@ const SLFulmarLand = (() => {
 
   function collision(t) {
     const invisible = { playerOnly: true, noNav: true };
-    const boxes = (areas, bottom, top, options) => {
-      for (const [minX, minZ, maxX, maxZ] of areas) t.col(minX, bottom, minZ, maxX, top, maxZ, "concrete", options);
+    const boxes = (areas, bottom, top, options, surface = "concrete") => {
+      for (const [minX, minZ, maxX, maxZ] of areas) t.col(minX, bottom, minZ, maxX, top, maxZ, surface, options);
     };
     boxes(runs(guarded), 0, GUARD_TOP, invisible);
-    boxes(runs(onHeadland, 0.5), 0, TOP);
+    boxes(runs(onHeadland, 0.5), 0, TOP, {}, "dirt");
     const behind = runs(ridge);
     boxes(behind, 0, RIDGE_TOP);
     boxes(behind, RIDGE_TOP, GUARD_TOP, invisible);

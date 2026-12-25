@@ -922,6 +922,7 @@ var p_ = {
     glass: { fn: "glass", size: 0.5, tile: 1.5, bump: 1.5, p: [0.3] },
     glass_dirty: { fn: "glass", size: 0.5, tile: 1.5, bump: 1.5, p: [1], seed: 40 },
     water: { fn: "water", size: 0.25, tile: 4, bump: 30, rare: !0 },
+    soil: { fn: "soil", size: 0.5, tile: 4, bump: 9, rare: !0 },
   },
   lk = [0.42, 0.38, 0.5, 0],
   nh = [0.05, 0.62, 0.65, 0.7],
@@ -934,6 +935,8 @@ var p_ = {
   uk = [0.14, 0.1, 0.8, 0.2],
   lg = [0.07, 0.06, 3, 0],
   cg = [0, 0, 1, 0],
+  soilWet = [0.3, 0.9, 0.4, 0],
+  soilMacro = [0.4, 0.08, 0.11, 0.2],
   s0 = (n, e = {}) => ({ set: n, tint: 0, color: 16777215, rough: 1, metal: 1, wet: lk, macro: uk, nrm: 1, ...e }),
   Dl = (n) => s0("paint", { tint: 1, color: n, wet: nh, macro: [0.2, 0.16, 0.4, 0.45] }),
   ug = {
@@ -947,10 +950,10 @@ var p_ = {
       wet: [0.15, 0.55, 0.6, 0.3],
       macro: [0.14, 0.1, 0.5, 0.3],
     }),
-    island_grass: s0("concrete", { color: 8227416, macro: ag }),
-    island_earth: s0("concrete", { color: 9210240, macro: ag }),
-    island_sand: s0("concrete", { color: 12889731, macro: ag }),
-    island_rock: s0("concrete", { color: 7302763, macro: ag }),
+    island_grass: s0("soil", { color: 8227416, wet: soilWet, macro: soilMacro }),
+    island_earth: s0("soil", { color: 9210240, wet: soilWet, macro: soilMacro }),
+    island_sand: s0("soil", { color: 12889731, wet: soilWet, macro: soilMacro }),
+    island_rock: s0("soil", { color: 7302763, wet: soilWet, macro: soilMacro, nrm: 2.4 }),
     brick: s0("brick"),
     floor_epoxy: s0("epoxy", { wet: [0.04, 0.75, 0.4, 0], macro: [0.12, 0.2, 0.45, 0.25] }),
     paint_red: Dl(8200729),
@@ -1636,8 +1639,9 @@ function v_(n) {
           if (J > 0 && J < w)
             if (area.groundAt(L + C * J, k + F * J)) ((w = J), (I = 1));
             else {
-              let te = (area.seaY - U) / A;
-              te > 0 && te < w && ((w = te), (I = 2));
+              let te = (area.seaY - U) / A,
+                slope = area.landHeight ? landDistance(M, _, J, Math.min(te, w)) : null;
+              slope !== null ? ((w = slope), (I = 1)) : te > 0 && te < w && ((w = te), (I = 2));
             }
         }
         let H = C === 0 ? 1 / 0 : 1 / C,
@@ -1844,6 +1848,20 @@ function v_(n) {
         _grid: () => (r(), { blocked: i, w: f0, h: co, minX: Ll, minZ: ru, cell: $s }),
       },
     };
+  function landDistance(from, direction, near, far) {
+    let over = (d) => from.y + direction.y * d - area.landHeight(from.x + direction.x * d, from.z + direction.z * d),
+      step = Math.max(0.25, (far - near) / 400);
+    for (let low = near, high = near; ; low = high, high = Math.min(far, high + step)) {
+      if (over(high) <= 0) {
+        for (let i = 0; i < 12; i++) {
+          let middle = (low + high) / 2;
+          over(middle) > 0 ? (low = middle) : (high = middle);
+        }
+        return high;
+      }
+      if (high >= far) return null;
+    }
+  }
   function r() {
     t && a();
   }

@@ -31,7 +31,7 @@
       disposables: atlas.material ? [atlas.material, atlas.material.map] : [],
       placed: t.placed,
       explosives: t.explosives,
-      groundSurfaceAt: (x, z) => (onJetty(x, z) ? "wood" : "concrete"),
+      groundSurfaceAt: (x, z) => (onJetty(x, z) ? "wood" : "dirt"),
       update(dt) {
         atlas.update(dt);
       },
