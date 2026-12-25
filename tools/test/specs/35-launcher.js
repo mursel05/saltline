@@ -365,6 +365,65 @@ async function albatross(page) {
   assert.equal(r.booms, 2);
 }
 
+async function bossDirect(page, notes) {
+  const r = await page.evaluate(() => {
+    const { V } = L;
+    L.deploy();
+    const stand = (kind) => {
+      SLSpecialFire.clear();
+      __G.enemies.clear();
+      for (const x of [...SLBosses.list]) x._deactivate();
+      SLBosses.spawn(kind, [-3, 0], { hp: 9000 });
+      const b = SLBosses.list[0];
+      for (let i = 0; i < 400 && b.state === "intro"; i++) b._update(0.05);
+      b.pos.set(-3, 30, 0);
+      return b;
+    };
+    const direct = (kind, height, shield) => {
+      const b = stand(kind);
+      b.shield = shield;
+      const hp = b.hp;
+      const flight = 10 / 28;
+      L.shoot(V(-3, 30 + height, 12), V(0, (0.5 * 13 * flight * flight - 0.08 * 28 * flight) / 10, -1));
+      L.coast(0.8);
+      return Math.round((hp - b.hp) * 100) / 100;
+    };
+    const out = { mastiff: direct("mastiff", 1.4), albatross: direct("albatross", 0, !1), shielded: direct("albatross", 0, !0) };
+    const b = stand("mastiff");
+    const hp = b.hp;
+    SLThrow.frag(b.pos.clone().add(V(0, 0, 2)));
+    out.frag = hp - b.hp;
+    out.fragWant = 200 * (1 - Math.hypot(0.25, 2) / 7) * 0.7;
+    for (const x of [...SLBosses.list]) x._deactivate();
+    return out;
+  });
+  assert.deepEqual([r.mastiff, r.albatross, r.shielded], [130, 130, 0], `a direct hit on a boss ${JSON.stringify(r)}`);
+  assert.ok(Math.abs(r.frag - r.fragWant) < 0.5, `a frag counts differently on a boss ${JSON.stringify(r)}`);
+  notes.push("a direct hit costs either boss 130; a raised shield still blocks it");
+}
+
+async function mineDeath(page) {
+  const r = await page.evaluate(() => {
+    const { V } = L;
+    L.deploy();
+    const p = __G.player;
+    const mine = SLVariants.lay(-3, 0);
+    T.tp(-3, -1.2);
+    const from = mine.pos.clone().add(V(0, 1.5, 2));
+    const way = mine.pos.clone().sub(from);
+    const time = way.length() / 28;
+    way.normalize();
+    way.y += (0.5 * 13 * time) / 28 - 0.08;
+    p.invulnerable = !1;
+    p.health = 1;
+    L.booms.length = 0;
+    L.shoot(from, way);
+    L.coast(1);
+    return { alive: p.alive, booms: L.booms.length, left: L.left() };
+  });
+  assert.deepEqual(r, { alive: !1, booms: 1, left: [0, 0] }, "after a mine kills the player");
+}
+
 async function stats(page, notes) {
   const r = await page.evaluate(() => {
     const G = __G;
@@ -444,7 +503,7 @@ module.exports = {
     const notes = [];
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
     await page.evaluate(helpers);
-    for (const part of [gun, direct, flight, bounce, edges, player, closeWall, water, objects, mines, albatross, stats, clearing]) await part(page, notes);
+    for (const part of [gun, direct, flight, bounce, edges, player, closeWall, water, objects, mines, albatross, bossDirect, stats, mineDeath, clearing]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

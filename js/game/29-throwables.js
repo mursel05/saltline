@@ -203,13 +203,13 @@ const SLThrow = (() => {
       n.events.emit("player:hitEnemy", { enemy, part: "body", killed, weak: !1, dist: shot.origin.distanceTo(at), damage: dealt, shot: { id, gun, ads } });
   }
 
-  function blast(at, { radius, damage, size, source, shot }) {
+  function blast(at, { radius, damage, size, source, shot, direct }) {
     try {
       n.fx.explosion(at, size);
       n.fx.debris(at, { count: 16, color: 0x2a2d26, size: 0.07, speed: 11, spread: 1.6 });
     } catch {}
     const before = new Map(n.enemies.list.map((e) => [e, e.hp]));
-    const hits = n.combat.explode(at, radius, damage, source) || [];
+    const hits = n.combat.explode(at, radius, damage, source, direct) || [];
     if (shot) creditShot(hits, before, at, shot);
     else for (const h of hits) n.events.emit("player:hitEnemy", { enemy: h.enemy, part: "body", killed: h.killed, weak: !1, grenade: source });
     const p = n.player;

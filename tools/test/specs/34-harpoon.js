@@ -370,6 +370,28 @@ async function gunAndAmmo(page, notes) {
   notes.push(`reload ${r.reload.toFixed(2)} s; the tip shows only while the gun is loaded`);
 }
 
+async function lowAmmo(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    H.deploy();
+    const cue = () => {
+      G.hud.update(1 / 60);
+      return document.querySelector(".h-cue").textContent;
+    };
+    const spare = [12, 5, 4, 1, 0].map((reserve) => {
+      H.slot().reserve = reserve;
+      return cue();
+    });
+    SLArsenal.equip(G, "pac9", "pac4");
+    G.weapon.equip("rifle");
+    T.sim(90, 1 / 60);
+    G.weapon.ammo = 9;
+    return { spare, carbine: cue() };
+  });
+  assert.deepEqual(r, { spare: ["", "", "Low ammo", "Low ammo", "Low ammo"], carbine: "Low ammo" }, "low ammo warning");
+  notes.push("a loaded harpoon warns only at 4 spare bolts or fewer");
+}
+
 async function swapAndStats(page, notes) {
   const r = await page.evaluate(() => {
     const G = __G;
@@ -468,7 +490,7 @@ module.exports = {
     const notes = [];
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
     await page.evaluate(helpers);
-    for (const part of [gunAndAmmo, flight, redirect, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
+    for (const part of [gunAndAmmo, lowAmmo, flight, redirect, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

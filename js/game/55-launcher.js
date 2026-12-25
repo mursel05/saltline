@@ -71,9 +71,9 @@ const SLLauncher = (() => {
     draw(g);
   }
 
-  function detonate(g, at = g.pos) {
+  function detonate(g, at = g.pos, direct) {
     remove(g);
-    SLThrow.blast(at.clone(), { radius: SPEC.radius, damage: g.shot.def.damage, size: SPEC.size, source: "launcher", shot: g.shot });
+    SLThrow.blast(at.clone(), { radius: SPEC.radius, damage: g.shot.def.damage, size: SPEC.size, source: "launcher", shot: g.shot, direct });
   }
 
   function clearOf({ point, normal }, vel) {
@@ -88,8 +88,11 @@ const SLLauncher = (() => {
       remove(g);
       return "stop";
     }
-    if (kind === "mine") SLVariants.shootMine(hit, g.vel.clone().normalize());
-    if (kind !== "wall") return (detonate(g, hit.point), "stop");
+    if (kind === "mine") {
+      SLVariants.shootMine(hit, g.vel.clone().normalize());
+      if (!grenades.includes(g)) return "stop";
+    }
+    if (kind !== "wall") return (detonate(g, hit.point, hit.enemy && hit.enemy.isBoss ? hit.enemy : null), "stop");
     if (g.bounces >= SPEC.bounces) return (detonate(g, clearOf(hit, g.vel)), "stop");
     g.bounces++;
     g.vel.addScaledVector(hit.normal, -2 * g.vel.dot(hit.normal)).multiplyScalar(SPEC.keep);

@@ -295,6 +295,7 @@ var SLArsenal = (() => {
         flashLight: 0,
         flashScale: 0,
         sound: !1,
+        hitSparks: 0.15,
         charge: { cooldown: 2.5, refill: 12, delay: 0.5 },
         spread: { hip: 0, ads: 0, moveHip: 0, moveAds: 0, bloomHip: 0, bloomAds: 0, air: 0, crouch: 0, shot: 0, decay: 0 },
       },

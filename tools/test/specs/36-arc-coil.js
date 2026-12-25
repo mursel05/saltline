@@ -411,6 +411,165 @@ async function stunning(page, notes) {
   notes.push("a stun cancels shots, jumps and the sniper's aim line and frees the attack token; a Mastiff walks on");
 }
 
+async function weakPoints(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    const V = G.THREE.Vector3;
+    const P = G.player;
+    Y.clear();
+    Y.stand();
+    Y.arm();
+    const e = Y.pin("hound", 4);
+    const right = new V(Math.cos(Y.spot.yaw), 0, -Math.sin(Y.spot.yaw));
+    let spot = null;
+    for (let dy = -0.4; dy <= 0.8 && !spot; dy += 0.02)
+      for (let dx = -0.4; dx <= 0.4 && !spot; dx += 0.02) {
+        const at = Y.centre(e).addScaledVector(right, dx);
+        at.y += dy;
+        const hit = G.enemies.raycast(P.eye, at.clone().sub(P.eye).normalize(), 9);
+        hit && hit.enemy === e && hit.part === "weak" && (spot = at);
+      }
+    const events = [];
+    const off = G.events.on("player:hitEnemy", (ev) => events.push([ev.part, ev.weak]));
+    const counted = () => (SLStats.current.guns.ac2 || { weak: 0 }).weak;
+    const before = counted();
+    spot && Y.burn(20, 1 / 60, spot);
+    off();
+    return { found: !!spot, hits: events.length > 0, weak: events.filter(([part, weak]) => weak || part === "weak").length, counted: counted() - before };
+  });
+  assert.deepEqual(r, { found: !0, hits: !0, weak: 0, counted: 0 }, "weak point of a hound");
+  notes.push("an arc on a Hound's head is a body hit");
+}
+
+async function stunnedBodies(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    const V = G.THREE.Vector3;
+    const spawn = (type) => {
+      Y.clear();
+      Y.stand();
+      const e = G.enemies.spawn(type, Y.at(9, 0, type === "gull" ? 5 : 0), { state: "alert", hover: 5, yaw: Y.spot.yaw + Math.PI });
+      T.sim(5, 1 / 60);
+      e.hp = 1e5;
+      return e;
+    };
+    const pelt = (e) => {
+      const dir = new V(0, 0, 1);
+      for (let i = 0; i < 30; i++) e.damage(11, e.pos.clone(), dir, "body");
+    };
+    const springs = (e) => [e.sL, e.sR, e.sP, e.sY].reduce((sum, s) => sum + Math.abs(s.v), 0);
+    const out = {};
+
+    const gull = spawn("gull");
+    G.enemies.stun(gull, 1.2);
+    pelt(gull);
+    out.gull = gull.vel.length();
+    gull.hp = 5;
+    gull.damage(11, gull.pos.clone(), new V(0, 0, 1), "body");
+    out.shotDown = gull.vel.length();
+
+    const hound = spawn("hound");
+    for (const s of [hound.sL, hound.sR, hound.sP, hound.sY]) s.v = 0;
+    G.enemies.stun(hound, 1.2);
+    pelt(hound);
+    out.hound = springs(hound);
+
+    const awake = spawn("hound");
+    for (const s of [awake.sL, awake.sR, awake.sP, awake.sY]) s.v = 0;
+    awake.damage(11, awake.pos.clone(), new V(0, 0, 1), "body");
+    out.awake = springs(awake);
+    Y.clear();
+    return out;
+  });
+  assert.equal(r.gull, 0, `a stunned Gull gathers speed ${JSON.stringify(r)}`);
+  assert.ok(r.shotDown < 8, `a stunned Gull is flung when it dies ${JSON.stringify(r)}`);
+  assert.equal(r.hound, 0, `a stunned Hound stores the hits ${JSON.stringify(r)}`);
+  assert.ok(r.awake > 0, `hits no longer move a Hound ${JSON.stringify(r)}`);
+  notes.push("hits on a stunned Gull or Hound do not pile up");
+}
+
+async function warningEye(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    const out = {};
+    for (const type of ["hound", "gull"]) {
+      Y.clear();
+      Y.stand();
+      const e = G.enemies.spawn(type, Y.at(9, 0, type === "gull" ? 5 : 0), { state: "alert", hover: 5, yaw: Y.spot.yaw + Math.PI });
+      T.sim(5, 1 / 60);
+      e.flare = 1;
+      e._update(1 / 60);
+      const lit = e.lens.color.r / e.lensC[0];
+      G.enemies.stun(e, 1.2);
+      T.sim(3, 1 / 60);
+      out[type] = [lit, e.lens.color.r / e.lensC[0]];
+    }
+    Y.clear();
+    return out;
+  });
+  for (const type of ["hound", "gull"]) {
+    assert.ok(r[type][0] > 2, `the ${type}'s eye was not lit ${r[type]}`);
+    assert.ok(r[type][1] < 1.3, `a stunned ${type} keeps its warning eye ${r[type]}`);
+  }
+  notes.push("a stun puts out the warning eye");
+}
+
+async function albatrossShield(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    Y.clear();
+    Y.stand();
+    Y.arm();
+    SLBosses.clear();
+    const at = Y.at(7);
+    const b = SLBosses.spawn("albatross", [at.x, at.z], { hp: 9000 });
+    for (let i = 0; i < 400 && b.state === "intro"; i++) b._update(0.05);
+    b._update = () => {};
+    b.pos.set(at.x, 1.6, at.z);
+    const burn = (shield) => {
+      b.shield = shield;
+      T.sim(90, 1 / 60);
+      const hp = b.hp;
+      Y.burn(40, 1 / 60, b.pos);
+      return hp - b.hp;
+    };
+    const out = { shielded: burn(!0), open: burn(!1) };
+    SLBosses.clear();
+    Y.clear();
+    return out;
+  });
+  assert.equal(r.shielded, 0, `the arc gets through the Albatross shield ${JSON.stringify(r)}`);
+  assert.ok(r.open > 0, `the arc does not reach the Albatross ${JSON.stringify(r)}`);
+  notes.push("the Albatross shield blocks the arc");
+}
+
+async function sparks(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    Y.clear();
+    Y.stand();
+    Y.arm();
+    const h = Y.pin("hound", 5);
+    let arc = 0;
+    Y.hold(!0);
+    for (let i = 0; i < 10 && !arc; i++) {
+      Y.aim(Y.centre(h));
+      G.fx.clear();
+      T.sim(1, 1 / 60);
+      G.weapon.ammo < 30 && (arc = G.fx.stats().add);
+    }
+    Y.hold(!1);
+    T.sim(2, 1 / 60);
+    G.fx.clear();
+    const point = Y.centre(h);
+    G.events.emit("impact", { point, normal: new G.THREE.Vector3(0, 1, 0), dir: new G.THREE.Vector3(0, 0, -1), dist: 5, surface: "enemy", enemy: h, from: "player" });
+    return { arc, bullet: G.fx.stats().add };
+  });
+  assert.ok(r.bullet >= 15, `a bullet throws ${r.bullet} sparks and flashes`);
+  assert.ok(r.arc > 0 && r.arc <= 4, `one arc hit throws ${r.arc} sparks and flashes`);
+  notes.push(`an arc hit throws ${r.arc} sparks, a bullet ${r.bullet}`);
+}
+
 async function heat(page, notes) {
   const heat = await page.evaluate(() => {
     const G = __G;
@@ -545,6 +704,7 @@ async function bystanders(page, notes) {
           G.physics.nav.isWalkable(p.x, p.z) && clear && (at = p);
         }
       const h = G.enemies.spawn("hound", at, { state: "alert" });
+      const update = h._update;
       h._update = () => {};
       const loss = () => {
         const before = health();
@@ -558,6 +718,7 @@ async function bystanders(page, notes) {
       for (let i = 0; i < 26; i++) G.enemies.update(0.05);
       T.tick(5);
       out.push(loss());
+      h._update = update;
       return { out, stunned, over: !h.stunned };
     };
 
@@ -603,6 +764,7 @@ module.exports = {
     await heat(page, notes);
     await leaving(page, notes);
     await bystanders(page, notes);
+    for (const part of [weakPoints, stunnedBodies, warningEye, albatrossShield, sparks]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

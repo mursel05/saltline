@@ -95,6 +95,8 @@ const SLArcCoil = (() => {
       .map((o) => o.enemy);
   }
 
+  const plain = (hit) => (hit.part === "weak" && !hit.enemy.isBoss ? { ...hit, part: "body" } : hit);
+
   function touch(enemy) {
     const c = contact.get(enemy);
     if (!c || clock - c.last > SPEC.contactGap) return contact.set(enemy, { from: clock, last: clock });
@@ -124,9 +126,9 @@ const SLArcCoil = (() => {
       const jumps = findJumps(enemy).map((e) => strike(from, e));
       live.push({ enemy, offset: point.clone().sub(enemy.pos) });
       for (const { hit } of jumps) live.push({ source: enemy, enemy: hit.enemy, offset: hit.point.clone().sub(hit.enemy.pos) });
-      const result = n.combat.hitEnemy(target.hit, target.dir, { damage: def.damage, weak: def.weak, shot });
+      const result = n.combat.hitEnemy(plain(target.hit), target.dir, { damage: def.damage, weak: def.weak, shot });
       result.blocked || result.killed || touch(enemy);
-      for (const { hit, dir: way } of jumps) n.combat.hitEnemy(hit, way, { damage: def.damage * SPEC.jumpShare, weak: def.weak, shot });
+      for (const { hit, dir: way } of jumps) n.combat.hitEnemy(plain(hit), way, { damage: def.damage * SPEC.jumpShare, weak: def.weak, shot });
       n.render.lightPool.flash(point, 0x5fa8ff, 14, 6, 0.1);
     } else live.push({ to: hitObject(shot, wall) });
     age = 0;

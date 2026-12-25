@@ -709,6 +709,7 @@ function XS(n, e, t, i) {
         ? ((d.hp -= y),
           s.events.emit("enemy:hit", { enemy: d, point: b, part: E || "body" }),
           g &&
+            (!d.stunned || d.hp <= 0) &&
             (d.vel.addScaledVector(g, Math.min(3, y * 0.09)),
             (d.roll += (o() - 0.5) * 0.5),
             (d.pitch += (o() - 0.5) * 0.4)),
@@ -1231,7 +1232,7 @@ function jS(n, e, t, i) {
       maxSpeed: c0.patrolSpeed,
       damage(k, C, A, F) {
         if (!g.alive) return !1;
-        if (((g.hp -= k), s.events.emit("enemy:hit", { enemy: g, point: C, part: F || "body" }), A)) {
+        if (((g.hp -= k), s.events.emit("enemy:hit", { enemy: g, point: C, part: F || "body" }), A && (!g.stunned || g.hp <= 0))) {
           let H = Math.cos(g.yaw),
             N = Math.sin(g.yaw),
             Z = Math.min(1.6, k / 28),
@@ -2217,6 +2218,7 @@ async function W5(n) {
         if (k.isBoss || !k.alive || k.passive || k.stunned || f.t < k.stunSafe) return !1;
         ((k.stunned = !0), (k.stunT = C), (k.stunSparkT = 0), (k.stunRoll = k.rig.group.rotation.z));
         (f.releaseToken(k), (k.los = !1), (k.seeT = 0), (k.flare = 0), (k.cool = Math.max(k.cool, 0.6)));
+        k.lens.color.setRGB(k.lensC[0], k.lensC[1], k.lensC[2]);
         k.type === "gull"
           ? ((k.atk = "idle"), k.vel.set(0, 0, 0))
           : ((k.es = "move"), (k.speed = 0), (k.yawRate = 0), k.push.set(0, 0, 0));

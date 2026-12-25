@@ -383,7 +383,7 @@ function sT(n) {
         `<b>${$e.name || ""}</b> ${String(Math.max(0, $e.ammo | 0)).padStart(2, "0")}${ne.rigs[$e.id].def.charge ? "" : ` / ${$e.reserve === 1 / 0 ? "\u221E" : Math.max(0, $e.reserve | 0)}`}`;
     }
     je !== oe.alt && ((oe.alt = je), (H.innerHTML = je));
-    let Ze = Ne <= Math.ceil(_e * 0.27),
+    let Ze = _e === 1 ? Ne === 0 || ke <= Math.ceil(ne.rigs[ne.current].def.reserve * 0.27) : Ne <= Math.ceil(_e * 0.27),
       qe =
         ne.state === "reloading"
           ? "Reloading"

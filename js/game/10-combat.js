@@ -398,6 +398,7 @@ function ey(n) {
         dir: s,
         from: "player",
         killed: f,
+        sparks: shot && shot.def && shot.def.hitSparks,
       };
     n.events.emit("impact", h);
     n.events.emit("player:hitEnemy", {
@@ -525,10 +526,15 @@ function ey(n) {
           !1
         );
       },
-      explode(i, s = 5, o = 80, r = "player") {
+      explode(i, s = 5, o = 80, r = "player", direct = null) {
         let hits = [];
         for (let l of n.enemies.list) {
           if (!l.alive || (r === "boss" && l.isBoss)) continue;
+          if (l === direct) {
+            l.damage(o, l.pos, v1.copy(l.pos).sub(i).normalize(), "direct");
+            hits.push({ enemy: l, killed: !l.alive });
+            continue;
+          }
           let c = l.pos.distanceTo(i);
           c < s &&
             n.physics.lineOfSight(i, a5.copy(l.pos).setY(l.pos.y + 0.5)) &&
