@@ -48,17 +48,55 @@
     ];
   }
 
+  const COVER = { lowGap: 1.1, tallGap: 1, spacing: 2.1, inset: 0.6, deepInset: 3.4, doorInset: 1.6, tall: 1.4, thin: 1, leanedAround: 1.5, long: 12, apart: 1.5 };
+
+  function alongFace(length, tall, isRoom) {
+    const { spacing, inset, deepInset, leanedAround, long } = COVER;
+    if (tall && length >= leanedAround) return [inset, ...(isRoom && length > long ? [deepInset] : [])].flatMap((v) => [v - length / 2, length / 2 - v]);
+    const count = tall ? 1 : Math.floor(length / spacing) + 1;
+    return Array.from({ length: count }, (_, k) => (k - (count - 1) / 2) * spacing);
+  }
+
+  function besideFaces({ x, z, w, d, h, doors }) {
+    const tall = h > COVER.tall;
+    const isRoom = !!doors;
+    const gap = tall ? COVER.tallGap : COVER.lowGap;
+    return [-1, 1].flatMap((out) => [
+      ...(d < COVER.thin ? [] : alongFace(d, tall, isRoom).map((v) => [x + out * (w / 2 + gap), z + v])),
+      ...(w < COVER.thin ? [] : alongFace(w, tall, isRoom).map((v) => [x + v, z + out * (d / 2 + gap)])),
+    ]);
+  }
+
+  function besideDoors({ x, z, w, d, thick, doors }) {
+    return Object.entries(doors).flatMap(([side, [at, width]]) => {
+      const out = side === "north" || side === "west" ? -1 : 1;
+      const alongX = side === "north" || side === "south";
+      const inner = (alongX ? z + (out * d) / 2 : x + (out * w) / 2) - out * (thick + COVER.tallGap);
+      return [-1, 1].map((end) => at + end * (width / 2 + COVER.doorInset)).map((v) => (alongX ? [v, inner] : [inner, v]));
+    });
+  }
+
+  function offCorners({ x, z, w, d }) {
+    const [dx, dz] = [w / 2 + COVER.tallGap, d / 2 + COVER.tallGap];
+    return [-1, 1].flatMap((sx) => [-1, 1].map((sz) => [x + sx * dx, z + sz * dz]));
+  }
+
   function coverPoints(nav, at) {
-    const gap = 1.1;
-    return SLFulmar.BLOCKS.filter((b) => !b.axis && !b.y && b.kind !== "fence")
-      .flatMap(({ x, z, w, d }) => [
-        [x - w / 2 - gap, z],
-        [x + w / 2 + gap, z],
-        [x, z - d / 2 - gap],
-        [x, z + d / 2 + gap],
-      ])
-      .filter(([x, z]) => nav.isWalkable(x, z))
-      .map(([x, z]) => at(x, 0, z));
+    const standing = (list) => list.filter((b) => !b.y);
+    const of = (list, kind) => list.filter((b) => b.kind === kind);
+    const rooms = standing(SLFulmar.ROOMS);
+    const blocks = standing(SLFulmar.BLOCKS).filter((b) => !b.axis && b.kind !== "fence" && b.h >= 1);
+    const wanted = [
+      ...[...blocks, ...rooms].flatMap(besideFaces),
+      ...of(rooms, "hall").flatMap(besideDoors),
+      ...of(blocks, "container").flatMap(offCorners),
+    ];
+    const kept = [];
+    for (const [x, z] of wanted) {
+      const taken = kept.some(([kx, kz]) => Math.hypot(kx - x, kz - z) < COVER.apart);
+      if (nav.isWalkable(x, z) && !taken) kept.push([x, z]);
+    }
+    return kept.map(([x, z]) => at(x, 0, z));
   }
 
   async function create(n) {
