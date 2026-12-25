@@ -205,6 +205,42 @@ var SLArsenal = (() => {
       },
     },
     {
+      id: "hp1",
+      slot: "primary",
+      rig: "rifle",
+      name: "HP-1 Gaff",
+      kind: "Harpoon Gun",
+      blurb: "One heavy bolt that goes through four enemies and any shield. Walk over it to take it back.",
+      unlockAfter: "three-short",
+      model: "harpoon",
+      def: {
+        fire: "harpoon",
+        magSize: 1,
+        reserve: 12,
+        carry: { max: 12, box: 2 },
+        rpm: 60,
+        damage: 260,
+        weak: 1.5,
+        range: 160,
+        auto: !1,
+        adsTime: 0.24,
+        reloadTime: 2.4,
+        flashLight: 10,
+        flashScale: 0.3,
+        spread: { hip: 0.02, ads: 0.0008, moveHip: 0.012, moveAds: 0.003 },
+      },
+      recoilMul: 2.6,
+      pitch: 0.55,
+      gain: 1.1,
+      mats: {
+        ano: { c: [0.02, 0.032, 0.036], r: 0.52, m: 0.5 },
+        poly: { c: [0.014, 0.014, 0.015], r: 0.72 },
+        accent: { c: [0.62, 0.17, 0.02], r: 0.45 },
+        mag: { c: [0.2, 0.22, 0.23], r: 0.34, m: 0.85 },
+        slide: { c: [0.55, 0.57, 0.6], r: 0.28, m: 0.9 },
+      },
+    },
+    {
       id: "pac4",
       slot: "sidearm",
       rig: "pistol",
@@ -407,9 +443,12 @@ var SLArsenal = (() => {
       m.visible = !1;
       parent.add(m);
       out.groups.push(m);
+      return m;
     };
     const root = ri.rig.root;
     for (const k of ["ano", "steel", "poly", "plain", "accent"]) add(root, B[k], M[k]);
+    out.tip = add(root, B.tip, M.slide);
+    out.tip && (out.tip.name = gun.id + "-tip");
     add(ri.magGroup, B.mag, M.mag);
     add(ri.magGroup, B.magPlain, M.magPlain);
     if (spec.shell) add(ri.magGroup, B.magRound, M.accent);
@@ -432,6 +471,11 @@ var SLArsenal = (() => {
     }
     ready.built[gun.id] = out;
     return out;
+  }
+
+  function showTip(id, visible) {
+    const built = ready && ready.built[id];
+    built && built.tip && (built.tip.visible = visible);
   }
 
   function setVisible(list, v) {
@@ -526,5 +570,5 @@ var SLArsenal = (() => {
     return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak ? ` \xB7 ${d.weak}\xD7 weak point` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
   }
 
-  return { GUNS, byId, equip, init, statLine };
+  return { GUNS, byId, equip, init, statLine, showTip };
 })();

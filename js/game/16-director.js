@@ -855,6 +855,7 @@ function pT(n) {
   SLCues.init(n);
   SLStats.init(n);
   SLThrow.init(n);
+  SLSpecialFire.init(n);
   SLVariants.init(n);
   SLStealth.init(n);
   SLScenes.init(n);
