@@ -328,6 +328,18 @@ const SLFulmarWorks = (() => {
     t.col(x - radius * 0.92, 0, z - radius * 0.92, x + radius * 0.92, h, z + radius * 0.92, "metal");
   }
 
+  function overheadPipes(t) {
+    const [from, to] = [[-10.5, 23.6], [-3.45, 22.2]];
+    for (const py of [2.5, 2.95]) t.rod("steel_rust", [from[0], py, from[1]], [to[0], py, to[1]], 0.09);
+    for (const [x, anchor] of [[-7, 23.55], [-3.9, null]]) {
+      const z = from[1] + ((to[1] - from[1]) * (x - from[0])) / (to[0] - from[0]);
+      t.slab("steel_dark", x - 0.04, 2.3, z - 0.14, x + 0.04, 3.1, z - 0.09);
+      const [ax, az] = anchor ? [x, anchor] : [-3.45, z];
+      t.rod("steel_dark", [x, 2.36, z - 0.11], [ax, 2.36, az], 0.04);
+      t.rod("steel_dark", [x, 3.07, z - 0.11], [ax, 3.07, az], 0.04);
+    }
+  }
+
   function generatorHouse(t) {
     const room = roomsOf("generator")[0];
     const { x, z, w, d, h } = room;
@@ -348,7 +360,7 @@ const SLFulmarWorks = (() => {
       t.box(t.G.mats.emissive(5308240, 3), 0.42, 0.06, 0.12, px, 1.5, pz, { cast: false, recv: false });
     }
     for (const block of blocksOf("tank")) tank(t, block);
-    for (const py of [0.5, 1]) t.rod("steel_rust", [-10.5, py, 23.45], [-3.5, py, 22.2], 0.09);
+    overheadPipes(t);
     t.place("gas_cylinders", 5.95, 26.6, 1.57, { seed: 370 });
     t.place("pallet_stack", -1.6, 29.4, 0.2, { seed: 371 });
     t.place("cable_reel", -10, 29, 0.9, { seed: 372 });

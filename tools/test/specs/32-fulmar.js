@@ -372,6 +372,22 @@ const inside = () => {
   };
 };
 
+const inTheOpenPassage = () => {
+  const { level, physics, THREE } = __G;
+  const ray = new THREE.Raycaster();
+  const along = new THREE.Vector3(0, 0, 1);
+  const solid = physics.boxes.map((b) => new THREE.Box3(b.min, b.max).expandByScalar(0.1));
+  const found = new Set();
+  for (let x = -5.3; x < -3.6; x += 0.2)
+    for (let y = 0.45; y <= 2; y += 0.1) {
+      ray.set(new THREE.Vector3(x, y, 20.5), along);
+      ray.far = 8;
+      for (const { point, object } of ray.intersectObject(level.root, true))
+        solid.some((box) => box.containsPoint(point)) || found.add(`${object.material.name} at ${point.x.toFixed(1)} ${point.y.toFixed(1)} ${point.z.toFixed(1)}`);
+    }
+  return [...found].slice(0, 5);
+};
+
 const narrowLanes = () => {
   const G = __G;
   const STEP = 0.1;
@@ -477,6 +493,7 @@ async function hasPlaces(browser) {
   assert.deepEqual(await page.evaluate(routes, TOUR_PAIRS), [], "enemies have no path between places");
   assert.deepEqual(await page.evaluate(narrowLanes), [], "no lane of 1.4 m leads to these places");
   assert.deepEqual(await page.evaluate(doors), [], "the player cannot walk in");
+  assert.deepEqual(await page.evaluate(inTheOpenPassage), [], "drawn things by the generator house can be walked through");
   const tour = await page.evaluate(houndTour, ["jetty", "village", "hall", "works"]);
   assert.deepEqual(tour, { reached: 3, dropped: [] }, "a hound cannot walk the island");
   assert.deepEqual(errors, []);
