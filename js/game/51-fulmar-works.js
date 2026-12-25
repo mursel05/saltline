@@ -362,6 +362,8 @@ const SLFulmarWorks = (() => {
     const inner = t.MI("corrugated_roof", { color: 0xaab0ad });
     walls(t, room, outer, inner, "metal");
     gable(t, room, paint(t, 0x7c8385, "corrugated_roof"), outer, HALL_RIDGE, 0.4);
+    const apex = h + HALL_RIDGE * (d / (d + 0.8));
+    for (const px of [x0 + 0.05, x1 - 0.05]) triangle(t, inner, [[px, h, z0], [px, h, z1], [px, apex, z]]);
     t.col(x0, h, z0, x1, h + 0.2, z1, "metal");
     t.slab(t.MI("concrete"), x0 + 0.4, 0, z0 + 0.4, x1 - 0.4, 0.012, z1 - 0.4, { cast: false });
     for (let i = 0; i <= 4; i++) {
