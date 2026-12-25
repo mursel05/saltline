@@ -38,16 +38,38 @@
     ];
   }
 
+  const COVER = { lowGap: 1.1, tallGap: 1, spacing: 2.1, inset: 0.6, deepInset: 3.4, doorInset: 1.6, tall: 1.4, thin: 1, leanedAround: 1.5, long: 12, apart: 1.5 };
+
+  function alongFace(length, tall, deep) {
+    const { spacing, inset, deepInset, leanedAround, long } = COVER;
+    if (tall && length >= leanedAround) return [inset, ...(deep && length > long ? [deepInset] : [])].flatMap((v) => [v - length / 2, length / 2 - v]);
+    const count = tall ? 1 : Math.floor(length / spacing) + 1;
+    return Array.from({ length: count }, (_, k) => (k - (count - 1) / 2) * spacing);
+  }
+
+  function besideFaces({ x, z, w, d, h, doors }) {
+    const tall = h > COVER.tall;
+    const gap = tall ? COVER.tallGap : COVER.lowGap;
+    return [-1, 1].flatMap((out) => [
+      ...(d < COVER.thin ? [] : alongFace(d, tall, doors).map((v) => [x + out * (w / 2 + gap), z + v])),
+      ...(w < COVER.thin ? [] : alongFace(w, tall, doors).map((v) => [x + v, z + out * (d / 2 + gap)])),
+    ]);
+  }
+
+  function besideDoors({ x, z, w, d, thick, doors }) {
+    return Object.entries(doors).flatMap(([side, [at, width]]) => {
+      const out = side === "north" || side === "west" ? -1 : 1;
+      const alongX = side === "north" || side === "south";
+      const inner = (alongX ? z + (out * d) / 2 : x + (out * w) / 2) - out * (thick + COVER.tallGap);
+      return [-1, 1].map((end) => at + end * (width / 2 + COVER.doorInset)).map((v) => (alongX ? [v, inner] : [inner, v]));
+    });
+  }
+
   function coverPoints(nav, at) {
-    const gap = 1.1;
-    return SLFulmar.BLOCKS.filter((b) => !b.axis && !b.y && b.kind !== "fence")
-      .flatMap(({ x, z, w, d }) => [
-        [x - w / 2 - gap, z],
-        [x + w / 2 + gap, z],
-        [x, z - d / 2 - gap],
-        [x, z + d / 2 + gap],
-      ])
-      .filter(([x, z]) => nav.isWalkable(x, z))
+    const rooms = SLFulmar.ROOMS.filter((r) => !r.y);
+    const blocks = SLFulmar.BLOCKS.filter((b) => !b.axis && !b.y && b.h >= 1);
+    return [...[...blocks, ...rooms].flatMap(besideFaces), ...rooms.filter((r) => r.kind === "hall").flatMap(besideDoors)]
+      .filter(([x, z], i, all) => nav.isWalkable(x, z) && !all.slice(0, i).some(([ox, oz]) => nav.isWalkable(ox, oz) && Math.hypot(ox - x, oz - z) < COVER.apart))
       .map(([x, z]) => at(x, 0, z));
   }
 
