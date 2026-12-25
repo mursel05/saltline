@@ -808,6 +808,90 @@ async function bystanders(page, notes) {
   notes.push("a stunned Hound does not hurt a hostage or the Mule, and does again afterwards");
 }
 
+async function mineInFront(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    const w = G.weapon;
+    const P = G.player;
+    let hits = 0;
+    const off = G.events.on("player:hitEnemy", (ev) => ev.shot && ev.shot.gun === "ac2" && hits++);
+    const tick = ({ turn = 0, ahead, onAim = !1 }) => {
+      Y.clear();
+      Y.stand();
+      Y.arm();
+      const h = Y.pin("hound", 6);
+      Y.aim(Y.centre(h), turn);
+      const way = onAim
+        ? new G.THREE.Vector3(0, 0, -1).applyEuler(new G.THREE.Euler(P.pitch, P.yaw, 0, "YXZ"))
+        : Y.centre(h).sub(P.eye).normalize();
+      const mine = SLVariants.lay(Y.spot.x, Y.spot.z - 3);
+      mine.pos.copy(P.eye).addScaledVector(way, ahead);
+      hits = 0;
+      Y.burn(10, 1 / 60, Y.centre(h), () => w.ammo === 30, turn);
+      return { mine: SLVariants.mines.includes(mine), hits };
+    };
+    const deg = Math.PI / 180;
+    const out = {
+      direct: tick({ ahead: 3 }),
+      assisted: tick({ ahead: 5, turn: 5 * deg }),
+      crosshair: tick({ ahead: 4.5, turn: 5 * deg, onAim: !0 }),
+    };
+    off();
+    Y.clear();
+    return out;
+  });
+  const stopped = { mine: !1, hits: 0 };
+  assert.deepEqual(r, { direct: stopped, assisted: stopped, crosshair: stopped }, "a mine in front of the target");
+  notes.push("a mine in front of the target takes the arc");
+}
+
+async function scratchVectors(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    Y.clear();
+    Y.stand();
+    Y.arm();
+    const all = [Y.pin("hound", 5), Y.pin("hound", 5.5, 2), Y.pin("hound", 5.5, -2.4)];
+    Y.hold(!0);
+    for (let i = 0; i < 20; i++) {
+      Y.aim(Y.centre(all[0]));
+      T.sim(1, 1 / 60);
+    }
+    const proto = G.THREE.Vector3.prototype;
+    const clone = proto.clone;
+    let clones = 0;
+    proto.clone = function () {
+      clones++;
+      return clone.call(this);
+    };
+    SLSpecialFire.update(1 / 60);
+    proto.clone = clone;
+    const lines = Y.lines();
+    Y.hold(!1);
+    return { lines, clones };
+  });
+  assert.deepEqual(r, { lines: 3, clones: 0 }, "vectors made while drawing three arcs");
+  notes.push("drawing three arcs makes no new vectors");
+}
+
+async function mineDeath(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    Y.begin();
+    Y.stand();
+    Y.arm();
+    const at = Y.at(2.5);
+    const mine = SLVariants.lay(at.x, at.z);
+    P.invulnerable = !1;
+    P.health = 1;
+    Y.burn(10, 1 / 60, mine.pos.clone(), () => P.alive);
+    return { alive: P.alive, mine: SLVariants.mines.includes(mine), hum: Y.humming(), lines: Y.lines() };
+  });
+  assert.deepEqual(r, { alive: !1, mine: !1, hum: 0, lines: 0 }, "after the arc sets off a mine that kills the player");
+  notes.push("a mine the arc sets off under the player leaves no hum or arc");
+}
+
 module.exports = {
   name: "arc-coil",
   async run(browser) {
@@ -816,10 +900,11 @@ module.exports = {
     await page.evaluate(installYard);
     const setup = await page.evaluate(() => {
       Y.begin();
-      return { gun: !!SLArsenal.byId.ac2, stun: typeof __G.enemies.stun, spot: Y.findSpot() };
+      return { gun: !!SLArsenal.byId.ac2, built: !!__G.scene.getObjectByName("arc-coil"), stun: typeof __G.enemies.stun, spot: Y.findSpot() };
     });
     assert.ok(setup.spot.clear === 9, `no open spot ${JSON.stringify(setup.spot)}`);
     assert.ok(setup.gun, "the AC-2 is not in the gun table");
+    assert.ok(setup.built, "the arcs are not built at boot");
     assert.equal(setup.stun, "function", "enemies cannot be stunned");
     await damage(page, notes);
     await reach(page, notes);
@@ -827,7 +912,7 @@ module.exports = {
     await heat(page, notes);
     await leaving(page, notes);
     await bystanders(page, notes);
-    for (const part of [weakPoints, stunnedBodies, warningEye, albatrossShield, sparks, sparksOnSurfaces]) await part(page, notes);
+    for (const part of [weakPoints, stunnedBodies, warningEye, albatrossShield, sparks, sparksOnSurfaces, mineInFront, scratchVectors, mineDeath]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

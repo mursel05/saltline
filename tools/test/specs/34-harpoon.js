@@ -434,6 +434,22 @@ async function fullReload(page, notes) {
   notes.push(`pressing fire does not cut the reload: ${r.cycle.toFixed(2)} s between shots; the pac9 still cuts its own`);
 }
 
+async function tipAfterClear(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    H.deploy();
+    const tip = G.weapon.rigs.rifle.root.getObjectByName("hp1-tip");
+    H.trigger();
+    T.sim(1, 1 / 60);
+    const empty = tip.visible;
+    G.weapon.reset();
+    SLSpecialFire.clear();
+    return { empty, cleared: [H.slot().ammo, tip.visible] };
+  });
+  assert.deepEqual(r, { empty: !1, cleared: [1, !0] }, "the tip right after the harpoon is cleared");
+  notes.push("clearing after a refill shows the tip at once");
+}
+
 async function lowAmmo(page, notes) {
   const r = await page.evaluate(() => {
     const G = __G;
@@ -554,7 +570,7 @@ module.exports = {
     const notes = [];
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
     await page.evaluate(helpers);
-    for (const part of [gunAndAmmo, fullReload, lowAmmo, flight, redirect, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
+    for (const part of [gunAndAmmo, fullReload, tipAfterClear, lowAmmo, flight, redirect, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

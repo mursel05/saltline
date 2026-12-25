@@ -16,6 +16,7 @@ const SLArcCoil = (() => {
   let n = null;
   let T = null;
   let arcs = [];
+  let scratch = null;
   let live = [];
   let hum = null;
   let clock = 0;
@@ -23,9 +24,8 @@ const SLArcCoil = (() => {
   let jitterT = 0;
   const contact = new Map();
 
-  function init() {
-    if (n) return;
-    n = window.__G;
+  function init(game) {
+    n = game;
     T = n.THREE;
     const root = new T.Group();
     root.name = "arc-coil";
@@ -49,11 +49,23 @@ const SLArcCoil = (() => {
       return { mesh, width: i ? 0.011 : 0.016, bend: Array.from({ length: POINTS }, () => [0, 0]) };
     });
     n.scene.add(root);
+    const vector = () => new T.Vector3();
+    scratch = {
+      muzzle: vector(),
+      from: vector(),
+      to: vector(),
+      along: vector(),
+      up: vector(),
+      right: vector(),
+      tangent: vector(),
+      across: vector(),
+      points: Array.from({ length: POINTS }, vector),
+    };
     n.events.on("game:state", ({ state }) => state !== "playing" && stop());
     n.events.on("player:dead", stop);
   }
 
-  const centre = (e) => new T.Vector3(e.pos.x, e.pos.y + (e.hitY ?? (e.type === "hound" ? 0.6 : 0)), e.pos.z);
+  const centre = (e, out = new T.Vector3()) => out.set(e.pos.x, e.pos.y + (e.hitY ?? (e.type === "hound" ? 0.6 : 0)), e.pos.z);
   const radius = (e) => (e.isBoss ? Math.sqrt(e.hitR2 || 1.7) : 0);
   const inRange = (from, e, range) => from.distanceTo(centre(e)) - radius(e) <= range;
 
@@ -104,9 +116,14 @@ const SLArcCoil = (() => {
     if (clock - c.from >= SPEC.contact - 1e-3 && n.enemies.stun(enemy, SPEC.stun)) contact.delete(enemy);
   }
 
+  function findMine({ origin, dir, def }, target, wall) {
+    const aimed = SLVariants.mineHit(origin, dir, target ? target.hit.dist : wall ? wall.dist : def.range);
+    if (aimed) return { hit: aimed, dir };
+    const bent = target && SLVariants.mineHit(origin, target.dir, target.hit.dist);
+    return bent ? { hit: bent, dir: target.dir } : null;
+  }
+
   function hitObject({ origin, dir, def }, wall) {
-    const mine = SLVariants.mineHit(origin, dir, wall ? wall.dist : def.range);
-    if (mine) return SLVariants.shootMine(mine, dir).point;
     if (!wall) return origin.clone().addScaledVector(dir, SPEC.idleLength);
     const { point, normal, dist, surface, box } = wall;
     const breakable = SLMissionTypes.shootables.has(box) || n.explosives.items.some((o) => o.alive && o.box === box);
@@ -115,12 +132,14 @@ const SLArcCoil = (() => {
   }
 
   function fire(shot) {
-    init();
+    if (!n.player.alive) return stop();
     const { origin, dir, def } = shot;
     const wall = n.physics.raycast(origin, dir, def.range);
     const target = findTarget(shot, def.range, wall);
+    const mine = findMine(shot, target, wall);
     live = [];
-    if (target) {
+    if (mine) live.push({ to: SLVariants.shootMine(mine.hit, mine.dir).point });
+    else if (target) {
       const { enemy, point } = target.hit;
       const from = centre(enemy);
       const jumps = findJumps(enemy).map((e) => strike(from, e));
@@ -131,6 +150,7 @@ const SLArcCoil = (() => {
       for (const { hit, dir: way } of jumps) n.combat.hitEnemy(plain(hit), way, { damage: def.damage * SPEC.jumpShare, weak: def.weak, shot });
       n.render.lightPool.flash(point, 0x5fa8ff, 14, 6, 0.1);
     } else live.push({ to: hitObject(shot, wall) });
+    if (!n.player.alive) return stop();
     age = 0;
     hum ||= n.audio.loop("relay_hum", { gain: 0.9, pitch: 2.4, fade: 14, bus: "gun" });
     draw();
@@ -138,27 +158,30 @@ const SLArcCoil = (() => {
 
   function draw() {
     const eye = n.camera.position;
-    const muzzle = n.weapon.muzzleWorld(new T.Vector3());
+    const { muzzle, from, to, along, up, right, tangent, across, points } = scratch;
+    n.weapon.muzzleWorld(muzzle);
     arcs.forEach(({ mesh, width, bend }, i) => {
       const arc = live[i];
       mesh.visible = !!arc;
       if (!arc) return;
-      const from = arc.source ? centre(arc.source) : muzzle;
-      const to = arc.enemy ? arc.enemy.pos.clone().add(arc.offset) : arc.to;
-      const along = to.clone().sub(from);
-      const size = Math.min(0.16, along.length() * 0.07);
-      const up = Math.abs(along.y) > along.length() * 0.9 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0);
-      const right = along.clone().cross(up).normalize();
-      up.copy(right).cross(along).normalize();
-      const points = bend.map(([x, y], k) => {
+      arc.source ? centre(arc.source, from) : from.copy(muzzle);
+      arc.enemy ? to.copy(arc.enemy.pos).add(arc.offset) : to.copy(arc.to);
+      along.subVectors(to, from);
+      const length = along.length();
+      const size = Math.min(0.16, length * 0.07);
+      Math.abs(along.y) > length * 0.9 ? up.set(1, 0, 0) : up.set(0, 1, 0);
+      right.crossVectors(along, up).normalize();
+      up.crossVectors(right, along).normalize();
+      bend.forEach(([x, y], k) => {
         const t = k / (POINTS - 1);
         const free = Math.min(1, Math.sin(Math.PI * t) * 1.6) * size;
-        return from.clone().addScaledVector(along, t).addScaledVector(right, x * free).addScaledVector(up, y * free);
+        points[k].copy(from).addScaledVector(along, t).addScaledVector(right, x * free).addScaledVector(up, y * free);
       });
       const position = mesh.geometry.attributes.position;
       points.forEach((p, k) => {
-        const tangent = points[Math.min(POINTS - 1, k + 1)].clone().sub(points[Math.max(0, k - 1)]);
-        const across = tangent.cross(eye.clone().sub(p)).normalize().multiplyScalar(width * 0.5);
+        tangent.subVectors(points[Math.min(POINTS - 1, k + 1)], points[Math.max(0, k - 1)]);
+        across.subVectors(eye, p);
+        across.crossVectors(tangent, across).normalize().multiplyScalar(width * 0.5);
         position.setXYZ(k * 2, p.x + across.x, p.y + across.y, p.z + across.z);
         position.setXYZ(k * 2 + 1, p.x - across.x, p.y - across.y, p.z - across.z);
       });
@@ -187,7 +210,6 @@ const SLArcCoil = (() => {
   }
 
   function update(dt) {
-    if (!n) return;
     clock += dt;
     glow();
     if (!live.length) return;
@@ -201,6 +223,6 @@ const SLArcCoil = (() => {
     draw();
   }
 
-  SLSpecialFire.register("arc", { fire, update, clear });
+  SLSpecialFire.register("arc", { init, fire, update, clear });
   return { SPEC };
 })();

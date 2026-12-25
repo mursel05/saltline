@@ -154,6 +154,7 @@ const SLHarpoon = (() => {
 
   function clear() {
     for (const bolt of [...bolts]) remove(bolt);
+    syncTip();
   }
 
   SLSpecialFire.register("harpoon", { init, fire, update, clear });
