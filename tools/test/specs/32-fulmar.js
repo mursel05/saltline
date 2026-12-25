@@ -469,6 +469,10 @@ const budget = () => {
 
 async function keepsThePlayerAshore(browser) {
   const { page, errors } = await openGame(browser, { params: { walk: "island" }, viewport });
+  await page.evaluate(() => {
+    SLLevelCells.enabled = false;
+    SLLevelCells.showAll();
+  });
   await page.evaluate(async () => {
     await __G.game.start({ skipIntro: true, mode: "mission" });
     T.sim(20);

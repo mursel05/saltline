@@ -20,6 +20,8 @@ const snapshot = () => {
   };
 };
 
+const SCRATCH_RELEASE_MS = 4500;
+
 async function settled(page) {
   await page.evaluate(async () => {
     const from = __G.time.frame;
@@ -110,7 +112,9 @@ module.exports = {
     const island = await go(page, "island");
     assert.deepEqual([island.ok, island.area, island.levels, island.levelIsCurrent, island.explosives], [true, "island", 1, true, 1]);
     assert.deepEqual([island.moored, island.quay, island.foam], [false, false, 0], "the quay is still there on the island");
-    const first = await go(page, "yard");
+    await go(page, "yard");
+    await page.waitForTimeout(SCRATCH_RELEASE_MS);
+    const first = await settled(page);
     await go(page, "ship");
     assert.deepEqual(await page.evaluate(shipState), shipBefore, "the ship is not as before after the island");
     await go(page, "island");
