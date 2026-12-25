@@ -135,6 +135,10 @@ uniform vec4 uLowLamps[${LAMPS}]; uniform vec3 uLowRoomMin, uLowRoomMax;
 
   const GUN = "lowGloss = 0.16; lowShine = 30.0;";
 
+  const GUN_SHEEN = `
+  reflectedLight.indirectSpecular = getHemisphereLightIrradiance( hemisphereLights[ 0 ], reflect( -normalize( vViewPosition ), normal ) ) * 0.03;
+`;
+
   const GROUND = `
 {
   vec2 gxz = vGWorld.xz;
@@ -234,6 +238,7 @@ uniform vec4 uLowLamps[${LAMPS}]; uniform vec3 uLowRoomMin, uLowRoomMax;
     FINISH,
     LAMPLIGHT,
     GUN,
+    GUN_SHEEN,
     GROUND,
     GROUND_SKY,
     SEA,

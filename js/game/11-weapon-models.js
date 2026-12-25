@@ -675,7 +675,7 @@ vObjP = position; vONrm = normal; vWNrm = normalize(mat3(modelMatrix) * normal);
           .replace(
             "#include <aomap_fragment>",
             `#include <aomap_fragment>
-` + SLLowLook.pick("", Wz),
+` + SLLowLook.pick(SLLowLook.GUN_SHEEN, Wz),
           )));
     }),
     (n.customProgramCacheKey = () => "pac-detail-3-" + e),

@@ -1010,8 +1010,8 @@ ${ge}`,
 }
 var n_ = 2,
   i_ = 1;
-const SKY_LIGHT = 4.2;
-const SKY_LIGHT_INDOORS = 0.42;
+const SKY_LIGHT = { color: 0x9fb4c8, ground: 0x5a4c3c, intensity: 4.2 };
+const ROOM_LIGHT = { color: 0xc9b498, ground: 0x6a5a48, intensity: 3.1 };
 const FIXED_SHADOWS = ["level", "backdrop", "explosives"];
 async function ov(n) {
   let e = n.params || {},
@@ -1081,8 +1081,14 @@ async function ov(n) {
     "$1if ( directLight.visible ) RE_Direct$2",
   );
   SLLowLook.install();
-  const skyLight = new ut.HemisphereLight(0x9fb4c8, 0x5a4c3c, SKY_LIGHT);
+  const skyLight = new ut.HemisphereLight();
   ((skyLight.name = "sky-light"), (skyLight.visible = !1), skyLight.layers.enable(Ro), r.add(skyLight));
+  setSkyLight(SKY_LIGHT);
+  function setSkyLight({ color, ground, intensity }) {
+    skyLight.color.set(color);
+    skyLight.groundColor.set(ground);
+    skyLight.intensity = intensity;
+  }
   let m = 6,
     x = [];
   for (let G = 0; G < m; G++) {
@@ -1339,13 +1345,13 @@ async function ov(n) {
       oe = r.environment;
     const inside = N();
     H.intensity = (Q.viewKey == null ? 0.9 : Q.viewKey) * (inside ? 0.55 : 1);
-    skyLight.intensity = SKY_LIGHT * (inside ? SKY_LIGHT_INDOORS : 1);
+    setSkyLight(inside ? ROOM_LIGHT : SKY_LIGHT);
     (inside && !low && (r.environment = Q.interiorEnv),
       (r.environmentIntensity = te * (inside ? i_ / n_ : 1) * (Q.viewFill || 1.1)));
     try {
       i.render(gunScene, l);
     } finally {
-      (s.depthRange(0, 1), (r.environmentIntensity = te), (r.environment = oe), (skyLight.intensity = SKY_LIGHT));
+      (s.depthRange(0, 1), (r.environmentIntensity = te), (r.environment = oe), setSkyLight(SKY_LIGHT));
     }
     if (
       (E.run({
@@ -1481,11 +1487,10 @@ async function ov(n) {
         if (M) {
           const pixels = { low: 1e6, medium: 15e5, high: 23e5, ultra: 37e5 }[n.quality.name] || 23e5;
           const most = Math.sqrt(pixels / (G * te));
-          const canvas = wantsLow() ? Math.min(oe * ee, most) : oe;
-          const scene = wantsLow() ? canvas * S.scale : Math.min(oe * ee * S.scale, most);
-          (i.setPixelRatio(canvas), i.setSize(G, te, !1));
-          let O = Math.max(16, Math.round(G * scene)),
-            q = Math.max(16, Math.round(te * scene));
+          (i.setPixelRatio(wantsLow() ? Math.min(oe * ee, most) : oe), i.setSize(G, te, !1));
+          const [width, height, scene] = wantsLow() ? [t.width, t.height, S.scale] : [G, te, Math.min(oe * ee * S.scale, most)];
+          let O = Math.max(16, Math.round(width * scene)),
+            q = Math.max(16, Math.round(height * scene));
           (g.setSize(O, q),
             (b.image.width !== O || b.image.height !== q) &&
               ((b.image.width = O), (b.image.height = q), (b.needsUpdate = !0)),

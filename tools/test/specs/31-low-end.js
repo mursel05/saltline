@@ -137,7 +137,7 @@ const checks = {
     const both = (width, height) => ({ canvas: [width, height], scene: [width, height] });
     sizesAre("Low on a 4K screen", r.low4k, both(1333, 750));
     sizesAre("Low on a 1080p laptop", r.lowLaptop, both(1333, 750));
-    sizesAre("Low on a phone", r.lowPhone, both(1490, 671));
+    sizesAre("Low on a phone", r.lowPhone, both(1281, 576));
     sizesAre("Medium on a 4K screen", r.medium4k.canvas, [3840, 2160]);
     return "on Low the canvas is as small as the scene on every screen; Medium still fills a 4K canvas";
   },
