@@ -365,6 +365,20 @@ var SLOperations = (() => {
   let timerEl = null;
   let expired = !1;
 
+  const walkArea = (location.search.match(/[?&]walk=([\w-]+)/) || [])[1];
+  const walkOp = {
+    id: "walk",
+    name: "Fulmar Island",
+    area: walkArea,
+    clock: "08:10",
+    card: "Walk around \u2014 nothing to do and nothing to fight",
+    tasks: [{ type: "walk" }],
+    relays: [],
+    mods: { patrol: { gull: -99, hound: -99 } },
+    radio: { intro: "Control. Take a walk. Nothing is moving out there." },
+  };
+  const walk = () => (walkArea && SLAreas.get(walkArea) ? walkOp : null);
+
   function placeRelays(t, area = "yard") {
     return RELAYS.filter((d) => (d.area || "yard") === area).map((d, k) => ({
       ...d,
@@ -374,7 +388,7 @@ var SLOperations = (() => {
   }
 
   function select(id) {
-    current = byId[id] || OPS[0];
+    current = walk() || byId[id] || OPS[0];
     return current;
   }
 
@@ -566,6 +580,9 @@ var SLOperations = (() => {
     byId,
     get current() {
       return current;
+    },
+    get walk() {
+      return walk();
     },
     get expired() {
       return expired;

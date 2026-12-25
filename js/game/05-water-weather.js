@@ -694,6 +694,7 @@ function Vw(n, e, t) {
     i
   );
 }
+var NO_LAND = { minX: 0, maxX: 0, halfZ: 0, taper: -1, stern: [0, 0] };
 function Gw(n, e) {
   let t = n.rng && n.rng.fork ? n.rng.fork() : Math.random,
     i = Math.max(0.15, n.quality.rain || 0.5),
@@ -762,7 +763,7 @@ function Gw(n, e) {
     rain: m,
     splash: y,
     wind: p.uVel.value,
-    setArea({ land, seaY }) {
+    setArea({ land = NO_LAND, seaY }) {
       (f.uLand.value.set(land.minX, land.maxX, land.halfZ, land.taper), f.uShore.value.set(land.stern[0], land.stern[1], seaY));
     },
     setRain(w) {

@@ -122,6 +122,16 @@ var SLMissions = (() => {
   }
 
   const makers = {
+    walk(spec) {
+      return {
+        spec,
+        text: () => "Look around",
+        update() {},
+        markers: () => [],
+        dispose() {},
+      };
+    },
+
     relays(spec) {
       return {
         spec,

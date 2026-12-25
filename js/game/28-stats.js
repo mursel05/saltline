@@ -87,6 +87,7 @@ const SLStats = (() => {
 
   function begin({ mode = "mission", attempt = 1 } = {}) {
     cur && finish("restart");
+    if (mode !== "holdout" && opInfo().op === "walk") return;
     const inp = n && n.input;
     cur = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),

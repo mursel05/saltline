@@ -1,0 +1,40 @@
+const SLFulmar = (() => {
+  const SEA_Y = -1.6;
+  const ISLE = { rx: 60, rz: 43, walk: 0.87, shore: 0.96 };
+  const JETTY = { minX: -62, maxX: -42, minZ: 3.3, maxZ: 6.7 };
+  const START = { x: -57, z: 5 };
+  const EXIT = { x: -60.4, z: 5 };
+  const HEADLAND = [[13, -24], [18.2, -21.5], [24, -20.6], [30.5, -20.9], [33, -24], [34, -30], [31, -37], [24, -39], [16, -37], [12.5, -31]];
+  const TOP = 9;
+
+  function reach(x, z) {
+    const u = x / ISLE.rx;
+    const v = z / ISLE.rz;
+    const a = Math.atan2(v, u);
+    return Math.hypot(u, v) / (1 + 0.05 * Math.sin(3 * a + 1) + 0.035 * Math.sin(7 * a));
+  }
+
+  function onHeadland(x, z) {
+    let inside = false;
+    HEADLAND.forEach(([ax, az], i) => {
+      const [bx, bz] = HEADLAND[(i + 1) % HEADLAND.length];
+      if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) inside = !inside;
+    });
+    return inside;
+  }
+
+  const onJetty = (x, z) => x >= JETTY.minX && x <= JETTY.maxX && z >= JETTY.minZ && z <= JETTY.maxZ;
+  const groundAt = (x, z) => reach(x, z) <= ISLE.walk || onJetty(x, z);
+
+  const shape = {
+    grid: { minX: -64, maxX: 58, minZ: -42, maxZ: 39 },
+    bounds: { min: [-64, 0, -42], max: [58, 40, 39] },
+    groundAt,
+    seaY: SEA_Y,
+    isle: ISLE,
+    pathLimit: 40000,
+    surf: (x, z) => [x, SEA_Y, z],
+  };
+
+  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, reach, onHeadland, groundAt, shape };
+})();
