@@ -432,6 +432,23 @@ ${PP}
   gOcc = (uIsle.x > 0.0 ? 1.0 : mix(0.3, 1.0, smoothstep(0.0, 8.0, de))) * mix(0.8, 1.05, swell);
 }
 `,
+  ISLE_LOW_FOAM = `
+if (uIsle.x > 0.0) {
+  vec2 foamAt = vGWorld.xz;
+  float de = (wReach(foamAt) - uIsle.w) * min(uIsle.x, uIsle.y);
+  vec4 fn = texture2D(uDetail, foamAt * 0.41 + uTime * vec2(-0.012, 0.007));
+  vec4 fn2 = texture2D(uDetail, foamAt * 0.093 + uTime * vec2(0.004, 0.003));
+  float lap = 0.45 + fn2.g * 0.7 + 0.12 * sin(uTime * 1.3 + fn2.r * 9.0);
+  float foam = (1.0 - smoothstep(lap * 0.6, lap, de)) * smoothstep(0.3, 0.55, fn.a * 0.55 + fn.r * 0.25 + fn2.g * 0.3) * step(-0.3, de);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85), foam);
+  gNxz *= 1.0 - foam * 0.6;
+  lowGloss *= 1.0 - foam;
+  gSpark = 1.0 - foam;
+}
+`,
+  ISLE_LOW_SKY = `
+  if (uIsle.x > 0.0) reflectedLight.indirectSpecular *= gSpark;
+`,
   DP = `
 {
   vec3 sdir = normalize(vGWorld - cameraPosition);
@@ -547,7 +564,7 @@ ${CP}
             `#include <common>
 ` + IP,
           )
-          .replace("#include <map_fragment>", SLLowLook.pick(SLLowLook.SEA, zP))
+          .replace("#include <map_fragment>", SLLowLook.pick(SLLowLook.SEA + ISLE_LOW_FOAM, zP))
           .replace("#include <roughnessmap_fragment>", SLLowLook.pick("", "float roughnessFactor = gRough;"))
           .replace(
             "#include <normal_fragment_maps>",
@@ -564,7 +581,7 @@ ${CP}
             `#include <lights_fragment_end>
 ` +
               SLLowLook.pick(
-                SLLowLook.SEA_SKY,
+                SLLowLook.SEA_SKY + ISLE_LOW_SKY,
                 `
   { // sun glitter: strongest along the sun's azimuth, calmer to the sides; broken by swell and cat's paws
     vec3 sv = normalize(vGWorld - cameraPosition);

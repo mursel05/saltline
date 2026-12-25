@@ -1,6 +1,7 @@
 const assert = require("assert/strict");
 const { openGame } = require("../harness");
 
+const LOW_SHADOW_STEP = 6;
 const viewport = { width: 480, height: 270 };
 
 const visit = async (id) => {
@@ -178,11 +179,13 @@ const boxShadow = () => {
     renderer.setRenderTarget(null);
     return pixels.reduce((sum, v, i) => (i % 4 === 3 ? sum : sum + v), 0) / 256;
   };
+  SLLevelCells.showAll();
   const open = light();
   const box = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), new THREE.MeshStandardMaterial());
   box.position.copy(centre);
   box.castShadow = true;
   scene.add(box);
+  SLLevelCells.showAll();
   const shaded = light();
   box.removeFromParent();
   box.geometry.dispose();
@@ -265,7 +268,7 @@ const walkRedraws = ([x, z]) => {
   render.frame(0.016);
   redraws = 0;
   for (let i = 1; i <= 40; i++) {
-    T.tp(x + i * 0.1, z);
+    T.tp(x - i * 0.5, z);
     render.update();
     render.frame(0.016);
   }
@@ -294,7 +297,9 @@ const heldShadow = ([x, z]) => {
   const box = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), new THREE.MeshStandardMaterial());
   box.position.copy(centre);
   box.castShadow = true;
-  scene.add(box);
+  G.level.root.add(box);
+  G.events.emit("shadows:stale");
+  SLLevelCells.enabled = false;
   const away = new THREE.Vector3(-render.sunDir.x, 0, -render.sunDir.z).normalize();
   const across = new THREE.Vector3(-away.z, 0, away.x);
   const edge = centre.clone().addScaledVector(away, 3.5).addScaledVector(across, 1.5 * (Math.abs(across.x) + Math.abs(across.z))).setY(G.player.pos.y);
@@ -322,7 +327,7 @@ const heldShadow = ([x, z]) => {
   frame();
   const before = picture();
   const sunBefore = render.sun.position.clone();
-  T.tp(x + 1.5, z + 1.5);
+  T.tp(x - 8, z);
   const movedRedrew = frame();
   const moved = picture();
   const shifted = render.sun.position.distanceTo(sunBefore);
@@ -332,6 +337,8 @@ const heldShadow = ([x, z]) => {
   box.geometry.dispose();
   box.material.dispose();
   target.dispose();
+  G.events.emit("shadows:stale");
+  SLLevelCells.enabled = true;
   shadowMap.render = original;
   const sorted = [...before].sort((a, b) => a - b);
   const middle = (sorted[40] + sorted[sorted.length - 40]) / 2;
@@ -343,6 +350,31 @@ const heldShadow = ([x, z]) => {
     redrew: [movedRedrew, nextRedrew],
     shifted,
   };
+};
+
+const climbRedraws = () => {
+  const { renderer, render, level } = __G;
+  const { shadowMap } = renderer;
+  const original = shadowMap.render;
+  let redraws = 0;
+  shadowMap.render = function (lights, ...rest) {
+    if (this.needsUpdate && lights.length) redraws++;
+    return original.call(this, lights, ...rest);
+  };
+  const after = (on) => {
+    level.climb.set(on);
+    redraws = 0;
+    for (let i = 0; i < 4; i++) {
+      render.update();
+      render.frame(0.016);
+    }
+    return redraws;
+  };
+  render.update();
+  render.frame(0.016);
+  const found = [after(true), after(true), after(false)];
+  shadowMap.render = original;
+  return found;
 };
 
 module.exports = {
@@ -381,21 +413,23 @@ module.exports = {
     for (const name of ["jetty", "cliff"]) {
       const at = await page.evaluate(standAt, spots[name]);
       const off = Math.hypot(at.target[0] - at.player[0], at.target[1] - at.player[1]);
-      assert.ok(off < 0.15, `at the ${name} the shadow area is ${off.toFixed(2)} m from the player`);
+      assert.ok(off < LOW_SHADOW_STEP + 0.15, `at the ${name} the shadow area is ${off.toFixed(2)} m from the player`);
       const { open, shaded } = await page.evaluate(boxShadow);
       assert.ok(shaded < open * 0.8, `no shadow at the ${name}: ${shaded} with the box, ${open} without`);
       stands.push(at);
     }
-    const near = await page.evaluate(standAt, [spots.cliff[0] - 0.3, spots.cliff[1]]);
+    const near = await page.evaluate(standAt, [spots.cliff[0] - 8, spots.cliff[1]]);
     stands.push(near);
     assert.notDeepEqual(near.camera, stands[1].camera, "the shadow camera did not move");
 
     const islandRedraws = await page.evaluate(walkRedraws, spots.cliff);
     const held = await page.evaluate(heldShadow, spots.cliff);
     assert.ok(held.shifted > 1, `the shadow area did not move: ${JSON.stringify(held)}`);
-    assert.deepEqual(held.redrew, [false, true], `moving forced a shadow redraw: ${JSON.stringify(held)}`);
+    assert.deepEqual(held.redrew, [true, false], `one step did not draw the shadow map once: ${JSON.stringify(held)}`);
     assert.ok(held.contrast > 0.2 && held.shaded[0] > 0.2 && held.shaded[0] < 0.8, `no shadow edge in the picture: ${JSON.stringify(held)}`);
     assert.ok(held.changed.every((share) => share < 0.01), `the shadow jumped: ${JSON.stringify(held)}`);
+
+    assert.deepEqual(await page.evaluate(climbRedraws), [1, 0, 1], "showing or hiding the container does not redraw the shadow map");
 
     assert.equal((await page.evaluate(visit, "ship")).seaY, -5.6, "the sea is wrong on the ship after the island");
     await page.evaluate(visit, "yard");
@@ -420,8 +454,9 @@ module.exports = {
       }
     }
     const yardRedraws = await page.evaluate(walkRedraws, [3, 4]);
-    assert.equal(islandRedraws, yardRedraws, "walking redraws shadows more often on the island");
+    assert.equal(yardRedraws, 0, "walking redraws the yard's shadow map on Low");
+    assert.ok(islandRedraws >= 2 && islandRedraws <= 4, `${islandRedraws} shadow redraws in 20 m of walking on the island`);
     assert.deepEqual(errors, []);
-    return [`${islandRedraws} shadow redraws in 40 frames on the island, ${yardRedraws} in the yard`, `waterline ${beach.line} against ${beach.open} for open water`, `foam ${(shore.band / shore.open).toFixed(1)}x open water, ${Math.round(shore.bandBright * 100)}% bright in the band`];
+    return [`${islandRedraws} shadow redraws in 20 m of walking on the island, ${yardRedraws} in the yard`, `waterline ${beach.line} against ${beach.open} for open water`, `foam ${(shore.band / shore.open).toFixed(1)}x open water, ${Math.round(shore.bandBright * 100)}% bright in the band`];
   },
 };

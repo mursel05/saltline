@@ -414,6 +414,7 @@ const SLFulmarLand = (() => {
       object.visible = on;
       if (on) boxes = collide();
       else boxes.forEach((box) => t.G.physics.removeBox(box));
+      t.G.events.emit("shadows:stale");
     };
     return { object, set };
   }

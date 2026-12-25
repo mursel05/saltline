@@ -1078,6 +1078,7 @@ async function ov(n) {
     upAcross = new K(lightUp.x, 0, lightUp.z),
     shadowShift = new K(),
     nextShift = new K();
+  const LOW_SHADOW_STEP = 6;
   let following = !1;
   function placeSun(shift) {
     shadowShift.copy(shift);
@@ -1098,7 +1099,10 @@ async function ov(n) {
     const right = Math.round(nextShift.dot(lightRight) / pixelRight) * pixelRight,
       up = Math.round(nextShift.dot(lightUp) / pixelUp) * pixelUp;
     nextShift.copy(lightRight).multiplyScalar(right).addScaledVector(upAcross, up / upAcross.lengthSq());
-    nextShift.distanceToSquared(shadowShift) > 1e-8 && placeSun(nextShift);
+    const least = low ? LOW_SHADOW_STEP : 1e-4;
+    if (nextShift.distanceToSquared(shadowShift) <= least * least) return;
+    placeSun(nextShift);
+    staleShadows = !0;
   }
   let d = !1;
   try {
@@ -1253,7 +1257,7 @@ async function ov(n) {
   let busy = !1;
   let staleShadows = !0;
   nowhere.position.y = -5e3;
-  for (const change of ["explosive:blast", "explosive:reset"]) n.events.on(change, () => (staleShadows = !0));
+  for (const change of ["explosive:blast", "explosive:reset", "shadows:stale"]) n.events.on(change, () => (staleShadows = !0));
 
   function hide(objects) {
     const hidden = objects.filter((o) => o.visible && !o.isLight);
