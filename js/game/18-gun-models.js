@@ -508,6 +508,51 @@ var SLGunModels = (() => {
     return { B, muzzle: [0, -0.001, -0.5], magRound: !1 };
   }
 
+  function launcher() {
+    const B = buckets();
+    const drum = { y: -0.03, r: 0.043, ring: 0.024 };
+    const bore = drum.y + drum.ring;
+    B.ano.push(box(-0.017, 0.017, 0.016, 0.0345, -0.14, 0.1, { bev: 0.004 }));
+    B.ano.push(box(-0.021, 0.021, -0.05, 0.03, 0.002, 0.1, { bev: 0.004 }));
+    SLGeo.rail(B.ano, 0.0345, -0.135, -0.075, 0.0095);
+    B.steel.push(cylZ(0.007, 0.004, -0.142, 0, drum.y, { seg: 12 }));
+    B.ano.push(box(-0.017, 0.017, drum.y - 0.012, 0.03, -0.146, -0.13, { bev: 0.003 }));
+    B.ano.push(cylZ(0.0275, -0.132, -0.335, 0, bore, { ri: 0.0195, seg: 28 }));
+    for (const z of [-0.148, -0.322]) B.steel.push(cylZ(0.0305, z, z - 0.016, 0, bore, { ri: 0.0262, seg: 28 }));
+    B.accent.push(cylZ(0.0282, -0.302, -0.31, 0, bore, { seg: 28 }));
+    B.poly.push(cylZ(0.0315, -0.178, -0.288, 0, bore, { seg: 24 }));
+    ribs(B.plain, -1, -0.188, -0.276, 0.016, (z) => cylZ(0.0324, z, z - 0.006, 0, bore, { seg: 24 }));
+    grip(B);
+    vgrip(B, -0.225, { top: bore - 0.028 });
+    B.steel.push(cylZ(0.0115, 0.098, 0.25, 0, -0.004, { seg: 14 }));
+    B.poly.push(
+      side(
+        [
+          [0.205, 0.02],
+          [0.268, 0.018],
+          [0.274, -0.086],
+          [0.25, -0.09],
+          [0.205, -0.03],
+        ],
+        -0.0165,
+        0.0165,
+        { round: 0.007, bev: 0.003 },
+      ),
+    );
+    B.plain.push(box(-0.018, 0.018, -0.094, 0.02, 0.27, 0.284, { bev: 0.004 }));
+    optic(B, "reflex");
+    B.mag.push(cylZ(drum.r, -0.004, -0.122, 0, drum.y, { seg: 32, ch: 0.004 }));
+    for (const z of [-0.018, -0.1]) B.magPlain.push(cylZ(drum.r + 0.0012, z, z - 0.008, 0, drum.y, { seg: 32 }));
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const x = Math.sin(a) * drum.ring;
+      const y = drum.y + Math.cos(a) * drum.ring;
+      B.magPlain.push(cylZ(0.0158, -0.12, -0.1235, x, y, { seg: 20 }));
+      B.magRound.push(cylZ(0.0128, -0.12, -0.1275, x, y, { seg: 20, ch: 0.004 }));
+    }
+    return { B, muzzle: [0, bore, -0.34], magRound: !1, shell: !0 };
+  }
+
   function burst() {
     const B = buckets();
     B.poly.push(
@@ -717,5 +762,5 @@ var SLGunModels = (() => {
     return { B, muzzle: [0, 0, -0.148], pistol: !0, keepFrame: !0, keepSlide: !0, keepMag: !1 };
   }
 
-  return { smg, dmr, scoped, lmg, burst, harpoon, shotgun, magnum, machinePistol, DARK };
+  return { smg, dmr, scoped, lmg, burst, harpoon, launcher, shotgun, magnum, machinePistol, DARK };
 })();
