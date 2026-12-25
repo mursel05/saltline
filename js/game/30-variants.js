@@ -446,7 +446,7 @@ const SLVariants = (() => {
     return d < SPEC.shield.front ? "block" : d > SPEC.shield.back ? "back" : null;
   }
 
-  function blocked(e, point, dir, dmg = 0) {
+  function blocked(e, point, dir, dmg = 0, shot) {
     shots.blocked++;
     const s = e.vs;
     if (s && dmg > 0) {
@@ -465,7 +465,7 @@ const SLVariants = (() => {
       from: "player",
       shield: !0,
     });
-    n.events.emit("enemy:shieldBlock", { enemy: e, point });
+    n.events.emit("enemy:shieldBlock", { enemy: e, point, shot });
     n.enemies && n.enemies.debug && n.enemies.debug.ctx && n.enemies.debug.ctx.provoke && n.enemies.debug.ctx.provoke(e);
   }
 

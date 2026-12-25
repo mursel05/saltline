@@ -204,6 +204,44 @@ async function specialFire(browser, notes) {
   assert.deepEqual(shield.stopped, { blocked: !0, killed: !1, dealt: 0, hp: 0, plate: 40 });
   assert.ok(!shield.through.blocked && shield.through.dealt > 0 && shield.through.dealt === shield.through.hp && shield.through.plate === 0, JSON.stringify(shield.through));
 
+  const lateBlock = await page.evaluate(() => {
+    const G = __G;
+    G.enemies.clear();
+    SLArsenal.equip(G, "test-fire", "pac4");
+    G.weapon.equip("rifle");
+    T.sim(90, 1 / 60);
+    const yaw = G.player.yaw;
+    const hounds = [6, 7.4].map((dist) => {
+      const p = G.player.pos.clone().add(new G.THREE.Vector3(-Math.sin(yaw) * dist, 0, -Math.cos(yaw) * dist));
+      p.y = G.physics.groundHeight(p.x, p.z, 3);
+      return G.enemies.spawn("hound", p, { passive: !0, variant: "shield", yaw });
+    });
+    T.sim(1, 1 / 60);
+    for (const h of hounds) ((h.yaw = yaw), (h.tyaw = 0));
+    const d = hounds[0].pos.clone().add(new G.THREE.Vector3(0, 0.6, 0)).sub(G.player.eye);
+    G.player.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    T.sim(1, 1 / 60);
+    for (const h of hounds) ((h.yaw = yaw), (h.tyaw = 0));
+    const count = (id) => (SLStats.current.guns[id] ? SLStats.current.guns[id].blocked : 0);
+    const before = [count("test-fire"), count("pac4")];
+    const landed = window.__late.results.length;
+    G.renderer.domElement.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: !0 }));
+    T.sim(1, 1 / 60);
+    dispatchEvent(new MouseEvent("mouseup", { button: 0, bubbles: !0 }));
+    G.weapon.equip("pistol");
+    for (let i = 0; i < 90; i++) {
+      G.weapon.update(1 / 60);
+      SLSpecialFire.update(1 / 60);
+    }
+    return {
+      results: window.__late.results.slice(landed).map((r) => r.blocked),
+      added: [count("test-fire") - before[0], count("pac4") - before[1]],
+    };
+  });
+  assert.deepEqual(lateBlock.results, [!0, !0], "the shields did not block the late hit");
+  assert.deepEqual(lateBlock.added, [1, 0], "a late shield block is not counted once for the gun that fired");
+  notes.push("a shield block 1 s after the trigger counts once for the gun that fired");
+
   const reload = await page.evaluate(() => {
     const G = __G;
     G.enemies.clear();

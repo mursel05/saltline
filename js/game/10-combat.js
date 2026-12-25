@@ -374,7 +374,7 @@ function ey(n) {
   function hitEnemy(c, s, { damage: o, weak: wk, throughShield, shot } = {}) {
     let side = SLVariants.shieldHit(c.enemy, s);
     if (side === "block" && !throughShield) {
-      SLVariants.blocked(c.enemy, c.point, s, o);
+      SLVariants.blocked(c.enemy, c.point, s, o, shot);
       return {
         blocked: !0,
         killed: !1,

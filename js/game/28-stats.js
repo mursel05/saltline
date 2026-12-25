@@ -12,6 +12,7 @@ const SLStats = (() => {
   let cur = null;
   let shot = null;
   let landed = new Set();
+  let blockedShots = new WeakSet();
   let lastSrc = null;
   let tracked = new Map();
   let ui = null;
@@ -114,6 +115,7 @@ const SLStats = (() => {
     };
     shot = null;
     landed = new Set();
+    blockedShots = new WeakSet();
     lastSrc = null;
     tracked = new Map();
     frames = { count: 0, ms: 0, slow: 0, last: 0 };
@@ -242,7 +244,7 @@ const SLStats = (() => {
     const on = (e, f) => n.events.on(e, f);
     on("weapon:trigger", (ev) => {
       if (!cur || !ev) return;
-      shot = { gun: ev.gun, ads: !!ev.ads, blocked: !1, id: ++shots };
+      shot = { gun: ev.gun, ads: !!ev.ads, id: ++shots };
       const g = gun(ev.gun);
       g.shots++;
       shot.ads && g.ads.shots++;
@@ -255,10 +257,11 @@ const SLStats = (() => {
       g.reloads++;
       ev.empty && g.emptyReloads++;
     });
-    on("enemy:shieldBlock", () => {
-      if (!cur || !shot || shot.blocked) return;
-      shot.blocked = !0;
-      gun(shot.gun).blocked++;
+    on("enemy:shieldBlock", (ev) => {
+      const from = (ev && ev.shot) || shot;
+      if (!cur || !from || blockedShots.has(from)) return;
+      blockedShots.add(from);
+      gun(from.gun).blocked++;
     });
     on("weapon:melee", () => cur && cur.melee.swings++);
     on("weapon:throw", (ev) => cur && ev && cur.grenades[ev.kind] != null && cur.grenades[ev.kind]++);
