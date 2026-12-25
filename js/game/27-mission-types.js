@@ -100,7 +100,7 @@ var SLMissionTypes = (() => {
     const eye = V3(pos.x, pos.y + 0.9, pos.z);
     let dmg = 0;
     for (const e of n.enemies.list) {
-      if (!e.alive || e.passive || e.isBoss) continue;
+      if (!e.alive || e.passive || e.isBoss || e.stunned) continue;
       if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
       const d = e.pos.distanceTo(pos);
       if (d > range) continue;

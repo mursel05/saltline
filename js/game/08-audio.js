@@ -745,7 +745,7 @@ function uE(n, e, t) {
       });
   };
   (Fe("weapon:fire", (ie) => {
-    o() && Le(be(ie), ie);
+    o() && ie.sound !== !1 && Le(be(ie), ie);
   }),
     Fe("weapon:dry", (ie) => ke(be(ie) === "pistol" ? "pistol_dry" : "rifle_dry", { gain: 1, jitter: 0.02 })));
   let He = {

@@ -762,5 +762,49 @@ var SLGunModels = (() => {
     return { B, muzzle: [0, 0, -0.148], pistol: !0, keepFrame: !0, keepSlide: !0, keepMag: !1 };
   }
 
-  return { smg, dmr, scoped, lmg, burst, harpoon, launcher, shotgun, magnum, machinePistol, DARK };
+  function arc() {
+    const B = buckets();
+    B.ano.push(box(-0.0195, 0.0195, -0.034, 0.031, -0.165, 0.088, { bev: 0.004 }));
+    B.plain.push(box(-0.0202, 0.0202, -0.008, 0.012, -0.14, 0.06, { bev: 0.001 }));
+    SLGeo.rail(B.ano, 0.031, -0.16, 0.084, 0.0095);
+    B.poly.push(box(-0.0225, 0.0225, -0.036, 0.024, -0.262, -0.16, { bev: 0.005 }));
+    B.steel.push(box(-0.0265, 0.0265, -0.018, 0.018, -0.282, -0.256, { bev: 0.003 }));
+    B.steel.push(cylZ(0.0085, -0.27, -0.408, 0, 0, { seg: 14 }));
+    ribs(B.accent, -1, -0.29, -0.386, 0.0105, (z) => cylZ(0.0172, z, z - 0.0078, 0, 0, { seg: 20 }));
+    B.plain.push(cylZ(0.0145, -0.394, -0.412, 0, 0, { seg: 16 }));
+    for (const s of [-1, 1]) {
+      B.steel.push(box(s * 0.0205, s * 0.0265, -0.0075, 0.0075, -0.43, -0.275, { bev: 0.0015 }));
+      B.steel.push(
+        cylZ(0.0042, -0.425, -0.474, s * 0.0205, 0, { seg: 10 }),
+        box(s * 0.0165, s * 0.0265, -0.006, 0.006, -0.434, -0.42, { bev: 0.0012 }),
+      );
+      B.plain.push(box(s * 0.0195, s * 0.0275, -0.0085, 0.0085, -0.345, -0.333, { bev: 0.001 }));
+    }
+    lower(B, -0.03, 0.086, 0.03);
+    grip(B);
+    vgrip(B, -0.212, { top: -0.034 });
+    B.poly.push(
+      side(
+        [
+          [0.084, 0.02],
+          [0.27, 0.012],
+          [0.282, 0.002],
+          [0.282, -0.088],
+          [0.262, -0.094],
+          [0.15, -0.05],
+          [0.084, -0.044],
+        ],
+        -0.0155,
+        0.0155,
+        { round: 0.008, bev: 0.003, surf: { wear: 0.5 } },
+      ),
+    );
+    B.plain.push(box(-0.017, 0.017, -0.096, 0.004, 0.28, 0.294, { bev: 0.004 }));
+    optic(B, "reflex");
+    B.mag.push(box(-0.0145, 0.0145, -0.112, 0.004, -0.07, -0.004, { bev: 0.004 }));
+    ribs(B.magPlain, -1, -0.055, -0.1, 0.014, (y) => box(-0.0151, 0.0151, y - 0.006, y, -0.066, -0.008, { bev: 0.001 }));
+    return { B, muzzle: [0, 0, -0.478], magRound: !1, glow: "accent" };
+  }
+
+  return { smg, dmr, scoped, lmg, burst, harpoon, launcher, shotgun, magnum, machinePistol, arc, DARK };
 })();

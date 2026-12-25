@@ -1919,6 +1919,7 @@ async function I5(n) {
     },
     damage: { enumerable: !0, get: () => b.def.damage },
     zoom: { enumerable: !0, get: () => b.def.zoom || 1 },
+    charge: { enumerable: !0, get: () => b.def.charge || null },
     rpm: { enumerable: !0, get: () => b.def.rpm },
     current: { enumerable: !0, get: () => b.id },
     root: { enumerable: !0, get: () => b.root },
@@ -2016,9 +2017,24 @@ async function I5(n) {
   }
   function z() {
     let B = b.slot;
-    return a.reload || u.active || B.ammo >= B.magSize || B.reserve <= 0
+    return b.def.charge || a.reload || u.active || B.ammo >= B.magSize || B.reserve <= 0
       ? !1
       : (R(B.ammo <= 0), n.events.emit("weapon:reload", { phase: "start", empty: c.empty, weapon: b.id }), !0);
+  }
+  function recharge(dt) {
+    for (let { def, slot } of y) {
+      let c = def.charge;
+      if (!c || slot.ammo >= def.magSize) continue;
+      slot.rest = (slot.rest || 0) + dt;
+      if (slot.ammo <= 0) {
+        slot.rest >= c.cooldown - 1e-6 && (slot.ammo = def.magSize);
+        continue;
+      }
+      if (slot.rest <= c.delay) continue;
+      slot.refill = (slot.refill || 0) + c.refill * dt;
+      let whole = Math.floor(slot.refill + 1e-6);
+      ((slot.refill -= whole), (slot.ammo = Math.min(def.magSize, slot.ammo + whole)));
+    }
   }
   function reloadWhenEmpty(slot, dt) {
     if (slot.ammo > 0 || slot.reserve <= 0 || a.reload || u.active || a.offOn || a.mel >= 0 || l.noFire) {
@@ -2107,7 +2123,7 @@ async function I5(n) {
       X = n.camera,
       re = b,
       Y = re.def;
-    (re.slot.ammo--, a.burst++, (a.lastShot = a.t), (a.heat = Math.min(1.3, a.heat + 0.05)));
+    (re.slot.ammo--, (re.slot.rest = re.slot.refill = 0), a.burst++, (a.lastShot = a.t), (a.heat = Math.min(1.3, a.heat + 0.05)));
     let he = E.spread,
       Te = n.fx,
       pellets = Math.max(1, Y.pellets | 0);
@@ -2146,7 +2162,7 @@ async function I5(n) {
         N.set(2 + r() * 1.2, 1.2 + r() * 0.8, 0.5 - r() * 0.6).applyQuaternion(X.quaternion),
         B.vel && N.add(B.vel),
         Te.shell(H, N))),
-      n.render && n.render.lightPool && n.render.lightPool.flash(A, 16756832, Y.flashLight, 9, 0.05),
+      Y.flashLight && n.render && n.render.lightPool && n.render.lightPool.flash(A, 16756832, Y.flashLight, 9, 0.05),
       n.events.emit("weapon:fire", {
         origin: Z,
         dir: C,
@@ -2157,6 +2173,7 @@ async function I5(n) {
         pitch: Y.pitch || 1,
         gain: Y.gain || 1,
         quiet: !!Y.quiet,
+        sound: Y.sound !== !1,
       }),
       re.recoil(a.burst, u0(1, 0.55, a.adsE) * (B.crouching ? 0.85 : 1) * (Y.recoilMul || 1), B),
       (a.bloom = Math.min(1, a.bloom + Y.spread.shot)),
@@ -2320,7 +2337,8 @@ async function I5(n) {
       return;
     }
     if (l.pause) return;
-    ((a.t += B),
+    (recharge(B),
+      (a.t += B),
       re.pressed &&
         (re.pressed("swap") ? E.swap() : re.pressed("weapon1") ? U("rifle") : re.pressed("weapon2") && U("pistol")),
       u.active && k(B),

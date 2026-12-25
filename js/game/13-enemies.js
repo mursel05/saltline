@@ -1914,6 +1914,7 @@ var Bi = {
   PB = new K(0, -1, 0),
   nT = new K(),
   iT = new K();
+const STUN_IMMUNE = 4;
 async function W5(n) {
   let e = su(+((n.params && n.params.eseed) || 9001)),
     t = [],
@@ -2196,9 +2197,33 @@ async function W5(n) {
   }
   let I = 1,
     L = 0,
+    endStun = (k) => {
+      ((k.stunned = !1), (k.stunSafe = f.t + STUN_IMMUNE), (k.rig.group.rotation.z = k.stunRoll));
+    },
+    holdStunned = (k, C) => {
+      if (((k.stunT -= C), k.stunT <= 0)) return endStun(k);
+      k.rig.group.rotation.z = k.stunRoll + Math.sin(f.t * 95) * 0.035;
+      if (((k.stunSparkT -= C), k.stunSparkT > 0)) return;
+      k.stunSparkT = 0.08;
+      let A = k.type === "hound" ? 0.6 : 0,
+        F = new K(k.pos.x + (e() - 0.5) * 0.6, k.pos.y + A + (e() - 0.5) * 0.4, k.pos.z + (e() - 0.5) * 0.6),
+        H = new K((e() - 0.5) * 0.7, e() * 0.5, (e() - 0.5) * 0.7).add(F);
+      n.fx.tracer(F, H, { color: 7324671, speed: 5, width: 0.014, trail: !1 });
+    },
     U = {
       list: t,
       TUNE: Bi,
+      stun(k, C) {
+        if (k.isBoss || !k.alive || k.passive || k.stunned || f.t < k.stunSafe) return !1;
+        ((k.stunned = !0), (k.stunT = C), (k.stunSparkT = 0), (k.stunRoll = k.rig.group.rotation.z));
+        (f.releaseToken(k), (k.los = !1), (k.seeT = 0), (k.flare = 0), (k.cool = Math.max(k.cool, 0.6)));
+        k.type === "gull"
+          ? ((k.atk = "idle"), k.vel.set(0, 0, 0))
+          : ((k.es = "move"), (k.speed = 0), (k.yawRate = 0), k.push.set(0, 0, 0));
+        k.loop && k.loop.setGain(0.1);
+        n.events.emit("enemy:stun", { enemy: k, time: C });
+        return !0;
+      },
       spawn(k, C, A = {}) {
         let F = k === "gull" ? d : k === "hound" ? m : null;
         if (!F) return null;
@@ -2213,7 +2238,12 @@ async function W5(n) {
           (f.retire(N), (H = N));
         }
         return H
-          ? ((H.id = I++), t.push(H), H._activate(C, A), (H.variant = A.variant || null), n.events.emit("enemy:spawn", { enemy: H }), H)
+          ? (H.stunned && endStun(H),
+            (H.stunned = !1),
+            (H.stunSafe = -9),
+            (H.id = I++),
+            t.push(H),
+            H._activate(C, A), (H.variant = A.variant || null), n.events.emit("enemy:spawn", { enemy: H }), H)
           : null;
       },
       raycast(k, C, A = 300, skip) {
@@ -2265,7 +2295,10 @@ async function W5(n) {
           let A = C.vel ? Math.hypot(C.vel.x, C.vel.z) : C.speed || 0;
           f.playerSpeed += (A - f.playerSpeed) * (1 - Math.exp(-6 * k));
         }
-        for (let A = t.length - 1; A >= 0; A--) t[A]._update(k);
+        for (let A = t.length - 1; A >= 0; A--) {
+          let F = t[A];
+          (F.stunned && !F.alive && endStun(F), F.stunned ? holdStunned(F, k) : F._update(k));
+        }
         (M(k), z(k));
       },
       debug: {

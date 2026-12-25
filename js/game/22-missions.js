@@ -323,7 +323,7 @@ var SLMissions = (() => {
         const eye = V3(st.pos.x, st.pos.y + 1.4, st.pos.z);
         let dmg = 0;
         for (const e of n.enemies.list) {
-          if (!e.alive || e.passive || e.isBoss) continue;
+          if (!e.alive || e.passive || e.isBoss || e.stunned) continue;
           if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
           const d = e.pos.distanceTo(st.pos);
           if (d > 24) continue;
