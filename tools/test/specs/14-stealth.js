@@ -114,6 +114,21 @@ module.exports = {
     assert.equal(supported.holdout.phase, "off", "Holdout has no stealth");
     notes.push(`quiet openers: ${Object.entries(supported).filter(([, v]) => v.phase === "quiet").map(([k]) => k).join(", ")}`);
 
+    const closest = await page.evaluate(async () => {
+      const out = {};
+      for (const op of SLOperations.OPS.filter((o) => o.area === "yard" && SLStealth.supports(o))) {
+        out[op.id] = Infinity;
+        for (let i = 0; i < 8; i++) {
+          await T.start(op.id, { quiet: true });
+          const from = __G.level.playerStart.pos;
+          for (const e of __G.enemies.list) if (e.alive && !e.isBoss) out[op.id] = Math.min(out[op.id], Math.hypot(e.pos.x - from.x, e.pos.z - from.z));
+        }
+      }
+      return out;
+    });
+    for (const [id, dist] of Object.entries(closest)) assert.ok(dist >= 20, `${id} puts a machine ${dist.toFixed(1)} m from the start`);
+    notes.push("no machine starts within 20 m of the player in the yard");
+
     await stage(page, { dist: 12, facing: "away" });
     await frames(page, 120);
     let s = await read(page);

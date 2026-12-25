@@ -20,6 +20,9 @@ module.exports = {
     assert.deepEqual(home, ["Campaign", "Holdout", "How to play", "Settings", "Stats"]);
     assert.equal(await q(() => document.querySelector("#l-tm").offsetParent), null, "mode selector should be hidden");
 
+    assert.equal(await q(() => [...document.querySelectorAll(".m-title-main [data-d]")].filter((e) => e.offsetParent).length), 0, "the home page offers difficulty");
+    assert.equal(await q(() => __G.game.difficulty), "standard", "a new player does not start on Standard");
+
     await page.click('[data-sl="campaign"]');
     const ops = await q(() => ({
       cards: document.querySelectorAll(".sl-opc").length,
@@ -38,7 +41,8 @@ module.exports = {
     assert.equal(await q(() => SLCampaign.state.primary), "vx7", "locked gun must not be selectable");
 
     await page.click('.sl-diff [data-d="brutal"]');
-    assert.equal(await q(() => document.querySelector('.sl-home-pick [data-d="brutal"]').getAttribute("aria-pressed")), "true");
+    assert.equal(await q(() => document.querySelector('.panel [data-d="brutal"]').getAttribute("aria-pressed")), "true");
+    assert.equal(await q(() => __G.game.difficulty), "brutal");
     await page.click('.sl-diff [data-d="hard"]');
 
     await page.click('[data-op="kennel-master"]');

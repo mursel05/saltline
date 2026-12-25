@@ -253,6 +253,7 @@ var SLBosses = (() => {
     b.subtitle = "Harbormaster heavy walker";
     b.intro = spec.radio || "Control: heavy walker inbound — the Mastiff. Its armor is too thick up front. Hit the glowing reactor on its back, or bait a charge into a wall.";
     b.maxHp = b.hp = Math.round((spec.hp || 2600) * b.hpMul);
+    b.wake = spec.wake || 0;
     b.hitR2 = 7.5;
     b.hitY = 1.55;
     b.vel = new T.Vector3();
@@ -290,6 +291,7 @@ var SLBosses = (() => {
         b.armorFlash = 0.12;
         return !1;
       }
+      b.state === "guard" && wakeMastiff(b);
       let k = part === "armor" ? 0.35 : part === "weak" ? 1.15 : 0.7;
       b.state === "stunned" && (k *= 1.7);
       b.hp -= amt * k;
@@ -390,7 +392,10 @@ var SLBosses = (() => {
     b.laser.visible = !1;
     switch (b.state) {
       case "intro":
-        if (b.stateT <= 0) ((b.state = "walk"), (bar = bar || topBar(b.title)), play("alert", b.pos, 1.2, 0.6));
+        if (b.stateT <= 0) ((bar = bar || topBar(b.title)), b.wake && dist > b.wake ? (b.state = "guard") : wakeMastiff(b));
+        break;
+      case "guard":
+        if (dist <= b.wake) wakeMastiff(b);
         break;
       case "walk": {
         turnTo(b, yawTo, 1.5, dt);
@@ -538,6 +543,12 @@ var SLBosses = (() => {
     }
     moveSpeed ? walkMove(b, moveX, moveZ, moveSpeed, dt) : walkMove(b, 0, 0, 0, dt);
     finishPose(b, dt);
+  }
+
+  function wakeMastiff(b) {
+    b.state === "guard" && (b.cd = 1);
+    b.state = "walk";
+    play("alert", b.pos, 1.2, 0.6);
   }
 
   function chooseMastiffAttack(b, dist, enraged) {

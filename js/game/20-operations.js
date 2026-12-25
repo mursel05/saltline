@@ -163,7 +163,7 @@ var SLOperations = (() => {
       premise: "The Harbormaster runs the port from a grid core on the quay, and the Mastiff, a heavy walker, guards the road to it. Break the guard, then walk the Mule, a cargo bot carrying an EMP charge, to the core.",
       card: "Beat the Mastiff, then escort the Mule",
       tasks: [
-        { type: "boss", kind: "mastiff", pos: [13, 7], yaw: -1.6 },
+        { type: "boss", kind: "mastiff", pos: [13, 7], yaw: -1.6, wake: 28 },
         {
           type: "payload",
           from: [-30, -9],
