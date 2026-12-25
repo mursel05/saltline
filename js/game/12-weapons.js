@@ -2358,7 +2358,7 @@ async function I5(n) {
       (a.spWant = Re),
       (a.urgent = !Re && (ye || !!re.ads || !!a.reload)),
       re.pressed && !a.offOn && re.pressed("reload") && z(),
-      Te && a.reload && V.ammo > 0 && I(),
+      Te && a.reload && V.ammo > 0 && !he.reloadTime && I(),
       reloadWhenEmpty(V, B),
       l.reloadT != null && !a.reload && R(l.empty),
       a.reload)

@@ -370,6 +370,70 @@ async function gunAndAmmo(page, notes) {
   notes.push(`reload ${r.reload.toFixed(2)} s; the tip shows only while the gun is loaded`);
 }
 
+async function fullReload(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    H.deploy();
+    let frame = 0;
+    const shots = [];
+    const phases = {};
+    const offFire = G.events.on("weapon:fire", () => shots.push(frame));
+    const offReload = G.events.on("weapon:reload", (ev) => (phases[ev.phase] = frame));
+    const step = () => {
+      T.sim(1, 1 / 60);
+      frame++;
+    };
+    const press = () => {
+      G.renderer.domElement.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: !0 }));
+      step();
+      dispatchEvent(new MouseEvent("mouseup", { button: 0, bubbles: !0 }));
+    };
+    press();
+    while (shots.length < 2 && frame < 400) {
+      press();
+      for (let i = 0; i < 3; i++) step();
+    }
+    const out = { cycle: (shots[1] - shots[0]) / 60 };
+
+    const late = (before) => {
+      H.deploy();
+      shots.length = 0;
+      delete phases.start;
+      delete phases.done;
+      press();
+      while (phases.start === undefined) step();
+      const due = phases.start + Math.round((2.4 - before) * 60);
+      while (frame < due) step();
+      press();
+      for (let i = 0; i < 90; i++) step();
+      return { shots: shots.length, after: shots.length > 1 ? (shots[1] - phases.done) / 60 : null };
+    };
+    out.early = late(0.5);
+    out.late = late(0.08);
+
+    SLArsenal.equip(G, "pac9", "pac4");
+    G.weapon.equip("rifle");
+    T.sim(90, 1 / 60);
+    G.weapon.ammo = 10;
+    delete phases.magin;
+    delete phases.done;
+    G.weapon.reloadNow();
+    while (phases.magin === undefined && frame < 3000) step();
+    shots.length = 0;
+    press();
+    for (let i = 0; i < 12; i++) step();
+    out.pac9 = { shots: shots.length, finished: phases.done !== undefined, state: G.weapon.state };
+    offFire();
+    offReload();
+    return out;
+  });
+  assert.ok(r.cycle >= 2.6 && r.cycle <= 2.9, `pressing fire cut the reload: ${r.cycle} s between shots`);
+  assert.equal(r.early.shots, 1, `a press 0.5 s before the end was remembered ${JSON.stringify(r.early)}`);
+  assert.ok(r.late.shots === 2 && r.late.after >= 0 && r.late.after <= 0.1, `a press at the end was lost ${JSON.stringify(r.late)}`);
+  assert.deepEqual([r.pac9.shots, r.pac9.finished, r.pac9.state === "reloading"], [1, !1, !1], `pac9 no longer cuts its reload ${JSON.stringify(r.pac9)}`);
+  notes.push(`pressing fire does not cut the reload: ${r.cycle.toFixed(2)} s between shots; the pac9 still cuts its own`);
+}
+
 async function lowAmmo(page, notes) {
   const r = await page.evaluate(() => {
     const G = __G;
@@ -490,7 +554,7 @@ module.exports = {
     const notes = [];
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" } });
     await page.evaluate(helpers);
-    for (const part of [gunAndAmmo, lowAmmo, flight, redirect, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
+    for (const part of [gunAndAmmo, fullReload, lowAmmo, flight, redirect, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

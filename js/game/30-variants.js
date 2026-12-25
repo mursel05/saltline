@@ -469,6 +469,7 @@ const SLVariants = (() => {
       dir,
       from: "player",
       shield: !0,
+      sparks: shot && shot.def && shot.def.hitSparks,
     });
     n.events.emit("enemy:shieldBlock", { enemy: e, point, shot });
     n.enemies && n.enemies.debug && n.enemies.debug.ctx && n.enemies.debug.ctx.provoke && n.enemies.debug.ctx.provoke(e);

@@ -1311,7 +1311,7 @@ async function f1(n) {
         .addScaledVector(Ut, -2 * jt.dot(Ut))
         .normalize());
     let $ = C.p.copy(j);
-    if ((de && (q = "enemy"), q !== "enemy" && q !== "water" && Ut.y > 0.7 && n.ground && n.ground.isPuddle))
+    if (((de || share < 1) && (q = "enemy"), q !== "enemy" && q !== "water" && Ut.y > 0.7 && n.ground && n.ground.isPuddle))
       try {
         n.ground.isPuddle($.x, $.z) && $.y < 0.08 && (q = "water");
       } catch {}

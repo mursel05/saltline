@@ -543,6 +543,69 @@ async function albatrossShield(page, notes) {
   notes.push("the Albatross shield blocks the arc");
 }
 
+async function sparksOnSurfaces(page, notes) {
+  const r = await page.evaluate(() => {
+    const G = __G;
+    const V = G.THREE.Vector3;
+    const tick = (point) => {
+      let count = 0;
+      Y.hold(!0);
+      for (let i = 0; i < 10 && !count; i++) {
+        Y.aim(point);
+        G.fx.clear();
+        T.sim(1, 1 / 60);
+        G.weapon.ammo < 30 && (count = G.fx.stats().add);
+      }
+      Y.hold(!1);
+      T.sim(2, 1 / 60);
+      return count;
+    };
+    const count = (act) => {
+      G.fx.clear();
+      act();
+      return G.fx.stats().add;
+    };
+    const dir = () => new V(-Math.sin(Y.spot.yaw), 0, -Math.cos(Y.spot.yaw));
+    const out = {};
+
+    Y.clear();
+    Y.stand();
+    Y.arm();
+    const h = Y.pin("hound", 5, 0, { variant: "shield" });
+    h.vs.plate = h.vs.plateMax = 1e6;
+    out.shield = { arc: tick(Y.centre(h)), bullet: count(() => G.combat.hitEnemy({ enemy: h, point: Y.centre(h), dist: 5 }, dir(), { damage: 0 })) };
+
+    Y.clear();
+    Y.stand();
+    Y.arm();
+    const at = Y.at(4);
+    const box = G.physics.addBox(at.clone().add(new V(-0.6, 0, -0.6)), at.clone().add(new V(0.6, 2, 0.6)), { surface: "metal" });
+    SLMissionTypes.shootables.set(box, () => {});
+    const middle = at.clone().add(new V(0, 1.2, 0));
+    out.breakable = { arc: tick(middle), bullet: count(() => G.events.emit("impact", { point: middle, normal: dir().negate(), dir: dir(), dist: 4, surface: "metal", enemy: null, from: "player", box, damage: 0 })) };
+    SLMissionTypes.shootables.delete(box);
+    G.physics.removeBox(box);
+
+    Y.clear();
+    Y.stand();
+    Y.arm();
+    SLBosses.clear();
+    const where = Y.at(7);
+    const b = SLBosses.spawn("albatross", [where.x, where.z], { hp: 9000 });
+    for (let i = 0; i < 400 && b.state === "intro"; i++) b._update(0.05);
+    b._update = () => {};
+    b.pos.set(where.x, 1.6, where.z);
+    b.shield = !0;
+    out.albatross = { arc: tick(b.pos), bullet: count(() => b.damage(10, b.pos.clone(), dir())) };
+    SLBosses.clear();
+    return out;
+  });
+  const seen = JSON.stringify(r);
+  assert.ok(Object.values(r).every(({ arc }) => arc > 0 && arc <= 4), `an arc tick throws too much ${seen}`);
+  assert.ok(r.shield.bullet >= 22 && r.breakable.bullet >= 22 && r.albatross.bullet === 5, `a bullet throws something else now ${seen}`);
+  notes.push(`sparks a tick, arc and bullet: ${Object.entries(r).map(([k, v]) => `${k} ${v.arc}/${v.bullet}`).join(", ")}`);
+}
+
 async function sparks(page, notes) {
   const r = await page.evaluate(() => {
     const G = __G;
@@ -764,7 +827,7 @@ module.exports = {
     await heat(page, notes);
     await leaving(page, notes);
     await bystanders(page, notes);
-    for (const part of [weakPoints, stunnedBodies, warningEye, albatrossShield, sparks]) await part(page, notes);
+    for (const part of [weakPoints, stunnedBodies, warningEye, albatrossShield, sparks, sparksOnSurfaces]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

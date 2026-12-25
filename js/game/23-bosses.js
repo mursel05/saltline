@@ -642,12 +642,12 @@ var SLBosses = (() => {
       }
       return hit;
     };
-    b.damage = (amt, point, dir, part) => {
+    b.damage = (amt, point, dir, part, share) => {
       if (!b.alive) return !1;
       if (part === "shield" || b.shield) {
         b.shieldHit = 0.12;
         try {
-          point && n.fx.sparks && n.fx.sparks(point, dir ? dir.clone().negate() : new T.Vector3(0, 1, 0), 4);
+          point && !(share < 1) && n.fx.sparks && n.fx.sparks(point, dir ? dir.clone().negate() : new T.Vector3(0, 1, 0), 4);
         } catch {}
         return !1;
       }

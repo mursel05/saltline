@@ -110,7 +110,7 @@ const SLArcCoil = (() => {
     if (!wall) return origin.clone().addScaledVector(dir, SPEC.idleLength);
     const { point, normal, dist, surface, box } = wall;
     const breakable = SLMissionTypes.shootables.has(box) || n.explosives.items.some((o) => o.alive && o.box === box);
-    breakable && n.events.emit("impact", { point, normal, dist, surface, enemy: null, dir, from: "player", box, damage: def.damage });
+    breakable && n.events.emit("impact", { point, normal, dist, surface, enemy: null, dir, from: "player", box, damage: def.damage, sparks: def.hitSparks });
     return point.clone();
   }
 
