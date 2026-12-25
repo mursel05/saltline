@@ -998,6 +998,7 @@ async function ov(n) {
   (a.layers.set(Ia), (a.rotation.order = "YXZ"), r.add(a));
   let l = new zn(zi.viewFov, 16 / 9, 0.01, 10);
   l.layers.set(Ro);
+  const gunScene = Object.create(r);
   let c = qM(),
     u = XM(c);
   r.add(u.mesh);
@@ -1018,6 +1019,10 @@ async function ov(n) {
   } catch (G) {
     console.warn("[render] soft shadows unavailable: " + G);
   }
+  Yt.lights_fragment_begin = Yt.lights_fragment_begin.replace(
+    /#pragma unroll_loop_start(\s+for \( int i = 0; i < NUM_POINT_LIGHTS[^#]+)#if[^#]+#endif\s+RE_Direct([^#]+)#pragma unroll_loop_end/,
+    "$1if ( directLight.visible ) RE_Direct$2",
+  );
   let m = 6,
     x = [];
   for (let G = 0; G < m; G++) {
@@ -1132,7 +1137,7 @@ async function ov(n) {
     k = 0,
     C = 0;
   function A() {
-    (a.updateMatrixWorld(!0),
+    (r.updateMatrixWorld(),
       (l.matrixAutoUpdate = !1),
       (l.matrixWorldAutoUpdate = !1),
       l.matrixWorld.copy(a.matrixWorld),
@@ -1146,7 +1151,7 @@ async function ov(n) {
       (i.shadowMap.needsUpdate = !0),
       i.render(r, a),
       i.clearDepth(),
-      i.render(r, l));
+      i.render(gunScene, l));
   }
   let H = new Il(new Qe(0.78, 0.86, 1), 0.9);
   ((H.name = "viewmodel-key"),
@@ -1172,7 +1177,7 @@ async function ov(n) {
       (i.toneMappingExposure = 1),
       i.setRenderTarget(g),
       i.clear(!0, !0, !1),
-      SLDepthFirst.draw(i, r, a, l, s),
+      SLDepthFirst.draw(i, r, a, gunScene, l, s),
       (e.shot || (k & 1) === 0 || !f.shadow.map) && (i.shadowMap.needsUpdate = !0),
       i.render(r, a),
       T && (E.copyDepth(b), i.setRenderTarget(g)),
@@ -1192,7 +1197,7 @@ async function ov(n) {
       );
     (le && (r.environment = Q.interiorEnv), (r.environmentIntensity = te * (le ? i_ / n_ : 1) * (Q.viewFill || 1.1)));
     try {
-      i.render(r, l);
+      i.render(gunScene, l);
     } finally {
       (s.depthRange(0, 1), (r.environmentIntensity = te), (r.environment = oe));
     }
@@ -1332,7 +1337,8 @@ async function ov(n) {
           oe = Math.min(window.devicePixelRatio || 1, n.quality.name === "ultra" ? 3 : 2),
           ee = n.quality.scale || 1;
         if (M) {
-          (i.setPixelRatio(oe), i.setSize(G, te, !1));
+          const canvasPixels = n.quality.name === "low" ? 1920 * 1080 : 1 / 0;
+          (i.setPixelRatio(Math.min(oe, Math.sqrt(canvasPixels / (G * te)))), i.setSize(G, te, !1));
           let le = ee * S.scale,
             xe = { low: 1e6, medium: 15e5, high: 23e5, ultra: 37e5 }[n.quality.name] || 23e5,
             j = G * oe * te * oe * le * le;
@@ -1361,7 +1367,8 @@ async function ov(n) {
               ? w.power * Math.exp(-w.t * 5) * (0.55 + 0.45 * Math.sin(w.t * 47) * Math.sin(w.t * 13 + 1)) * 0.35
               : 0),
           (u.material.uniforms.uFlash.value = Math.max(0, w.value)),
-          A());
+          A(),
+          (r.matrixWorldAutoUpdate = !1));
         for (let ee of z)
           try {
             ee(i, r, a, k);
@@ -1381,7 +1388,9 @@ async function ov(n) {
             ),
               Q.resize());
           }
-        (M || F(), (U = { calls: i.info.render.calls, tris: i.info.render.triangles }));
+        (M || F(),
+          (r.matrixWorldAutoUpdate = !0),
+          (U = { calls: i.info.render.calls, tris: i.info.render.triangles }));
       },
       stats() {
         let G = i.info;
