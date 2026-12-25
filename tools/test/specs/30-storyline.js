@@ -80,11 +80,13 @@ async function blackWater(page) {
 async function gunCredit(page) {
   const locks = await page.evaluate(() => {
     document.querySelector('[data-sl="campaign"]').click();
-    return SLArsenal.GUNS.map((g) => {
+    return SLArsenal.GUNS.filter((g) => !g.unlockAfter).map((g) => {
       const button = document.querySelector(`.sl-gun[data-gun="${g.id}"]`);
       return { unlock: g.unlock || 0, locked: button.classList.contains("locked"), text: button.querySelector("small").textContent };
     });
   });
+  const special = await page.evaluate(() => ["hp1", "gl4", "ac2"].filter((id) => document.querySelector(`.sl-gun[data-gun="${id}"]`)));
+  assert.deepEqual(special, [], "the island guns are in the loadout before the island exists");
   const credit = await page.evaluate(() => SLCampaign.state.gunCredit);
   const cleared = await page.evaluate(() => SLCampaign.state.cleared.length);
   assert.equal(credit, 2, "a stored credit is not a whole number");

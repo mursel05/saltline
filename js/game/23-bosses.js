@@ -292,11 +292,11 @@ var SLBosses = (() => {
         return !1;
       }
       b.state === "guard" && wakeMastiff(b);
-      let k = part === "armor" ? 0.35 : part === "weak" ? 1.15 : 0.7;
+      let k = part === "direct" ? 1 : part === "armor" ? 0.35 : part === "weak" ? 1.15 : 0.7;
       b.state === "stunned" && (k *= 1.7);
       b.hp -= amt * k;
       part === "armor" && (b.armorFlash = 0.12);
-      n.events.emit("enemy:hit", { enemy: b, point, part: part === "armor" ? "body" : part || "body" });
+      n.events.emit("enemy:hit", { enemy: b, point, part: part === "armor" || part === "direct" ? "body" : part || "body" });
       if (b.hp <= 0) {
         b.hp = 0;
         finishDeath(b);
@@ -642,17 +642,17 @@ var SLBosses = (() => {
       }
       return hit;
     };
-    b.damage = (amt, point, dir, part) => {
+    b.damage = (amt, point, dir, part, share) => {
       if (!b.alive) return !1;
       if (part === "shield" || b.shield) {
         b.shieldHit = 0.12;
         try {
-          point && n.fx.sparks && n.fx.sparks(point, dir ? dir.clone().negate() : new T.Vector3(0, 1, 0), 4);
+          point && !(share < 1) && n.fx.sparks && n.fx.sparks(point, dir ? dir.clone().negate() : new T.Vector3(0, 1, 0), 4);
         } catch {}
         return !1;
       }
-      b.hp -= amt * (part === "weak" ? 1.2 : 0.55);
-      n.events.emit("enemy:hit", { enemy: b, point, part: part || "body" });
+      b.hp -= amt * (part === "direct" ? 1 : part === "weak" ? 1.2 : 0.55);
+      n.events.emit("enemy:hit", { enemy: b, point, part: part === "direct" ? "body" : part || "body" });
       if (b.hp <= 0) {
         b.hp = 0;
         finishDeath(b);

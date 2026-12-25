@@ -1302,7 +1302,7 @@ async function f1(n) {
     me >= 0 && (c.fin[me] = 0.35);
   }
   let C = { p: new K() };
-  function A(j, O, q, ue, de) {
+  function A(j, O, q, ue, de, share = 1) {
     (Ut.copy(O || Ri),
       Ut.lengthSq() < 1e-6 && Ut.copy(Ri),
       Ut.normalize(),
@@ -1311,7 +1311,7 @@ async function f1(n) {
         .addScaledVector(Ut, -2 * jt.dot(Ut))
         .normalize());
     let $ = C.p.copy(j);
-    if ((de && (q = "enemy"), q !== "enemy" && q !== "water" && Ut.y > 0.7 && n.ground && n.ground.isPuddle))
+    if (((de || share < 1) && (q = "enemy"), q !== "enemy" && q !== "water" && Ut.y > 0.7 && n.ground && n.ground.isPuddle))
       try {
         n.ground.isPuddle($.x, $.z) && $.y < 0.08 && (q = "water");
       } catch {}
@@ -1442,15 +1442,16 @@ async function f1(n) {
         break;
       }
       case "enemy": {
+        let full = share >= 1;
         (st.copy(Qg).addScaledVector(Ut, 0.8).normalize(),
           jt.copy(st),
-          T($, jt, Math.round(13 * me), 5, 20, 0.9, 0.12, 0.45, 42, 29, 14, 0),
-          T($, jt, 2, 6, 12, 1, 0.6, 1.1, 32, 18, 7, hh),
-          w($.x, $.y, $.z, 0.06, 0.3, 0.55, 18, 12, 6, mo),
-          w($.x, $.y, $.z, 0.04, 0.3, 0.45, 8, 5, 2.4, Gl + ((Et() * 2) | 0)),
-          m - x > 0.09 && ((x = m), b($, 16756832, 8, 4.5, 0.05)));
+          T($, jt, Math.round(13 * me * share), 5, 20, 0.9, 0.12, 0.45, 42, 29, 14, 0),
+          full && T($, jt, 2, 6, 12, 1, 0.6, 1.1, 32, 18, 7, hh),
+          full && w($.x, $.y, $.z, 0.06, 0.3, 0.55, 18, 12, 6, mo),
+          full && w($.x, $.y, $.z, 0.04, 0.3, 0.45, 8, 5, 2.4, Gl + ((Et() * 2) | 0)),
+          full && m - x > 0.09 && ((x = m), b($, 16756832, 8, 4.5, 0.05)));
         let D = g($, Ut);
-        for (let B = 0; B < 2; B++)
+        for (let B = 0; full && B < 2; B++)
           M(
             $.x,
             $.y,
@@ -1471,7 +1472,7 @@ async function f1(n) {
             0.9,
             -1,
           );
-        if (!fe) {
+        if (full && !fe) {
           let B = Et() < 0.35;
           R($, Ut, 3, 2, 6, 0.012, 0.035, 0.004, 0.008, 0.012, 0.03, 0.6, B ? 0.2 : 0.62, B ? 0.05 : 0.64, 0.8, E($));
         }
@@ -2074,7 +2075,7 @@ async function f1(n) {
     }
   }
   n.events.on("impact", (j) => {
-    !j || !j.point || A(j.point, j.normal, j.surface, j.dir, j.enemy);
+    !j || !j.point || A(j.point, j.normal, j.surface, j.dir, j.enemy, j.sparks);
   });
   let ee = (j, O) => {
     try {
