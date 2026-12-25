@@ -110,7 +110,7 @@ function pT(n) {
       let he = (Y && Y.resupplyScale) || 1;
       Y &&
         Number.isFinite(Y.reserve) &&
-        (Y.reserve = Math.min(Math.round(cs.reserveCap * he), Y.reserve + Math.round(cs.resupply * he)));
+        (Y.reserve = Math.min(Y.carry ? Y.carry.max : Math.round(cs.reserveCap * he), Y.reserve + Math.round(cs.resupply * he)));
     } catch {}
     (i.heal(cs.heal),
       g.wave % 2 === 0 && a(n.explosives, "reset"),
@@ -321,6 +321,7 @@ function pT(n) {
     }
     (SLPickups.clear(),
       SLThrow.reset(),
+      SLSpecialFire.clear(),
       SLVariants.reset(),
       SLStealth.begin(!p()),
       SLMissions.reset(SLOperations.tasksOf(), p()),
@@ -719,7 +720,7 @@ function pT(n) {
   }
   function clearField() {
     (SLScenes.stop(),
-      a(n.enemies, "clear"), a(n.fx, "clear"), SLMissions.reset([], !0), SLPickups.clear(), SLThrow.clear(), SLVariants.clear());
+      a(n.enemies, "clear"), a(n.fx, "clear"), SLMissions.reset([], !0), SLPickups.clear(), SLThrow.clear(), SLSpecialFire.clear(), SLVariants.clear());
   }
   function areaChanged() {
     (SLIsland.begin(), H(), (F.t = 0));
@@ -806,7 +807,7 @@ function pT(n) {
       case "playing": {
         if (((g.time += Y), SLStats.tick(Y), (e.fade = j0(e.fade || 0, 0, 6, Y)), w > 0 && (w -= Y), r.pressed("pause")))
           return (le(), !1);
-        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLVariants.update(Y), SLCues.tick(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return C.state !== "scene";
+        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLSpecialFire.update(Y), SLVariants.update(Y), SLCues.tick(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return C.state !== "scene";
         ($(Y), p() && y(Y), (g.alertT = Math.max(0, g.alertT - Y)), (g.waveHot = Math.max(0, g.waveHot - Y)));
         let he = se();
         g.waveHot > 0 && he === 0 && !g.queue.length && g.waveHot < 24 && (g.waveHot = 0);
@@ -855,6 +856,7 @@ function pT(n) {
   SLCues.init(n);
   SLStats.init(n);
   SLThrow.init(n);
+  SLSpecialFire.init(n);
   SLVariants.init(n);
   SLStealth.init(n);
   SLScenes.init(n);

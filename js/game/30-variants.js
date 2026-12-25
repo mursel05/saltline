@@ -85,6 +85,11 @@ const SLVariants = (() => {
     for (const e of [...(list.gulls || []), ...(list.hounds || [])]) wrap(e);
     n.events.on("enemy:spawn", (ev) => ev && ev.enemy && decorate(ev.enemy));
     n.events.on("explosion", (ev) => ev && ev.pos && chain(ev.pos));
+    n.events.on("enemy:stun", ({ enemy }) => {
+      if (enemy.variant !== "sniper" || !enemy.vs) return;
+      Object.assign(enemy.vs, { st: "idle", cool: 1.5, flash: 0 });
+      laser(enemy, 0);
+    });
   }
 
   function glareTexture() {
@@ -446,7 +451,7 @@ const SLVariants = (() => {
     return d < SPEC.shield.front ? "block" : d > SPEC.shield.back ? "back" : null;
   }
 
-  function blocked(e, point, dir, dmg = 0) {
+  function blocked(e, point, dir, dmg = 0, shot) {
     shots.blocked++;
     const s = e.vs;
     if (s && dmg > 0) {
@@ -464,8 +469,9 @@ const SLVariants = (() => {
       dir,
       from: "player",
       shield: !0,
+      sparks: shot && shot.def && shot.def.hitSparks,
     });
-    n.events.emit("enemy:shieldBlock", { enemy: e, point });
+    n.events.emit("enemy:shieldBlock", { enemy: e, point, shot });
     n.enemies && n.enemies.debug && n.enemies.debug.ctx && n.enemies.debug.ctx.provoke && n.enemies.debug.ctx.provoke(e);
   }
 

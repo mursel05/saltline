@@ -70,7 +70,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `14-hud.js` | HUD, settings storage | `setRelays`, `setTally`, `setMarkers` |
 | `15-menu.js` | Menu screens; tuning constants | `hT` menu; constants below |
 | `16-director.js` | Mission/holdout flow, waves, relay cutting, debrief; binds `SLMissions` | `pT`, `finishObjectives`, `missionFail` |
-| `18-gun-models.js` | Procedural models for the 7 new guns | `SLGeo`, `SLGunModels` |
+| `18-gun-models.js` | Procedural models for the guns unlocked in the campaign | `SLGeo`, `SLGunModels` |
 | `19-arsenal.js` | Gun table (stats, model, tint, unlock) and equip logic | `SLArsenal.GUNS`, `equip` |
 | `20-operations.js` | 13 operations (area, tasks, weather, enemy mix, par, time limit), extra relay sites D–H in the yard and 1–3 on the ship, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
 | `21-campaign.js` | Progress (localStorage `saltline.campaign.v1`) and its migration, unlocks, home screen, operation select, loadout, debrief | `SLCampaign` |
@@ -102,6 +102,10 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `50-fulmar-land.js` | Island ground, shore, cliffs, guards, stairs and the fallen container | `SLFulmarLand.build`, `container` (shown with `level.climb.set(on)`) |
 | `51-fulmar-works.js` | Jetty, village, range, generator house, hall, works yard, mast, lamps | `SLFulmarWorks.build` |
 | `52-fulmar.js` | Puts the island level together (spawns, zones, cover, camera path) and registers the area | `SLAreas.register("island", ...)` |
+| `53-special-fire.js` | Registry for guns that do not fire bullets: a gun with `def.fire` hands its shot to the fire registered under that name, which hurts enemies with `combat.hitEnemy`. `fly` moves a projectile and reports the walls, enemies, mines and sea in its path | `SLSpecialFire`, `fly` |
+| `54-harpoon.js` | HP-1 Gaff bolts: flight, piercing, sticking, falling and picking them up | `SLHarpoon.bolts`, `SPEC` |
+| `55-launcher.js` | GL-4 Depth Charge grenades: flight, one bounce, fuse and blast (through `SLThrow.blast`). A direct hit on a boss costs it the full damage | `SLLauncher.grenades`, `SPEC` |
+| `56-arc-coil.js` | AC-2 Livewire beam: target, jumps to nearby enemies, the contact time that stuns, arc meshes, hum and coil glow | `SLArcCoil.SPEC` |
 | `60-level-cells.js` | On Low, skips the parts of the level outside the view: sorts each merged mesh by 8 m cells and draws only the visible ranges | `SLLevelCells` |
 | `99-boot.js` | Boot sequence | `cL` |
 
@@ -116,7 +120,7 @@ Tuning constants in `15-menu.js`:
 
 The bot's skill is the `LIM` object at the top of `tools/bot/player.js` (reaction, turn speed, aim error, bursts, when it retreats). `--careful` makes it clear enemies before moving a hostage.
 
-Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at the top of `29-throwables.js`, `30-variants.js` and `32-stealth.js`. Melee uses `MELEE` in `12-weapons.js`.
+Grenades, enemy variants, stealth and the three special guns keep their numbers in a `SPEC` object at the top of `29-throwables.js`, `30-variants.js`, `32-stealth.js` and `54-harpoon.js` to `56-arc-coil.js`. Melee uses `MELEE` in `12-weapons.js`.
 
 ## How it fits together
 
@@ -128,6 +132,7 @@ Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at th
 - **Graphics:** the governor aims at the screen's refresh rate. It lowers the resolution first (down to 65%), then settles for 60 FPS, then drops the preset. Texture size is fixed at start, so a preset change can need a restart. The game starts on Low until the player picks a preset (`quality` in `tL`, `14-hud.js`), and the governor never raises one. On Low the canvas is as small as the scene, at most one megapixel: weak chips need milliseconds to fill a bigger one, and it shows no more detail.
 - **Low look:** on weak chips most of a frame goes into light, so Low has its own short shaders: the sun, one light from the sky, and in the first box of `interiorBoxes` a flat light plus four lamps taken from `shedLights` (`lightRoom`). It has no point lights, so gunfire and explosions light nothing, and no reflections, puddle mirrors, ambient occlusion or light shafts. The hemisphere light `sky-light` is only on in Low, and `NUM_HEMI_LIGHTS > 0` picks the short path in every shader, so put both versions of new shader code through `SLLowLook.pick(low, full)`. The shadow map is drawn once per area, and again when a barrel blows up or comes back or something emits `shadows:stale`. On the island it is also redrawn each time the camera has moved 6 m, because the shadow area moves with it there. It holds only the level, the backdrop and the barrels, so nothing that moves has a shadow on Low.
 - **Switching presets:** Low and the other presets use different shaders, and both sets must be compiled and drawn once before play. A start on Medium or higher prepares Low as well (`prepareLook`), because the governor can drop to it in a fight. A start on Low prepares only Low; the first switch to a higher preset loads the rest behind the loading screen (`changeLook`).
+- **Stun:** `enemies.stun(enemy, seconds)` returns false for bosses, dead or passive enemies and while immune (4 s after a stun ends). A stunned enemy (`enemy.stunned`) does not move, watch or shoot, drops its attack token and its warning eye, and does not store up the push of the hits it takes. The body and footstep checks in `32-stealth.js` do not look at `stunned`: a stunned enemy can still find a body, which starts the countdown to the alarm, and footsteps can send a Hound that was on patrol to investigate once it wakes. A countdown that was already running goes on too. Code that lets an enemy hurt something on its own has to check `stunned`.
 - **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`. Compile shaders together before drawing with them (`compileFor` in `00-render.js`, `compileBakers` in `01-materials.js`): one at a time, a first visit takes over 30 seconds. Texture shaders write one output per pass, because Direct3D compiles shaders with several outputs a second time on first draw. Mark a texture set `rare` in `p_` if the yard and the ship don't use it; the `startup-shaders` spec checks this.
 - **Passes:** a frame draws the scene several times (depth, world, gun, shadows, reflection). Positions are worked out once, at the start of `frame()`. The gun is drawn through `gunScene`, the same scene with its own set of lights: when both shared one set, Three.js checked about 100 materials again in every frame. Point lights run in a loop that skips the ones that do not reach a surface. A shader then holds the light code once instead of once per light, which makes a first visit load faster, but point lights cannot cast shadows. The number of lights is part of every shader, so give a new area four lamps like the others; otherwise a swap between areas compiles all shaders again.
 - **Phones:** the first tap enters full screen and locks landscape. iPhone Safari has no full-screen API for pages, so it needs Add to Home Screen.
@@ -194,6 +199,13 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 
 ## Add a gun
 
-Append an entry to `GUNS` in `19-arsenal.js`. Use `def` to override the base rifle or pistol stats. It supports `pellets`, `falloff`, `burst`, `burstGap`, `auto`, `rpm`, `damage`, `magSize`, `reserve`, `spread` and `zoom` (a magnifying scope: `zoom: 3` shows the target 3× larger than from the hip).
+Append an entry to `GUNS` in `19-arsenal.js`. Use `def` to override the base rifle or pistol stats. It supports `pellets`, `falloff`, `burst`, `burstGap`, `auto`, `rpm`, `damage`, `magSize`, `reserve`, `spread` and `zoom` (a magnifying scope: `zoom: 3` shows the target 3× larger than from the hip). `fire` names a special fire in `SLSpecialFire` that replaces the bullets, `reloadTime` stretches the reload to that many seconds and pressing fire cannot cut it short, `charge: {cooldown, refill, delay}` turns the magazine into heat (no reload: it refills at `refill` a second once `delay` s have passed without a shot, and at 0 the gun is off for `cooldown` s and then full), and `carry: {max, box}` sets the most spare ammo and what an ammo box gives. `sound: false` leaves the shot silent while enemies still hear it, and `hitSparks` (0 to 1) thins the sparks a hit throws, for a gun that hits many times a second. A gun with `unlockAfter` (an operation id) instead of `unlock` opens when that operation is cleared, and stays out of the loadout while no such operation exists.
 
-For a new model, add a builder to `SLGunModels` that returns `{B: buckets, muzzle}`. Keep every part below the sight line (rifle y 0.069, pistol y 0.0165) so ADS stays clear. A gun with `zoom` hides its model behind the scope picture; return `ownSight: true` from its builder to drop the glowing dot.
+For a gun that does not fire bullets:
+
+1. Add a file after `53-special-fire.js` that calls `SLSpecialFire.register(name, {init, fire, update, clear})`, and list it in `index.html` before `99-boot.js`.
+2. `fire(shot)` gets `{id, gun, ads, origin, dir, muzzle, def}`. Pass `shot` on to `combat.hitEnemy` (or `SLThrow.blast`), so hits count for that gun even after a swap.
+3. Move projectiles with `SLSpecialFire.fly`, and make `clear` remove everything and stop every sound: it runs on restart, quit and area swaps.
+4. Give the gun `def.fire: name`, and add a spec and its name in `tools/test/groups.js`.
+
+For a new model, add a builder to `SLGunModels` that returns `{B: buckets, muzzle}`. Keep every part below the sight line (rifle y 0.069, pistol y 0.0165) so ADS stays clear. A `B.tip` bucket becomes a mesh named `<id>-tip` that `SLArsenal.showTip` hides, for a gun whose loaded round shows. A gun with `zoom` hides its model behind the scope picture; return `ownSight: true` from its builder to drop the glowing dot.

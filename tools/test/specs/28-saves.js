@@ -45,7 +45,7 @@ module.exports = {
   async run(browser) {
     const broken = { version: 99, best: null, op: 5, holdoutArea: "ship" };
     const { page, errors } = await openGame(browser, { viewport: { width: 480, height: 270 }, storage: { [SAVE]: broken } });
-    const table = await page.evaluate(() => SLArsenal.GUNS.map((g) => ({ id: g.id, unlock: g.unlock || 0 })));
+    const table = await page.evaluate(() => SLArsenal.GUNS.filter((g) => !g.unlockAfter).map((g) => ({ id: g.id, unlock: g.unlock || 0 })));
     const gunsFor = (n) => table.filter((g) => g.unlock <= n).map((g) => g.id).sort();
     const booted = await page.evaluate(readMenu);
     assert.deepEqual(booted, { unlocked: ["first-light"], guns: gunsFor(0), count: 0, op: "first-light", best: [], gunCredit: 0, holdoutArea: "ship" }, "the game did not start from a broken save");
@@ -140,7 +140,9 @@ module.exports = {
     }
     for (const raw of ["{not json", "null", "7"]) assert.deepEqual((await rerun(raw, probe)).unlocked, ["first-light"], `stored text ${raw}`);
 
+    await page.addInitScript((key) => (window.__stored = localStorage.getItem(key)), SAVE);
     const restart = async () => {
+      await page.waitForTimeout(1000);
       await reloadGame(page);
       return page.evaluate(readMenu);
     };
@@ -161,7 +163,8 @@ module.exports = {
     });
     assert.equal(earned, 300);
     const after = await restart();
-    assert.ok(after.best.includes("kennel-master"), "a new best time on a changed operation is deleted on restart");
+    const stored = await page.evaluate(() => window.__stored);
+    assert.ok(after.best.includes("kennel-master"), `a new best time on a changed operation is deleted on restart, stored at start ${stored}, after ${JSON.stringify(after)}`);
     assert.deepEqual([after.gunCredit, after.count, after.guns], [1, 4, gunsFor(5)]);
     assert.deepEqual(after.unlocked, stillUnlocked([...cut, "kennel-master"]));
 
@@ -176,8 +179,43 @@ module.exports = {
     assert.equal(await endingAfter(NEW.filter((id) => !["bad-cargo", "dead-drift"].includes(id))), "", "the campaign is called complete with two operations left");
     assert.equal(await endingAfter(NEW), "Campaign complete. The Kittiwake is on the seabed, but something on the island is still signalling.");
 
+    await page.evaluate(() => {
+      const gun = (id, unlockAfter) => {
+        if (SLArsenal.byId[id]) return;
+        const entry = { id, slot: "primary", rig: "rifle", name: id, kind: "Test gun", blurb: "Test gun.", unlockAfter };
+        SLArsenal.GUNS.push(entry);
+        SLArsenal.byId[id] = entry;
+      };
+      gun("test-late", "three-short");
+      gun("test-ghost", "no-such-op");
+      if (!SLOperations.byId["three-short"]) {
+        const op = { ...SLOperations.OPS[0], id: "three-short", name: "Three Short" };
+        SLOperations.OPS.push(op);
+        SLOperations.byId[op.id] = op;
+      }
+    });
+    const locked = await load({ version: 3, open: [], cleared: ["first-light"], best: {}, op: "first-light", gunCredit: 40 });
+    for (const id of ["hp1", "gl4", "ac2", "test-late", "test-ghost"]) assert.ok(!locked.guns.includes(id), `${id} is given by gun credit`);
+
+    const special = (cleared) =>
+      page.evaluate((cleared) => {
+        Object.assign(SLCampaign.state, { cleared, gunCredit: 40, primary: "test-late" });
+        document.querySelector('[data-sl="campaign"]').click();
+        const read = (id) => {
+          const button = document.querySelector(`.sl-gun[data-gun="${id}"]`);
+          return button && { locked: button.classList.contains("locked"), text: button.querySelector("small").textContent };
+        };
+        const out = { late: read("test-late"), ghost: read("test-ghost") };
+        document.querySelector('[data-sl="back"]').click();
+        SLCampaign.operation();
+        out.primary = SLCampaign.state.primary;
+        return out;
+      }, cleared);
+    assert.deepEqual(await special(["first-light"]), { late: { locked: true, text: "Unlocks after Three Short" }, ghost: null, primary: "pac9" });
+    assert.deepEqual(await special(["first-light", "three-short"]), { late: { locked: false, text: "Test gun" }, ghost: null, primary: "test-late" });
+
     assert.deepEqual(errors, []);
     await page.close();
-    return ["version 1 and 2 saves unlock exactly what they should in the new order, with their guns", "broken saves start the game with what can be read"];
+    return ["a gun tied to an operation ignores gun credit and opens when that operation is cleared", "version 1 and 2 saves unlock exactly what they should in the new order, with their guns", "broken saves start the game with what can be read"];
   },
 };

@@ -34,9 +34,12 @@ async function shadersCompiledInPlay(page) {
 
     const read = G.input.update;
     let fire = true;
+    const launched = { harpoon: false, grenade: false };
     G.input.update = function (...a) {
       read.apply(this, a);
       this.fire = fire;
+      launched.harpoon ||= SLHarpoon.bolts.length > 0;
+      launched.grenade ||= SLLauncher.grenades.length > 0;
     };
     G.enemies.spawn("gull", ahead(12, 5), { state: "alert", target: P.pos });
     G.enemies.spawn("hound", ahead(10, 0), { state: "alert", target: P.pos });
@@ -44,6 +47,15 @@ async function shadersCompiledInPlay(page) {
     for (const gun of SLArsenal.GUNS) {
       SLArsenal.equip(G, gun.slot === "primary" ? gun.id : "pac9", gun.slot === "sidearm" ? gun.id : "pac4");
       G.weapon.switchTo(gun.rig);
+      await check(gun.id, 2);
+      await frames(90, gun.id, () => G.weapon.state !== "switching" && G.weapon.state !== "reloading");
+      const shot = { hp1: () => launched.harpoon, gl4: () => launched.grenade }[gun.id];
+      for (let pull = 0; pull < (shot ? 30 : 1) && !(shot && shot()); pull++) {
+        fire = false;
+        await frames(1, gun.id);
+        fire = true;
+        await frames(4, gun.id);
+      }
       await check(gun.id, 2);
     }
     fire = false;
@@ -106,7 +118,7 @@ async function shadersCompiledInPlay(page) {
     await check("island signal", 3);
     const island = { amount: SLIsland.amount, shown: G.scene.getObjectByName("island").visible };
     scenes.push(await sceneSteps("sink-the-signal", [12, 40, 60, 90]));
-    return { loaded, island, scenes, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
+    return { loaded, launched, island, scenes, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
   });
 }
 
@@ -122,6 +134,7 @@ module.exports = {
       const { page, errors } = await openGame(browser, { params: { unlockall: "1", q }, ...options });
       const r = await shadersCompiledInPlay(page);
       assert.equal(r.depthFirst, depthFirst, `${device}: depth pass`);
+      assert.deepEqual(r.launched, { harpoon: true, grenade: true }, `${device}: a gun never fired ${JSON.stringify(r.launched)}`);
       assert.equal(r.late, "", `${device}: shaders compiled during play, which freezes the game`);
       assert.deepEqual(r.island, { amount: 1, shown: true }, `${device}: the reveal did not play`);
       assert.deepEqual(r.scenes, ["departure", "sinking"], `${device}: a scene did not play`);

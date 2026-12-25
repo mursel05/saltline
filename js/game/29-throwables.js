@@ -187,15 +187,31 @@ const SLThrow = (() => {
   }
 
   function frag(pos) {
-    const spec = SPEC.frag;
+    const { radius, damage, size } = SPEC.frag;
     const at = pos.clone();
     at.y += 0.25;
+    return blast(at, { radius, damage, size, source: "frag" });
+  }
+
+  function creditShot(hits, before, at, shot) {
+    const hurt = hits
+      .map((h) => ({ ...h, dealt: before.get(h.enemy) - Math.max(0, h.enemy.hp) }))
+      .filter((h) => h.killed || h.dealt > 0);
+    hurt.length && n.combat.stats.hits++;
+    const { id, gun, ads } = shot;
+    for (const { enemy, killed, dealt } of hurt)
+      n.events.emit("player:hitEnemy", { enemy, part: "body", killed, weak: !1, dist: shot.origin.distanceTo(at), damage: dealt, shot: { id, gun, ads } });
+  }
+
+  function blast(at, { radius, damage, size, source, shot, direct }) {
     try {
-      n.fx.explosion(at, spec.size);
+      n.fx.explosion(at, size);
       n.fx.debris(at, { count: 16, color: 0x2a2d26, size: 0.07, speed: 11, spread: 1.6 });
     } catch {}
-    const hits = n.combat.explode(at, spec.radius, spec.damage, "frag") || [];
-    for (const h of hits) n.events.emit("player:hitEnemy", { enemy: h.enemy, part: "body", killed: h.killed, weak: !1, grenade: "frag" });
+    const before = new Map(n.enemies.list.map((e) => [e, e.hp]));
+    const hits = n.combat.explode(at, radius, damage, source, direct) || [];
+    if (shot) creditShot(hits, before, at, shot);
+    else for (const h of hits) n.events.emit("player:hitEnemy", { enemy: h.enemy, part: "body", killed: h.killed, weak: !1, grenade: source });
     const p = n.player;
     if (p && p.addShake) {
       const k = Math.max(0, 1 - p.pos.distanceTo(at) / 26);
@@ -330,6 +346,7 @@ const SLThrow = (() => {
     update,
     blocks,
     frag,
+    blast,
     get counts() {
       return { ...count };
     },
