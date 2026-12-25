@@ -330,11 +330,43 @@ async function silentMembers(page, notes) {
     for (let i = 0; i < 200; i++) S.ask(crowd, [a, b, S.member(`new ${i}`, 0, 14)], target, 1);
     S.ask(crowd, [a, b], target, 125);
     const living = crowd.members().map((m) => m.id);
-    for (let i = 0; i < 125; i++) S.frame();
-    return { held: !!held, early, late: !!late, living, nobody: crowd.members().length };
+    const slow = S.handMade([[0, 12]]);
+    S.ask(slow, [a], target, 1);
+    let waited = 0;
+    for (; waited < 10 && !slow.pick(b, target); waited += 0.4) {
+      __G.time.frame++;
+      __G.time.t += 0.4;
+    }
+    return { held: !!held, early, late: !!late, living, slow: waited > 2 && waited < 3 };
   });
-  assert.deepEqual(r, { held: true, early: null, late: true, living: ["a", "b"], nobody: 0 });
+  assert.deepEqual(r, { held: true, early: null, late: true, living: ["a", "b"], slow: true });
   notes.push("a member that is silent for 2 s gives its point back, 200 passing members leave nothing behind");
+}
+
+async function pauses(page, notes) {
+  const r = await page.evaluate(() => {
+    const target = S.target(-13, -20);
+    const squad = S.squad();
+    const main = Array.from({ length: 6 }, (_, i) => S.member(i + 1, -30 + i * 4, i % 2 ? -5 : 5));
+    const flankers = [S.member(7, -6, -5), S.member(8, -2, 5)];
+    const ask = (frames) => {
+      for (let i = 0; i < frames; i++) {
+        S.frame();
+        main.forEach((m) => squad.pick(m, target));
+        flankers.forEach((m) => squad.flank(m, target));
+      }
+      return squad.members().map((m) => `${m.id} ${m.point && m.point.pos.toArray()}`);
+    };
+    const before = ask(24);
+    __G.time.t += 10;
+    const first = squad.pick(main[3], target);
+    const kept = squad.members().length;
+    const after = ask(24);
+    return { before, after, kept, first: !!first };
+  });
+  assert.equal(r.before.filter((m) => !m.endsWith("null")).length, 8, `not everyone holds a point: ${r.before}`);
+  assert.deepEqual([r.first, r.kept, r.after], [true, 8, r.before], "a pause of 10 s reshuffles the group");
+  notes.push("a pause of 10 s costs nobody its point");
 }
 
 async function fairRetries(page, notes) {
@@ -402,7 +434,7 @@ module.exports = {
       T.sim(2);
     });
     await page.evaluate(helpers);
-    for (const part of [onTheRange, eightMembers, flanking, targetsAbove, outOfReach, hallDoor, turnsAndDrops, sides, noFences, silentMembers, fairRetries, alreadyFlanking]) await part(page, notes);
+    for (const part of [onTheRange, eightMembers, flanking, targetsAbove, outOfReach, hallDoor, turnsAndDrops, sides, noFences, silentMembers, pauses, fairRetries, alreadyFlanking]) await part(page, notes);
     const [most, cover] = await page.evaluate(() => [S.most, __G.level.coverPoints.length]);
     assert.ok(cover <= 150, `the island has ${cover} cover points`);
     assert.ok(most > 0 && most <= 12, `a call made ${most} sight checks`);

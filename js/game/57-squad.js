@@ -9,6 +9,7 @@ const SLSquad = (() => {
     moved: 2,
     retry: 1,
     silent: 2,
+    pause: 0.5,
     crowd: { within: 6, cost: 8 },
     cost: { exposedSide: 40, closed: 20 },
     probe: { beside: 1.8, ahead: 4.2, padding: 0.5 },
@@ -34,6 +35,7 @@ const SLSquad = (() => {
     const failed = new Map();
     let turn = null;
     let retryAt = -Infinity;
+    let lastCall = time.t;
 
     const eyeMoved = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) >= SPEC.moved;
     const failedAt = (spot, { eye }) => {
@@ -42,6 +44,9 @@ const SLSquad = (() => {
     };
 
     function dropSilent() {
+      const gap = time.t - lastCall;
+      lastCall = time.t;
+      if (gap > SPEC.pause) for (const entry of known.values()) entry.heard += gap;
       for (const [id, { heard }] of known) if (time.t - heard > SPEC.silent) known.delete(id);
     }
 
