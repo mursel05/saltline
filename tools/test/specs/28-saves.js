@@ -140,7 +140,9 @@ module.exports = {
     }
     for (const raw of ["{not json", "null", "7"]) assert.deepEqual((await rerun(raw, probe)).unlocked, ["first-light"], `stored text ${raw}`);
 
+    await page.addInitScript((key) => (window.__stored = localStorage.getItem(key)), SAVE);
     const restart = async () => {
+      await page.waitForTimeout(1000);
       await reloadGame(page);
       return page.evaluate(readMenu);
     };
@@ -161,7 +163,8 @@ module.exports = {
     });
     assert.equal(earned, 300);
     const after = await restart();
-    assert.ok(after.best.includes("kennel-master"), "a new best time on a changed operation is deleted on restart");
+    const stored = await page.evaluate(() => window.__stored);
+    assert.ok(after.best.includes("kennel-master"), `a new best time on a changed operation is deleted on restart, stored at start ${stored}, after ${JSON.stringify(after)}`);
     assert.deepEqual([after.gunCredit, after.count, after.guns], [1, 4, gunsFor(5)]);
     assert.deepEqual(after.unlocked, stillUnlocked([...cut, "kennel-master"]));
 
