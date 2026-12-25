@@ -7,6 +7,10 @@ const SLFulmarLand = (() => {
   const SEABED = -5;
   const HIDDEN = -4;
   const BUMP = 0.3;
+  const HEADLAND_CELL = 0.25;
+  const WEDGE_GAP = 0.3;
+  const SLAB_THICKNESS = 0.3;
+  const SLAB_PROUD = 0.13;
   const WORKS = { minX: 0, maxX: 48, minZ: -12, maxZ: 20 };
   const SAND_FROM = 0.8;
   const PLAYER_RADIUS = 0.32;
@@ -158,7 +162,7 @@ const SLFulmarLand = (() => {
       const length = Math.hypot(bx - ax, bz - az);
       let normal = [(bz - az) / length, (ax - bx) / length];
       if (!onHeadland((ax + bx) / 2 + normal[0] * 0.1, (az + bz) / 2 + normal[1] * 0.1)) normal = normal.map((v) => -v);
-      return steps(0, 1, 1.2 / length)
+      return steps(0, 1, 0.9 / length)
         .slice(0, -1)
         .map((s) => ({ x: ax + (bx - ax) * s, z: az + (bz - az) * s, inward: normal, corner: s === 0 }));
     });
@@ -166,18 +170,18 @@ const SLFulmarLand = (() => {
 
   function headland(t, mesh) {
     const ring = headlandRing();
-    const levels = [SEABED, SEA_Y, 0, 1.8, 3.6, 5.4, 7.2, TOP];
-    const recess = (i, y, corner) => {
+    const levels = [SEABED, SEA_Y, 0, 1.2, 2.4, 3.6, 4.8, 6, 7.1, 8.1, TOP];
+    const recess = (i, y) => {
       if (y <= 0) return BUMP * jitter(i, y);
-      if (y === TOP) return 0.25 * jitter(i, y) + (corner ? 0.35 : 0);
-      return 0.1 + 0.95 * jitter(i, 7) + 0.5 * jitter(i, y) + (corner ? 0.4 : 0);
+      if (y === TOP) return -0.05 + 0.17 * jitter(i, y);
+      return (jitter(i, y) < 0.5 ? -0.12 : 0.19) + 0.08 * jitter(y, i + 7);
     };
     const rows = levels.map((y) =>
       ring.map(({ x, z, inward, corner }, i) => {
         const inner = y > 0 && y < TOP;
-        const depth = recess(i, y, corner);
-        const slide = inner && !corner ? 0.8 * (jitter(i + 3, y) - 0.5) : 0;
-        const lift = inner ? 1.4 * (jitter(y, i) - 0.5) : 0;
+        const depth = recess(i, y);
+        const slide = inner && !corner ? 0.6 * (jitter(i + 3, y) - 0.5) : 0;
+        const lift = inner ? 0.7 * (jitter(y, i) - 0.5) : 0;
         return [x + inward[0] * depth - inward[1] * slide, y + lift, z + inward[1] * depth + inward[0] * slide];
       }),
     );
@@ -190,10 +194,15 @@ const SLFulmarLand = (() => {
       face(mesh.of("island_grass"), [[centre[0], TOP, centre[1]], rows[levels.length - 1][i], rows[levels.length - 1][next]], [0, 1, 0]);
     });
     ring.forEach(({ x, z, inward, corner }, i) => {
-      if (corner || jitter(i, 11) > 0.4) return;
-      const radius = 0.7 + 0.8 * jitter(17, i);
-      const y = Math.min(0.4 + (TOP - 2) * jitter(i + 11, 5), TOP - 1.9 * radius);
-      rock(t, mesh.of("island_rock"), [x + inward[0] * radius * 1.15, y, z + inward[1] * radius * 1.15], radius, [1, 1.9, 1], i * 2.4);
+      if (corner) return;
+      for (const [band, from, to] of [[11, 0.2, 3.8], [17, 3.8, TOP]]) {
+        if (jitter(i, band) > 0.4) continue;
+        const radius = 0.6 + 0.8 * jitter(band, i);
+        const y = Math.min(from + (to - from) * jitter(i + band, 5), TOP - 1.9 * radius);
+        const depth = SLAB_THICKNESS * radius - SLAB_PROUD;
+        const facing = Math.atan2(inward[0], inward[1]);
+        rock(t, mesh.of("island_rock"), [x + inward[0] * depth, y, z + inward[1] * depth], radius, [1, 1.9, SLAB_THICKNESS], facing);
+      }
     });
   }
 
@@ -251,7 +260,7 @@ const SLFulmarLand = (() => {
         const height = Math.max(foot, ridgeHeight(x, z));
         return [0, 0.25, 0.5, 0.75, 1].map((s) => {
           const inner = s > 0 && s < 1;
-          const depth = inner ? 0.2 + 0.45 * jitter(Math.floor((x + z) / 3), 3) + 0.35 * jitter(x + z, s) : 0;
+          const depth = inner ? -0.2 + 0.6 * (0.6 * jitter(Math.floor((x + z) / 3), 3) + 0.4 * jitter(x + z, s)) : 0;
           const slide = inner ? 0.7 * (jitter(s, x + z) - 0.5) : 0;
           const rise = inner ? 0.18 * (jitter(x - z, s) - 0.5) : 0;
           return [x + inward[0] * depth + Math.abs(inward[1]) * slide, foot + (height - foot) * (s + rise), z + inward[1] * depth + Math.abs(inward[0]) * slide];
@@ -271,7 +280,7 @@ const SLFulmarLand = (() => {
       for (const [minX, minZ, maxX, maxZ] of areas) t.col(minX, bottom, minZ, maxX, top, maxZ, surface, options);
     };
     boxes(runs(guarded), 0, GUARD_TOP, invisible);
-    boxes(runs(onHeadland, 0.5), 0, TOP, {}, "dirt");
+    boxes(runs(onHeadland, HEADLAND_CELL), 0, TOP, {}, "dirt");
     const behind = runs(ridge);
     boxes(behind, 0, RIDGE_TOP);
     boxes(behind, RIDGE_TOP, GUARD_TOP, invisible);
@@ -324,16 +333,22 @@ const SLFulmarLand = (() => {
     }
   }
 
+  function runUnderContainer(x, z) {
+    const { low, along, length, width } = CONTAINER;
+    const [dx, dz] = [x - low[0], z - low[1]];
+    const run = dx * along[0] + dz * along[1];
+    const side = dz * along[0] - dx * along[1];
+    return run >= 0 && run <= length && Math.abs(side) <= width / 2 ? run : null;
+  }
+
   function footprint() {
-    const { low, along, length, width, lowTop, highTop } = CONTAINER;
+    const { low, length, width, lowTop, highTop } = CONTAINER;
     const span = length + width;
     const found = [];
     for (let column = Math.floor((low[0] - span) / CELL); column * CELL < low[0] + span; column++)
       for (let row = Math.floor((low[1] - span) / CELL); row * CELL < low[1] + span; row++) {
-        const [dx, dz] = [(column + 0.5) * CELL - low[0], (row + 0.5) * CELL - low[1]];
-        const run = dx * along[0] + dz * along[1];
-        const side = dz * along[0] - dx * along[1];
-        if (run >= 0 && run <= length && Math.abs(side) <= width / 2)
+        const run = runUnderContainer((column + 0.5) * CELL, (row + 0.5) * CELL);
+        if (run !== null)
           found.push([column * CELL, row * CELL, (column + 1) * CELL, (row + 1) * CELL, lowTop + ((highTop - lowTop) * run) / length]);
       }
     return found;
@@ -378,13 +393,26 @@ const SLFulmarLand = (() => {
     const shell = t.G.props.build("container20", { color: "teal", seed: 410, wear: 0.8, doors: 0 });
     shell.position.y = -height / 2;
     wreck.add(shell);
+    t.box("steel_rust", 6.04, 0.05, 2.4, 0, 0.025 - height / 2, 0, { parent: wreck });
     object.add(wreck);
     skid(t, object);
+    wreck.updateMatrix();
+    const down = new t.THREE.Vector3(0, -height / 2, 0).applyMatrix4(wreck.matrix);
+    const normal = new t.THREE.Vector3(0, 1, 0).applyQuaternion(wreck.quaternion);
+    const bottomAt = (x, z) => Math.max(0, down.y - (normal.x * (x - down.x) + normal.z * (z - down.z)) / normal.y);
+    const raised = (x, z) => runUnderContainer(x, z) !== null && bottomAt(x, z) > WEDGE_GAP;
+    const collide = () => [
+      ...footprint().map(([minX, minZ, maxX, maxZ, top]) => t.col(minX, bottomAt((minX + maxX) / 2, (minZ + maxZ) / 2), minZ, maxX, top, maxZ, "metal")),
+      ...runs(raised, CELL).map(([minX, minZ, maxX, maxZ]) => {
+        const top = Math.max(...[minX, maxX].flatMap((x) => [minZ, maxZ].map((z) => bottomAt(x, z))));
+        return t.col(minX, 0, minZ, maxX, top, maxZ, "metal", { playerOnly: true, noNav: true });
+      }),
+    ];
     let boxes = [];
     const set = (on) => {
       if (on === object.visible) return;
       object.visible = on;
-      if (on) boxes = footprint().map(([minX, minZ, maxX, maxZ, top]) => t.col(minX, 0, minZ, maxX, top, maxZ, "metal"));
+      if (on) boxes = collide();
       else boxes.forEach((box) => t.G.physics.removeBox(box));
     };
     return { object, set };

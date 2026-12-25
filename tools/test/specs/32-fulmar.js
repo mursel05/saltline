@@ -685,6 +685,127 @@ const rocks = () => {
   return { checked, sticking: sticking.slice(0, 6), boulders: boulders.length };
 };
 
+const hollows = () => {
+  const G = __G;
+  const { THREE } = G;
+  const { HEADLAND, TOP, LANDING, onHeadland, reach } = SLFulmar;
+  const rock = [];
+  const roofs = [];
+  G.level.root.updateMatrixWorld(true);
+  G.level.root.traverse((o) => {
+    if (o.isMesh && o.material.name === "island_rock") rock.push(o);
+    if (o.isMesh && o.material.name === "island_grass") roofs.push(o);
+  });
+  const box = (b) => new THREE.Box3(b.min.clone(), b.max.clone());
+  const headland = G.physics.boxes.filter((b) => !b.playerOnly && b.surface === "dirt" && b.max.y === TOP).map(box);
+  const ridge = G.physics.boxes.filter((b) => !b.playerOnly && b.surface === "concrete" && b.min.y === 0 && b.max.y === 5).map(box);
+  const ray = new THREE.Raycaster();
+  const stopped = (boxes) => {
+    const point = new THREE.Vector3();
+    return Math.min(...boxes.map((b) => (ray.ray.intersectBox(b, point) ? point.distanceTo(ray.ray.origin) : Infinity)));
+  };
+  const worst = { headland: { by: -Infinity }, ridge: { by: -Infinity }, grass: { by: 0 } };
+  const tried = { headland: 0, ridge: 0, grass: 0 };
+  const note = (name, by, where) => {
+    tried[name]++;
+    if (by > worst[name].by) worst[name] = { by: +by.toFixed(2), where };
+  };
+  const probe = (name, boxes, x, z, nx, nz, y) => {
+    const direction = new THREE.Vector3(-nx, 0, -nz);
+    ray.set(new THREE.Vector3(x + nx * 3, y, z + nz * 3), direction);
+    ray.far = 8;
+    const solid = stopped(boxes);
+    if (solid === Infinity) return;
+    const [hit] = ray.intersectObjects(rock);
+    note(name, (hit ? hit.distance : Infinity) - solid, `${x.toFixed(1)} ${y} ${z.toFixed(1)}`);
+  };
+  const lip = (x, z, nx, nz) => {
+    ray.set(new THREE.Vector3(x + nx * 3, TOP - 0.1, z + nz * 3), new THREE.Vector3(-nx, 0, -nz));
+    ray.far = 8;
+    const solid = stopped(headland);
+    if (solid === Infinity) return;
+    const [ex, ez] = [x + nx * (3 - solid), z + nz * (3 - solid)];
+    let inside = 0;
+    for (; inside < 2; inside += 0.05) {
+      const [px, pz] = [ex - nx * inside, ez - nz * inside];
+      if (px > LANDING.minX && px < LANDING.maxX && pz > LANDING.minZ && pz < LANDING.maxZ) break;
+      ray.set(new THREE.Vector3(px, TOP + 3, pz), new THREE.Vector3(0, -1, 0));
+      ray.far = 3.1;
+      if (ray.intersectObjects(roofs).length) break;
+    }
+    note("grass", inside, `${x.toFixed(1)} ${z.toFixed(1)}`);
+  };
+  const outwards = HEADLAND.map(([ax, az], i) => {
+    const [bx, bz] = HEADLAND[(i + 1) % HEADLAND.length];
+    const length = Math.hypot(bx - ax, bz - az);
+    let normal = [(bz - az) / length, (ax - bx) / length];
+    if (onHeadland((ax + bx) / 2 + normal[0] * 0.1, (az + bz) / 2 + normal[1] * 0.1)) normal = normal.map((v) => -v);
+    return { ax, az, bx, bz, length, normal };
+  });
+  outwards.forEach(({ ax, az, bx, bz, length, normal: [nx, nz] }, i) => {
+    const before = outwards[(i + outwards.length - 1) % outwards.length].normal;
+    const mitre = [nx + before[0], nz + before[1]].map((v) => v / Math.hypot(nx + before[0], nz + before[1]));
+    const points = [[ax, az, ...mitre]];
+    for (let along = 0.4; along < length; along += 0.4) points.push([ax + ((bx - ax) * along) / length, az + ((bz - az) * along) / length, nx, nz]);
+    for (const [x, z, dx, dz] of points) {
+      if (z < -29.6 || (dz < 0.5 && Math.abs(dx) < 0.5)) continue;
+      for (const y of [0.5, 1.3, 2.5, 4, 6, 8, 8.8]) probe("headland", headland, x, z, dx, dz, y);
+      lip(x, z, dx, dz);
+    }
+  });
+  for (let x = -37; x < 40; x += 0.3) if (reach(x, -30) <= 0.83 && !onHeadland(x, -30.1)) for (const y of [0.5, 1.3, 2.5, 3.5, 4.5]) probe("ridge", ridge, x, -30, 0, 1, y);
+  return { tried, worst };
+};
+
+const wedge = () => {
+  const G = __G;
+  const { THREE } = G;
+  const { CONTAINER } = SLFulmar;
+  const { physics } = G;
+  const { low, along, width } = CONTAINER;
+  const at = (run, side) => [low[0] + along[0] * run - along[1] * side, low[1] + along[1] * run + along[0] * side];
+  const across = new THREE.Vector3(-along[1], 0, along[0]);
+  const before = new Set(physics.boxes);
+  const grid = () => (physics.nav.isWalkable(0, 0), physics.nav._grid().blocked.join(""));
+  const clear = grid();
+  G.level.climb.set(true);
+  G.level.root.updateMatrixWorld(true);
+  const added = physics.boxes.filter((b) => !before.has(b));
+  const [x, z] = at(4.9, -2);
+  const fire = (y) => physics.raycast(new THREE.Vector3(x, y, z), across, 3.2);
+  const under = fire(0.25);
+  const side = fire(2.5);
+  const wreck = G.level.climb.object.children[0];
+  const up = new THREE.Raycaster();
+  let worst = 0;
+  let raised = 0;
+  for (const b of added.filter((b) => !b.playerOnly)) {
+    const [cx, cz] = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2];
+    if ((cx - low[0]) * along[0] + (cz - low[1]) * along[1] < CONTAINER.length / 2) continue;
+    up.set(new THREE.Vector3(cx, -5, cz), new THREE.Vector3(0, 1, 0));
+    const [hit] = up.intersectObject(wreck, true);
+    const drawn = hit ? Math.max(0, hit.point.y) : 0;
+    if (drawn > 0.3) raised++;
+    worst = Math.max(worst, Math.abs(b.min.y - drawn));
+  }
+  const walkable = physics.nav.isWalkable(...at(4.9, 0));
+  const [px, pz] = at(4.9, -2.2);
+  T.place(px, 0, pz);
+  const [end] = T.stride([at(4.9, 0)], { secs: 2 });
+  const stoppedAt = (end.z - low[1]) * along[0] - (end.x - low[0]) * along[1];
+  G.level.climb.set(false);
+  return {
+    under: under && `${under.surface} at ${under.dist.toFixed(2)}`,
+    side: side && [side.surface, +side.dist.toFixed(2)],
+    raised,
+    worst: +worst.toFixed(2),
+    walkable,
+    stoppedOutside: stoppedAt < -width / 2,
+    wedges: added.filter((b) => b.playerOnly).length,
+    asBefore: [physics.boxes.length === before.size, grid() === clear],
+  };
+};
+
 async function walking(browser, params) {
   const { page, errors } = await openGame(browser, { params: { walk: "island", ...params }, viewport });
   await page.evaluate(async () => {
@@ -700,11 +821,21 @@ async function climbsToTheMast(browser) {
   assert.ok(cliffs.checked > 1000, `only ${cliffs.checked} rock points were checked`);
   assert.deepEqual(cliffs.sticking, [], "rock can be walked into");
   assert.ok(cliffs.boulders >= 4, `only ${cliffs.boulders} boulders lie at the foot of the ridge`);
+  const { tried, worst } = await page.evaluate(hollows);
+  assert.ok(tried.headland > 300 && tried.ridge > 500 && tried.grass > 40, `too few rays: ${JSON.stringify(tried)}`);
+  assert.ok(worst.headland.by <= 0.45 && worst.ridge.by <= 0.45, `the drawn rock is behind its collision: ${JSON.stringify(worst)}`);
+  assert.ok(worst.grass.by <= 0.35, `the grass stops short of the edge: ${JSON.stringify(worst.grass)}`);
+  const below = await page.evaluate(wedge);
+  assert.equal(below.under, null, "a shot under the raised end is stopped in the air");
+  assert.ok(below.side && below.side[0] === "metal" && below.side[1] > 0.5 && below.side[1] < 1.2, `a shot at the side of the container: ${below.side}`);
+  assert.ok(below.raised >= 3 && below.worst <= 0.3, `the collision does not start at the drawn bottom: ${JSON.stringify(below)}`);
+  assert.ok(!below.walkable && below.stoppedOutside && below.wedges > 0, `the space under the container is open: ${JSON.stringify(below)}`);
+  assert.deepEqual(below.asBefore, [true, true], "boxes or walkable grid differ after the container left");
   const without = await page.evaluate(standing);
   assert.ok(without.reached > 10000, `only ${without.reached} standing places were reached`);
   assert.deepEqual(without.high, [], "there is another way up");
   const { added, moreTris, asBefore, late, under, cliff } = await page.evaluate(appearing);
-  assert.equal(added, 53, "the container adds its boxes once");
+  assert.ok(added > 53 && added <= 63, `the container adds its boxes once: ${added}`);
   assert.ok(moreTris > 0, "nothing new is drawn with the container");
   assert.deepEqual(asBefore, [true, true, true], "boxes, walkable grid or triangles differ after the container left");
   assert.equal(late, 0, "a shader was compiled when the container appeared");
@@ -728,14 +859,14 @@ async function climbsToTheMast(browser) {
     await __G.game.start({ skipIntro: true, mode: "mission" });
     return shown - __G.physics.boxes.length;
   });
-  assert.equal(again, 53, "a new run keeps the container");
+  assert.equal(again, added, "a new run keeps the container");
   assert.deepEqual(errors, []);
   await page.close();
   const asked = await walking(browser, { climb: "1" });
   assert.ok(await asked.page.evaluate(() => !__G.physics.nav.isWalkable(31.5, -18.5)), "climb=1 does not show the container");
   assert.deepEqual(asked.errors, []);
   await asked.page.close();
-  return `climb: ${on.first.toFixed(2)} m, then ${on.second.toFixed(2)} m up and ${on.across.toFixed(2)} m across; ${tris} triangles, ${boxes} boxes with the container`;
+  return `drawn behind collision at most ${worst.headland.by} m on the headland, ${worst.ridge.by} m on the ridge, grass ${worst.grass.by} m short\n    climb: ${on.first.toFixed(2)} m, then ${on.second.toFixed(2)} m up and ${on.across.toFixed(2)} m across; ${tris} triangles, ${boxes} boxes with the container`;
 }
 
 async function ignoresAnUnknownPlace(browser) {
