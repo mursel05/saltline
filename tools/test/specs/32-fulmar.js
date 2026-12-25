@@ -655,6 +655,36 @@ const fallSouth = ([x, z]) => {
   return { lost: 100 - health, y: end.y, walked: Math.hypot(on.x - end.x, on.z - end.z) };
 };
 
+const rocks = () => {
+  const G = __G;
+  const { THREE } = G;
+  const { reach } = SLFulmar;
+  const boxes = G.physics.boxes.filter((b) => !b.bulletOnly);
+  const outside = (x, y, z) =>
+    Math.min(...boxes.filter((b) => b.max.y >= y - 0.3 && b.min.y <= y).map((b) => Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z))));
+  const point = new THREE.Vector3();
+  const sticking = [];
+  let checked = 0;
+  G.level.root.traverse((o) => {
+    if (!o.isMesh || o.material.name !== "island_rock") return;
+    const { position } = o.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const { x, y, z } = point.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
+      if (y < 0.3 || y > 9 || reach(x, z) > 0.85) continue;
+      checked++;
+      const by = outside(x, y, z);
+      if (by > 0.3) sticking.push(`${x.toFixed(1)} ${y.toFixed(1)} ${z.toFixed(1)}: ${by.toFixed(2)} m`);
+    }
+  });
+  const inland = new THREE.Vector3(0, 0, -1);
+  const boulders = [];
+  for (let x = -37; x < -1; x += 0.5) {
+    const hit = G.physics.raycast(new THREE.Vector3(x, 0.4, -28.7), inland, 2);
+    if (hit && hit.point.z > -29.4 && !(boulders.length && x - boulders[boulders.length - 1] < 2)) boulders.push(x);
+  }
+  return { checked, sticking: sticking.slice(0, 6), boulders: boulders.length };
+};
+
 async function walking(browser, params) {
   const { page, errors } = await openGame(browser, { params: { walk: "island", ...params }, viewport });
   await page.evaluate(async () => {
@@ -666,6 +696,10 @@ async function walking(browser, params) {
 
 async function climbsToTheMast(browser) {
   const { page, errors } = await walking(browser);
+  const cliffs = await page.evaluate(rocks);
+  assert.ok(cliffs.checked > 1000, `only ${cliffs.checked} rock points were checked`);
+  assert.deepEqual(cliffs.sticking, [], "rock can be walked into");
+  assert.ok(cliffs.boulders >= 4, `only ${cliffs.boulders} boulders lie at the foot of the ridge`);
   const without = await page.evaluate(standing);
   assert.ok(without.reached > 10000, `only ${without.reached} standing places were reached`);
   assert.deepEqual(without.high, [], "there is another way up");

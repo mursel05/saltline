@@ -13,6 +13,23 @@ const SLFulmarLand = (() => {
   const REACHABLE = 0.5 - PLAYER_RADIUS;
   const CORNERS = [-REACHABLE, REACHABLE].flatMap((dx) => [-REACHABLE, REACHABLE].map((dz) => [dx, dz]));
   const NEIGHBOURS = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => [dx, dz]));
+  const BOULDERS = [
+    [-35, -29.4, 0.9],
+    [-30.5, -29.6, 0.65],
+    [-22.5, -29.5, 1.05],
+    [-15.5, -29.6, 0.7],
+    [-9, -29.4, 0.95],
+    [-2.5, -29.6, 0.8],
+    [2.5, -29.5, 1],
+    [12, -29.4, 0.9],
+    [12.2, -25.6, 1],
+    [15.4, -22.3, 0.8],
+    [27.6, -20.8, 0.6],
+    [31.8, -22.2, 0.75],
+    [34, -26.5, 1],
+    [34.3, -29.6, 1.05],
+  ];
+  const RIDGE_ROCKS_TO = 16;
   const RAIL = 0.95;
   const BROKEN_NORTH_STEPS = 2;
   const STAIR_POSTS = [
@@ -141,20 +158,27 @@ const SLFulmarLand = (() => {
       const length = Math.hypot(bx - ax, bz - az);
       let normal = [(bz - az) / length, (ax - bx) / length];
       if (!onHeadland((ax + bx) / 2 + normal[0] * 0.1, (az + bz) / 2 + normal[1] * 0.1)) normal = normal.map((v) => -v);
-      return steps(0, 1, 1.5 / length)
+      return steps(0, 1, 1.2 / length)
         .slice(0, -1)
-        .map((s) => ({ x: ax + (bx - ax) * s, z: az + (bz - az) * s, inward: normal }));
+        .map((s) => ({ x: ax + (bx - ax) * s, z: az + (bz - az) * s, inward: normal, corner: s === 0 }));
     });
   }
 
-  function headland(mesh) {
+  function headland(t, mesh) {
     const ring = headlandRing();
     const levels = [SEABED, SEA_Y, 0, 1.8, 3.6, 5.4, 7.2, TOP];
+    const recess = (i, y, corner) => {
+      if (y <= 0) return BUMP * jitter(i, y);
+      if (y === TOP) return 0.25 * jitter(i, y) + (corner ? 0.35 : 0);
+      return 0.1 + 0.95 * jitter(i, 7) + 0.5 * jitter(i, y) + (corner ? 0.4 : 0);
+    };
     const rows = levels.map((y) =>
-      ring.map(({ x, z, inward }, i) => {
-        const depth = y === TOP ? 0 : BUMP * jitter(i, y);
-        const lift = y > 0 && y < TOP ? 1.2 * (jitter(y, i) - 0.5) : 0;
-        return [x + inward[0] * depth, y + lift, z + inward[1] * depth];
+      ring.map(({ x, z, inward, corner }, i) => {
+        const inner = y > 0 && y < TOP;
+        const depth = recess(i, y, corner);
+        const slide = inner && !corner ? 0.8 * (jitter(i + 3, y) - 0.5) : 0;
+        const lift = inner ? 1.4 * (jitter(y, i) - 0.5) : 0;
+        return [x + inward[0] * depth - inward[1] * slide, y + lift, z + inward[1] * depth + inward[0] * slide];
       }),
     );
     const centre = [0, 1].map((k) => HEADLAND.reduce((sum, p) => sum + p[k], 0) / HEADLAND.length);
@@ -165,6 +189,49 @@ const SLFulmarLand = (() => {
         rockQuad(mesh.of("island_rock"), rows[level - 1][i], rows[level - 1][next], rows[level][next], rows[level][i], out, [i, level]);
       face(mesh.of("island_grass"), [[centre[0], TOP, centre[1]], rows[levels.length - 1][i], rows[levels.length - 1][next]], [0, 1, 0]);
     });
+    ring.forEach(({ x, z, inward, corner }, i) => {
+      if (corner || jitter(i, 11) > 0.4) return;
+      const radius = 0.7 + 0.8 * jitter(17, i);
+      const y = Math.min(0.4 + (TOP - 2) * jitter(i + 11, 5), TOP - 1.9 * radius);
+      rock(t, mesh.of("island_rock"), [x + inward[0] * radius * 1.15, y, z + inward[1] * radius * 1.15], radius, [1, 1.9, 1], i * 2.4);
+    });
+  }
+
+  function rock(t, sheet, centre, radius, scale, yaw) {
+    const geometry = new t.THREE.IcosahedronGeometry(radius, 0);
+    const { array } = geometry.attributes.position;
+    for (let i = 0; i < array.length; i += 3) {
+      const [x, y, z] = [array[i], array[i + 1], array[i + 2]].map((v) => Math.round((v / radius) * 1000));
+      const reachOut = 0.65 + 0.35 * jitter(x + yaw, y * 0.37 + z * 0.71);
+      for (let axis = 0; axis < 3; axis++) array[i + axis] *= reachOut;
+    }
+    geometry.scale(...scale);
+    geometry.rotateY(yaw);
+    geometry.translate(...centre);
+    for (let i = 0; i < array.length; i += 9) {
+      const corners = [0, 3, 6].map((k) => [array[i + k], array[i + k + 1], array[i + k + 2]]);
+      const outwards = centre.map((v, axis) => (corners[0][axis] + corners[1][axis] + corners[2][axis]) / 3 - v);
+      face(sheet, corners, outwards);
+    }
+    geometry.dispose();
+  }
+
+  function ridgeRocks(t, mesh) {
+    const sheet = mesh.of("island_rock");
+    for (let x = RIDGE.west + 1; x < RIDGE_ROCKS_TO; x += 2.3) {
+      const radius = 0.8 + 0.8 * jitter(x, 23);
+      rock(t, sheet, [x, 0.6 + 2.4 * jitter(x, 29), RIDGE_FACE - radius * 0.9], radius, [1, 1.7, 0.9], x * 3.1);
+      const crest = 0.5 + 0.55 * jitter(x, 31);
+      rock(t, sheet, [x + 0.8, 6.3 - 1.1 * crest, RIDGE_FACE - 0.6 - crest - jitter(x, 37)], crest, [1.2, 1, 1], x * 1.7);
+    }
+  }
+
+  function boulders(t, mesh) {
+    for (const [x, z, radius] of BOULDERS) {
+      rock(t, mesh.of("island_rock"), [x, 0.2 * radius, z], radius, [1, 0.75, 1], x + z);
+      const half = 0.72 * radius;
+      t.col(x - half, 0, z - half, x + half, Math.min(1, 0.85 * radius), z + half, "concrete");
+    }
   }
 
   function cliffs(mesh) {
@@ -184,7 +251,7 @@ const SLFulmarLand = (() => {
         const height = Math.max(foot, ridgeHeight(x, z));
         return [0, 0.25, 0.5, 0.75, 1].map((s) => {
           const inner = s > 0 && s < 1;
-          const depth = inner ? BUMP * jitter(x + z, s) : 0;
+          const depth = inner ? 0.2 + 0.45 * jitter(Math.floor((x + z) / 3), 3) + 0.35 * jitter(x + z, s) : 0;
           const slide = inner ? 0.7 * (jitter(s, x + z) - 0.5) : 0;
           const rise = inner ? 0.18 * (jitter(x - z, s) - 0.5) : 0;
           return [x + inward[0] * depth + Math.abs(inward[1]) * slide, foot + (height - foot) * (s + rise), z + inward[1] * depth + Math.abs(inward[0]) * slide];
@@ -326,8 +393,10 @@ const SLFulmarLand = (() => {
   function build(t) {
     const mesh = sheets(t);
     ground(mesh);
-    headland(mesh);
+    headland(t, mesh);
     cliffs(mesh);
+    ridgeRocks(t, mesh);
+    boulders(t, mesh);
     mesh.commit();
     collision(t);
     stairs(t);
