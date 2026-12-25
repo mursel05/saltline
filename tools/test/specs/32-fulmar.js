@@ -75,7 +75,7 @@ const rim = () => {
 };
 
 const cliffFoot = () =>
-  [-13, 0].map((x) => {
+  [6, 9].map((x) => {
     T.place(x, 0, -27);
     const [end] = T.stride([[x, -60]], { sprint: true, jump: true, secs: 2 });
     return { x, y: end.y, z: end.z, low: end.low };
@@ -103,7 +103,7 @@ const drawn = () => {
   const ray = new THREE.Raycaster();
   const visible = (x, z) => {
     ray.set(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0));
-    const [hit] = ray.intersectObject(G.level.root, true);
+    const hit = ray.intersectObject(G.level.root, true).find((h) => /^(island_|wood_)/.test(h.object.material.name));
     return hit ? hit.point.y : -Infinity;
   };
   const wrong = [];
@@ -112,7 +112,7 @@ const drawn = () => {
     for (let z = -37.3; z < 38; z += 2) {
       const floor = G.physics.groundHeight(x, z, 20);
       const around = [[-0.6, 0], [0.6, 0], [0, -0.6], [0, 0.6]].map(([dx, dz]) => G.physics.groundHeight(x + dx, z + dz, 20));
-      if (floor < 0 || around.some((y) => y !== floor)) continue;
+      if (![0, 5, 9].includes(floor) || (floor === 5 && !SLFulmar.ridge(x, z)) || around.some((y) => y !== floor)) continue;
       checked++;
       const y = visible(x, z);
       const ok = floor === 5 ? y >= 5 && y <= 6.5 : Math.abs(y - floor) < 0.05;
@@ -141,10 +141,11 @@ const shots = () => {
   let lowest = 0;
   for (const degrees of [30, 90, 140]) {
     const stand = at(degrees, 0.85);
+    const inland = at(degrees, 0.82);
     for (const r of [0.9, 0.94]) {
       const [x, z] = at(degrees, r);
       const target = [x, drawnAt(x, z), z];
-      const origins = [new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(stand[0], 1.6, stand[1]), new THREE.Vector3(x, 3, z)];
+      const origins = [new THREE.Vector3(inland[0], 1.6, inland[1]), new THREE.Vector3(stand[0], 1.6, stand[1]), new THREE.Vector3(x, 3, z)];
       for (const from of origins) {
         const hit = fire(from, target);
         const gap = hit ? Math.abs(hit.point.y - drawnAt(hit.point.x, hit.point.z)) : Infinity;
@@ -195,7 +196,7 @@ const beachThrows = () => {
   const down = new THREE.Raycaster();
   const drawnAt = (x, z) => {
     down.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
-    const [hit] = down.intersectObject(G.level.root, true);
+    const hit = down.intersectObject(G.level.root, true).find((h) => h.object.material.name.startsWith("island_"));
     return hit ? hit.point.y : -Infinity;
   };
   const booms = [];
@@ -210,7 +211,7 @@ const beachThrows = () => {
   const water = [];
   for (let z = 13.6; z <= 16.4; z += 0.4) {
     SLThrow.refill();
-    T.place(0, 0, z);
+    T.place(7.5, 0, z);
     G.player.yaw = Math.PI;
     G.player.pitch = 0;
     T.sim(20);
@@ -244,7 +245,7 @@ const beachInView = () => {
     for (const [r, sandy] of [[0.77, false], [0.82, true], [0.86, true]]) {
       const radius = r / reach(Math.cos(a), Math.sin(a));
       down.set(new THREE.Vector3(Math.cos(a) * radius, 20, Math.sin(a) * radius), new THREE.Vector3(0, -1, 0));
-      const [hit] = down.intersectObject(G.level.root, true);
+      const hit = down.intersectObject(G.level.root, true).find((h) => h.object.material.name.startsWith("island_"));
       const name = hit && hit.object.material.name;
       if ((name === "island_sand") !== sandy || Math.abs(hit.point.y) > 0.01)
         wrong.push(`${degrees} degrees, reach ${r}: ${name} at ${hit && hit.point.y.toFixed(2)}`);
@@ -259,7 +260,7 @@ const beachSmoke = () => {
   const down = new THREE.Raycaster();
   const drawnAt = (x, z) => {
     down.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
-    const [hit] = down.intersectObject(G.level.root, true);
+    const hit = down.intersectObject(G.level.root, true).find((h) => h.object.material.name.startsWith("island_"));
     return hit ? hit.point.y : -Infinity;
   };
   const frame = () => {
@@ -269,7 +270,7 @@ const beachSmoke = () => {
   };
   const press = (type) => dispatchEvent(new KeyboardEvent(type, { code: "KeyH", key: "KeyH" }));
   const landed = [];
-  for (const z of [6, 20.5, 22]) {
+  for (const z of [20.5, 22]) {
     SLThrow.reset();
     T.place(7.5, 0, z);
     G.player.yaw = Math.PI;
@@ -285,6 +286,124 @@ const beachSmoke = () => {
     landed.push({ from: z, y, z: at, drawn: drawnAt(x, at) });
   }
   return landed;
+};
+
+const TOUR_PAIRS = ["jetty works", "jetty cliff"];
+
+const routes = (extra) => {
+  const G = __G;
+  const V = G.THREE.Vector3;
+  const nav = G.physics.nav;
+  const { SPOTS } = SLFulmar;
+  const names = Object.keys(SPOTS);
+  const pairs = [...names.slice(1).map((name, i) => [names[i], name]), ...extra.map((pair) => pair.split(" "))];
+  return pairs
+    .filter(([a, b]) => {
+      const [from, to] = [a, b].map((n) => new V(SPOTS[n][0], 0, SPOTS[n][1]));
+      const path = nav.isWalkable(from.x, from.z) && nav.isWalkable(to.x, to.z) && nav.findPath(from, to);
+      return !path || !path.length || path[path.length - 1].distanceTo(to) > 0.01;
+    })
+    .map((pair) => pair.join(" to "));
+};
+
+const houndTour = (names) => {
+  const G = __G;
+  const V = G.THREE.Vector3;
+  const stops = names.map((n) => new V(SLFulmar.SPOTS[n][0], 0, SLFulmar.SPOTS[n][1]));
+  T.place(-57, 0, 5);
+  G.enemies.clear();
+  const hound = G.enemies.spawn("hound", stops[0].clone(), { passive: true, patrolLine: stops });
+  const dropped = [];
+  let reached = 0;
+  for (let i = 0; i < 4000 && reached < stops.length - 1; i++) {
+    const heading = hound.hasGoal;
+    G.enemies.update(0.05);
+    if (!heading || hound.hasGoal) continue;
+    reached = hound.patrolI;
+    const goal = stops[reached];
+    Math.hypot(goal.x - hound.pos.x, goal.z - hound.pos.z) > 0.6 && dropped.push(`${names[reached]} at ${hound.pos.x.toFixed(1)} ${hound.pos.z.toFixed(1)}`);
+  }
+  G.enemies.clear();
+  return { reached, dropped };
+};
+
+const doors = () => {
+  const entries = {
+    "first hut": [[-29, 2], [-29, -2]],
+    "west hut": [[-24, 10], [-28, 10]],
+    "generator house, west": [[-5, 24], [1, 24]],
+    "generator house, east": [[7.5, 24], [1, 24]],
+    "hall, south": [[15, 10.5], [15, 4.5]],
+    "hall, west": [[-2, -1], [3, -1]],
+    "hall, east": [[31, -3], [27.6, -3]],
+  };
+  return Object.entries(entries)
+    .filter(([, [from, to]]) => {
+      T.place(from[0], 0, from[1]);
+      const [end] = T.stride([to], { secs: 4 });
+      return !end.there;
+    })
+    .map(([name]) => `${name}: stopped at ${__G.player.pos.x.toFixed(2)} ${__G.player.pos.z.toFixed(2)}`);
+};
+
+const inside = () => {
+  const { level, physics } = __G;
+  const V = __G.THREE.Vector3;
+  const lights = [];
+  level.root.traverse((o) => o.isPointLight && lights.push({ distance: o.distance, shadow: o.castShadow }));
+  const holds = (box, x, z) => x > box.min.x && x < box.max.x && z > box.min.z && z < box.max.z;
+  const free = (p) => !physics.boxes.some((b) => !b.playerOnly && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
+  const [wx, wz] = SLFulmar.SPOTS.works;
+  const stuck = level.enemySpawns
+    .filter(({ type, pos }) =>
+      type === "ground" ? !physics.nav.isWalkable(pos.x, pos.z) || !(physics.nav.findPath(pos, new V(wx, 0, wz)) || []).length : !free(pos),
+    )
+    .map(({ type, pos }) => `${type} at ${pos.x} ${pos.z}`);
+  return {
+    interiors: level.interiorBoxes.map((box) => holds(box, 15, -1)),
+    shelters: [[-29, -2], [-28, 10], [1, 24]].map(([x, z]) => level.shelters.filter((box) => holds(box, x, z)).length),
+    shelterCount: level.shelters.length,
+    lights,
+    stuck,
+    ground: level.enemySpawns.filter((s) => s.type === "ground").length,
+    air: level.enemySpawns.filter((s) => s.type === "air").length,
+    cover: level.coverPoints.filter((c) => physics.nav.isWalkable(c.x, c.z)).length,
+    shots: level.cinematicPath.length,
+  };
+};
+
+const narrowLanes = () => {
+  const G = __G;
+  const STEP = 0.1;
+  const RADIUS = 0.699;
+  const { grid } = SLFulmar.shape;
+  const [x0, z0] = [Math.round(grid.minX / STEP), Math.round(grid.minZ / STEP)];
+  const columns = Math.round(grid.maxX / STEP) - x0 + 1;
+  const rows = Math.round(grid.maxZ / STEP) - z0 + 1;
+  const taken = new Uint8Array(columns * rows);
+  for (const b of G.physics.boxes) {
+    if (b.bulletOnly || b.max.y <= 0.42 || b.min.y >= 1.7) continue;
+    for (let i = Math.floor((b.min.x - RADIUS) / STEP) - x0; i <= Math.ceil((b.max.x + RADIUS) / STEP) - x0; i++)
+      for (let k = Math.floor((b.min.z - RADIUS) / STEP) - z0; k <= Math.ceil((b.max.z + RADIUS) / STEP) - z0; k++) {
+        if (i < 0 || k < 0 || i >= columns || k >= rows) continue;
+        const [x, z] = [(i + x0) * STEP, (k + z0) * STEP];
+        if (Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z)) < RADIUS) taken[i * rows + k] = 1;
+      }
+  }
+  const cell = ([x, z]) => (Math.round(x / STEP) - x0) * rows + Math.round(z / STEP) - z0;
+  const spots = Object.entries(SLFulmar.SPOTS);
+  const todo = [cell(spots[0][1])];
+  const seen = new Uint8Array(columns * rows);
+  seen[todo[0]] = 1;
+  while (todo.length) {
+    const k = todo.pop();
+    for (const next of [k + rows, k - rows, k + 1, k - 1])
+      if (next >= 0 && next < seen.length && !seen[next] && !taken[next]) {
+        seen[next] = 1;
+        todo.push(next);
+      }
+  }
+  return spots.filter(([, at]) => !seen[cell(at)]).map(([name]) => name);
 };
 
 const budget = () => {
@@ -341,6 +460,29 @@ async function keepsThePlayerAshore(browser) {
   return `${tris} triangles, ${boxes} boxes`;
 }
 
+async function hasPlaces(browser) {
+  const { page, errors } = await openGame(browser, { params: { walk: "island" }, viewport });
+  await page.evaluate(async () => {
+    await __G.game.start({ skipIntro: true, mode: "mission" });
+    T.sim(20);
+  });
+  const built = await page.evaluate(inside);
+  assert.deepEqual(built.interiors, [true], "the hall is not the only indoor space");
+  assert.deepEqual([built.shelterCount, built.shelters], [3, [1, 1, 1]], "the open huts and the generator house do not keep the rain off");
+  assert.deepEqual(built.lights, Array(4).fill({ distance: 13, shadow: false }));
+  assert.deepEqual(built.stuck, [], "enemies would start in a wall or a dead end");
+  assert.ok(built.ground >= 20 && built.air >= 9, `too few spawns: ${built.ground} ground, ${built.air} air`);
+  assert.ok(built.cover >= 30, `only ${built.cover} cover points`);
+  assert.equal(built.shots, 7);
+  assert.deepEqual(await page.evaluate(routes, TOUR_PAIRS), [], "enemies have no path between places");
+  assert.deepEqual(await page.evaluate(narrowLanes), [], "no lane of 1.4 m leads to these places");
+  assert.deepEqual(await page.evaluate(doors), [], "the player cannot walk in");
+  const tour = await page.evaluate(houndTour, ["jetty", "village", "hall", "works"]);
+  assert.deepEqual(tour, { reached: 3, dropped: [] }, "a hound cannot walk the island");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function ignoresAnUnknownPlace(browser) {
   const { page, errors } = await openGame(browser, { params: { walk: "nonsense" }, viewport });
   const started = await page.evaluate(async () => {
@@ -358,6 +500,7 @@ module.exports = {
   name: "fulmar",
   async run(browser) {
     await walksTheIsland(browser);
+    await hasPlaces(browser);
     const notes = await keepsThePlayerAshore(browser);
     await ignoresAnUnknownPlace(browser);
     return [notes];

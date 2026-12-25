@@ -1,5 +1,5 @@
 const SLFulmarLand = (() => {
-  const { HEADLAND, JETTY, TOP, RIDGE, SPAN, SEA_Y, reach, smooth, shoreHeight, onHeadland, groundAt, ridge, runs } = SLFulmar;
+  const { HEADLAND, TOP, RIDGE, SPAN, SEA_Y, reach, smooth, shoreHeight, onHeadland, groundAt, ridge, runs } = SLFulmar;
   const GUARD_TOP = 40;
   const RIDGE_TOP = 5;
   const RIDGE_FACE = Math.floor(RIDGE.front);
@@ -185,17 +185,12 @@ const SLFulmarLand = (() => {
     boxes(behind, RIDGE_TOP, GUARD_TOP, invisible);
   }
 
-  function jetty(t) {
-    t.slab("wood_pallet", JETTY.minX, SEA_Y, JETTY.minZ, JETTY.maxX, 0.015, JETTY.maxZ);
-  }
-
   function build(t) {
     const mesh = sheets(t);
     ground(mesh);
     headland(mesh);
     cliffs(mesh);
     mesh.commit();
-    jetty(t);
     collision(t);
   }
 

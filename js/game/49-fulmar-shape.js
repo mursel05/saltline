@@ -9,6 +9,72 @@ const SLFulmar = (() => {
   const RIDGE = { front: -29.5, west: -38 };
   const SPAN = { x: 72, z: 52 };
   const SHORE_FALL = { from: 0.88, to: 1.1, depth: 5 };
+  const JAMB = 0.5;
+  const SPOTS = {
+    jetty: [-50, 5],
+    beach: [-35, 20],
+    village: [-23, 1],
+    hutNorth: [-29, -2],
+    hutWest: [-28, 10],
+    range: [-13, -20],
+    generator: [1, 24],
+    hall: [15, 4.5],
+    works: [32, 12],
+    cliff: [35, -14],
+  };
+  const ROOMS = [
+    { kind: "hut", x: -29, z: -2, w: 6, d: 4.4, h: 2.8, thick: 0.25, head: 2.2, doors: { south: [-29, 1.4] } },
+    { kind: "hut", x: -28, z: 10, w: 4.4, d: 6, h: 2.8, thick: 0.25, head: 2.2, doors: { east: [10, 1.4] } },
+    { kind: "generator", x: 1, z: 24, w: 9, d: 7, h: 4.2, thick: 0.3, head: 2.4, doors: { west: [24, 1.6], east: [24, 1.6] } },
+    { kind: "hall", x: 15, z: -1, w: 28, d: 18, h: 7, thick: 0.4, head: 4.5, doors: { south: [15, 8], west: [-1, 6], east: [-1, 6] } },
+    { kind: "control", x: 28, z: -32, y: TOP, w: 5, d: 4, h: 2.6, thick: 0.25, head: 2.2, doors: { west: [-32, 1.4] } },
+  ];
+  const blocks = (kind, h, list) => list.map(([x, z, w, d, y]) => ({ kind, x, z, w, d, h, ...(y && { y }) }));
+  const BLOCKS = [
+    ...ROOMS.flatMap(walls),
+    ...blocks("hut", 2.8, [[-20, -4, 6, 4.4], [-19, 9, 6, 4.4], [-12, 2, 4.4, 6]]),
+    ...blocks("well", 1, [[-23, 3.5, 1.2, 1.2]]),
+    ...blocks("fence", 1.8, [
+      [-13, -28.5, 34, 0.12],
+      [-26.75, -11.5, 6.5, 0.12],
+      [-8.25, -11.5, 24.5, 0.12],
+      [-30, -20, 0.12, 17],
+      [4, -25, 0.12, 7],
+      [4, -15, 0.12, 7],
+    ]),
+    ...blocks("wall", 1.3, [[-24, -16, 5, 0.6], [-17, -23, 0.6, 5], [-11, -16, 5, 0.6], [-5, -24, 5, 0.6], [-1, -15, 0.6, 4]]),
+    ...blocks("target", 2.2, [-27, -20, -13, -6, 1].map((x) => [x, -27, 1.3, 0.2])),
+    ...blocks("tower", 5, [[-13, -13.4, 3, 3]]),
+    ...blocks("tank", 3.4, [[-7, 25, 3, 3], [-10.5, 25, 3, 3]]),
+    ...blocks("conveyor", 0.8, [[15, -1.2, 20, 1.6]]),
+    ...blocks("core", 4, [[25.5, -1, 2.8, 2.8]]),
+    ...blocks("container", 2.59, [[43, 0, 6.1, 2.4], [43, 3, 6.1, 2.4], [33, 21, 6.1, 2.4], [12, 13, 6.1, 2.4], [19, 15, 6.1, 2.4], [43, 1.5, 6.1, 2.4, 2.59]]),
+    ...blocks("mast", 19, [[21.5, -31, 3.4, 3.4, TOP]]),
+  ];
+
+  function walls({ kind, x, z, y, w, d, h, thick, doors }) {
+    return ["north", "south", "west", "east"].flatMap((side) => {
+      const axis = side === "north" || side === "south" ? "x" : "z";
+      const out = side === "north" || side === "west" ? -1 : 1;
+      const across = axis === "x" ? z + (out * (d - thick)) / 2 : x + (out * (w - thick)) / 2;
+      const centre = axis === "x" ? x : z;
+      const half = axis === "x" ? w / 2 : d / 2 - thick;
+      const piece = ([from, to, jamb]) => {
+        const [middle, length] = [(from + to) / 2, to - from];
+        const rect = axis === "x" ? { x: middle, z: across, w: length, d: thick } : { x: across, z: middle, w: thick, d: length };
+        return { kind, ...rect, h, ...(y && { y }), axis, out, ...(jamb && { jamb }) };
+      };
+      if (!doors[side]) return [piece([centre - half, centre + half])];
+      const [at, width] = doors[side];
+      const [left, right] = [at - width / 2, at + width / 2];
+      return [
+        [centre - half, left - JAMB],
+        [left - JAMB, left, true],
+        [right, right + JAMB, true],
+        [right + JAMB, centre + half],
+      ].map(piece);
+    });
+  }
 
   function reach(x, z) {
     const u = x / ISLE.rx;
@@ -71,5 +137,5 @@ const SLFulmar = (() => {
     surf: (x, z) => [x, SEA_Y, z],
   };
 
-  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, shape };
+  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, shape };
 })();

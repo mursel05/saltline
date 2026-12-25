@@ -2008,7 +2008,7 @@ function v_(n) {
       let I = g();
       if (I === _) break;
       if (m[I] === x) continue;
-      if (((m[I] = x), ++R > 9e3)) return null;
+      if (((m[I] = x), ++R > (area.pathLimit || 9e3))) return null;
       let L = I % f0,
         U = Math.floor(I / f0);
       for (let k = -1; k <= 1; k++)
