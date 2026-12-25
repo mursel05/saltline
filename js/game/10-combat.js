@@ -785,6 +785,7 @@ function yE(n) {
     },
     reset() {
       for (let v of t) ((v.alive = !0), (v.hp = v.spec.hp), (v.fuse = -1), p(v, !0), f(v));
+      n.events.emit("explosive:reset", {});
     },
     debugBlast(v = 0, y = !0) {
       let b = t.filter((E) => E.alive),

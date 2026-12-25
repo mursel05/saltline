@@ -185,11 +185,8 @@ function hT(n, e) {
       } catch (J) {
         console.error(J);
       }
-    if (
-      ((!W || W === "fov") && n.player && n.player.setFov && n.player.setFov(i.fov),
-      W === "quality" ||
-        (!W && i.quality !== "auto" && !n.params.shot && !n.params.q && i.quality !== (n.quality && n.quality.name)))
-    ) {
+    (!W || W === "fov") && n.player && n.player.setFov && n.player.setFov(i.fov);
+    if (W === "quality") {
       let J = jr[i.quality];
       if (J)
         try {
@@ -200,8 +197,7 @@ function hT(n, e) {
     }
   }
   function x() {
-    let W = i.quality === "auto" ? n.quality && n.quality.name : i.quality;
-    for (let G of r(".seg button[data-q]")) G.setAttribute("aria-pressed", String(G.dataset.q === W));
+    for (let G of r(".seg button[data-q]")) G.setAttribute("aria-pressed", String(G.dataset.q === i.quality));
     for (let G of r(".seg button[data-d]")) G.setAttribute("aria-pressed", String(G.dataset.d === i.difficulty));
     for (let G of r(".seg button[data-v]")) G.setAttribute("aria-pressed", String(+G.dataset.v === i.view));
     for (let G of r(".seg button[data-m]")) G.setAttribute("aria-pressed", String(G.dataset.m === i.mode));
@@ -218,9 +214,7 @@ function hT(n, e) {
       (J.setAttribute("aria-pressed", String(on)), (J.querySelector("span").textContent = on ? "On" : "Off"));
     }
     ((c("qnote").textContent =
-        i.quality === "auto"
-          ? `Quality was picked for this device (${W || "default"}). Lower it if the frame rate struggles.`
-          : "Effects and resolution change at once. Textures load when the game starts."),
+        "Low is the fastest. Higher settings add reflections, softer shadows and light from gunfire, and need a faster device. Textures load when the game starts."),
       (o('[data-row="qrestart"]').hidden = !(n.quality && i.quality === n.quality.name && SLGovernor.needsRestart(n.quality))),
       (c("qnote").textContent += " Difficulty applies to machines that arrive from now on."));
   }

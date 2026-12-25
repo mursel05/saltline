@@ -4,5 +4,5 @@ module.exports = [
   ["mobile", "player-reports", "ui", "low-end"],
   ["melee-stats", "throwables", "areas"],
   ["holdout-bosses", "accuracy", "mission-types", "variants", "briefing", "cues", "weld", "scope"],
-  ["missions", "bosses", "failures", "systems", "regressions", "dist", "site"],
+  ["missions", "bosses", "failures", "systems", "regressions", "low-look", "dist", "site"],
 ];

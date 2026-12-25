@@ -72,11 +72,11 @@ module.exports = {
   async run(browser) {
     const notes = [];
     const devices = [
-      { device: "desktop", depthFirst: true },
-      { device: "phone", depthFirst: false, viewport: { width: 780, height: 360 }, touch: true },
+      { device: "Medium on a desktop", q: "medium", depthFirst: true, viewport: { width: 480, height: 270 } },
+      { device: "Low on a phone", q: "low", depthFirst: false, viewport: { width: 780, height: 360 }, touch: true },
     ];
-    for (const { device, depthFirst, ...options } of devices) {
-      const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, ...options });
+    for (const { device, q, depthFirst, ...options } of devices) {
+      const { page, errors } = await openGame(browser, { params: { unlockall: "1", q }, ...options });
       const r = await shadersCompiledInPlay(page);
       assert.equal(r.depthFirst, depthFirst, `${device}: depth pass`);
       assert.equal(r.late, "", `${device}: shaders compiled during play, which freezes the game`);
@@ -85,7 +85,7 @@ module.exports = {
       await page.close();
     }
 
-    const still = await openGame(browser, { params: { unlockall: "1", step: "1", dt: "0", dynres: "0" }, viewport: { width: 640, height: 360 } });
+    const still = await openGame(browser, { params: { unlockall: "1", q: "medium", step: "1", dt: "0", dynres: "0" }, viewport: { width: 640, height: 360 } });
     const views = await still.page.evaluate(async () => {
       const G = __G;
       const P = G.player;

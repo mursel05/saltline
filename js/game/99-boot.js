@@ -8,7 +8,7 @@ async function cL() {
     events: BM(),
     rng: su(+(n.seed || 4207)),
     time: { t: 0, dt: 0, frame: 0, real: 0 },
-    quality: UM(n.q || (n.shot ? "test" : SLGovernor.saved() || SLGovernor.detect())),
+    quality: UM(n.q || (n.shot ? "test" : SLGovernor.saved())),
   };
   window.__G = t;
   let i = n.show && mT[n.show] ? n.show : null;
@@ -173,7 +173,7 @@ async function cL() {
       }
       let p = performance.now(),
         d = (p - l) / 1e3;
-      if (SLAreas.busy) {
+      if (SLAreas.busy || t.render.busy) {
         l = p;
         return;
       }
