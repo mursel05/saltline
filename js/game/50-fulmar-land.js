@@ -8,7 +8,7 @@ const SLFulmarLand = (() => {
   const HIDDEN = -4;
   const BUMP = 0.3;
   const WORKS = { minX: 0, maxX: 48, minZ: -12, maxZ: 20 };
-  const SAND_BELOW = -0.25;
+  const SAND_FROM = 0.8;
   const PLAYER_RADIUS = 0.32;
   const REACHABLE = 0.5 - PLAYER_RADIUS;
   const CORNERS = [-REACHABLE, REACHABLE].flatMap((dx) => [-REACHABLE, REACHABLE].map((dz) => [dx, dz]));
@@ -68,7 +68,7 @@ const SLFulmarLand = (() => {
     return { of, commit };
   }
 
-  const sandEdge = ([, y]) => y - SAND_BELOW;
+  const sandEdge = ([x, , z]) => SAND_FROM - reach(x, z);
   const worksEdge = ([x, , z]) =>
     Math.max(WORKS.minX - x, x - WORKS.maxX, WORKS.minZ - z, z - WORKS.maxZ) +
     0.9 * Math.sin(x * 0.47 + z * 0.29) +

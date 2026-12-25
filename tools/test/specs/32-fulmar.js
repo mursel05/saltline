@@ -233,6 +233,26 @@ const beachThrows = () => {
   return { sand, water };
 };
 
+const beachInView = () => {
+  const G = __G;
+  const { THREE } = G;
+  const { reach } = SLFulmar;
+  const down = new THREE.Raycaster();
+  const wrong = [];
+  for (const degrees of [30, 100, 140]) {
+    const a = (degrees * Math.PI) / 180;
+    for (const [r, sandy] of [[0.77, false], [0.82, true], [0.86, true]]) {
+      const radius = r / reach(Math.cos(a), Math.sin(a));
+      down.set(new THREE.Vector3(Math.cos(a) * radius, 20, Math.sin(a) * radius), new THREE.Vector3(0, -1, 0));
+      const [hit] = down.intersectObject(G.level.root, true);
+      const name = hit && hit.object.material.name;
+      if ((name === "island_sand") !== sandy || Math.abs(hit.point.y) > 0.01)
+        wrong.push(`${degrees} degrees, reach ${r}: ${name} at ${hit && hit.point.y.toFixed(2)}`);
+    }
+  }
+  return wrong;
+};
+
 const budget = () => {
   const G = __G;
   let tris = 0;
@@ -255,6 +275,7 @@ async function keepsThePlayerAshore(browser) {
     assert.ok(foot.y < 1.1 && foot.low > -0.1, `the ridge can be climbed: ${JSON.stringify(foot)}`);
     assert.ok(foot.z > -29.9 && foot.z < -29, `the player does not stop at the cliff: ${JSON.stringify(foot)}`);
   }
+  assert.deepEqual(await page.evaluate(beachInView), [], "the beach cannot be seen from the flat ground");
   const land = await page.evaluate(places);
   assert.deepEqual(land.wet, [], "places stand in the sea");
   assert.deepEqual(land.surfaces, ["wood", "wood", "dirt", "dirt", "dirt"]);
