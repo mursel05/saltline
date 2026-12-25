@@ -140,5 +140,5 @@ const SLFulmar = (() => {
     surf: (x, z) => [x, SEA_Y, z],
   };
 
-  return { SEA_Y, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, STAIR, LANDING, CONTAINER, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, shape };
+  return { SEA_Y, SHORE_FALL, ISLE, JETTY, START, EXIT, HEADLAND, TOP, RIDGE, SPAN, STAIR, LANDING, CONTAINER, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, shape };
 })();

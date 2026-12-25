@@ -406,10 +406,14 @@ ${PP}
   vec4 fn2 = texture2D(uDetail, sxz * 0.093 + uTime * vec2(0.004, 0.003));
   float band = 1.0 - smoothstep(0.0, 0.2 + fn2.g * fn2.g * 2.2, de);
   float foam = clamp(band * smoothstep(0.5, 0.68, fn.a * 0.55 + fn.r * 0.25 + fn2.g * 0.3 + band * 0.2), 0.0, 1.0) * step(-0.3, de);
+  if (uIsle.x > 0.0) {
+    float lap = 0.45 + fn2.g * 0.7 + 0.12 * sin(uTime * 1.3 + fn2.r * 9.0);
+    foam = (1.0 - smoothstep(lap * 0.6, lap, de)) * smoothstep(0.3, 0.55, fn.a * 0.55 + fn.r * 0.25 + fn2.g * 0.3) * step(-0.3, de);
+  }
   float scum = (1.0 - smoothstep(0.0, 5.0, de)) * smoothstep(0.4, 0.7, fn2.g);
   vec3 alb = vec3(0.0045, 0.013, 0.017);
   alb = mix(alb, vec3(0.03, 0.04, 0.034), scum * 0.6);
-  alb = mix(alb, vec3(0.3, 0.32, 0.3), foam * 0.7);
+  alb = mix(alb, uIsle.x > 0.0 ? vec3(0.85) : vec3(0.3, 0.32, 0.3), foam * (uIsle.x > 0.0 ? 1.0 : 0.7));
   diffuseColor.rgb *= alb;
   // wind structure: broad cat's-paw patches (ruffled, darker, duller) between calmer slicks, plus long swell shading
   vec4 fn3 = texture2D(uDetail, sxz * 0.0123 + uTime * vec2(0.0016, 0.0011));
@@ -420,7 +424,7 @@ ${PP}
   diffuseColor.rgb *= mix(1.0, 0.6, gust);
   gRough = mix(mix(0.1, 0.32, smoothstep(12.0, 380.0, sd)) * mix(0.62, 1.5, gust), 0.65, max(foam, scum * 0.3));
   gNxz *= 1.0 - foam * 0.6;
-  gOcc = mix(0.3, 1.0, smoothstep(0.0, 8.0, de)) * mix(0.8, 1.05, swell);
+  gOcc = (uIsle.x > 0.0 ? 1.0 : mix(0.3, 1.0, smoothstep(0.0, 8.0, de))) * mix(0.8, 1.05, swell);
 }
 `,
   DP = `
@@ -587,7 +591,7 @@ ${ISLE_GLSL}bool wLand(vec2 p){
   return p.x > uLand.x && p.x < uLand.y && abs(p.y) < reach;
 }
 float wGround(vec2 p){
-  if (uIsle.x > 0.0) return max(uShore.z, -5.0 * smoothstep(0.88, 1.1, wReach(p)));
+  if (uIsle.x > 0.0) return max(uShore.z, -SHORE_DEPTH * smoothstep(SHORE_FROM, SHORE_TO, wReach(p)));
   return wLand(p) ? 0.0 : uShore.z;
 }
 bool wInside(vec3 p){
@@ -706,6 +710,7 @@ function Vw(n, e, t) {
     i
   );
 }
+var setIsle = (vector, isle) => vector.set(...(isle ? [isle.rx, isle.rz, isle.walk, isle.shore] : [0, 0, 0, 0]));
 var NO_LAND = { minX: 0, maxX: 0, halfZ: 0, taper: -1, stern: [0, 0] };
 function Gw(n, e) {
   let t = n.rng && n.rng.fork ? n.rng.fork() : Math.random,
@@ -730,6 +735,7 @@ function Gw(n, e) {
       uAmb: { value: u },
     },
     h = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new Jt(0, 0, -1, -1)),
+    defines = Object.fromEntries(Object.entries(SLFulmar.SHORE_FALL).map(([key, v]) => [`SHORE_${key.toUpperCase()}`, v.toFixed(3)])),
     p = {
       ...f,
       uSky: { value: h },
@@ -739,6 +745,7 @@ function Gw(n, e) {
       uBox: { value: new K(26, 15, 26) },
     },
     d = new vn({
+      defines,
       uniforms: p,
       vertexShader: LP,
       fragmentShader: FP,
@@ -756,6 +763,7 @@ function Gw(n, e) {
     (m.castShadow = m.receiveShadow = !1));
   let x = { ...f, uMask: { value: e.mask }, uMaskRect: { value: new K(Fi.x0, Fi.z0, 1 / Fi.size) } },
     v = new vn({
+      defines,
       uniforms: x,
       vertexShader: NP,
       fragmentShader: UP,
@@ -777,7 +785,7 @@ function Gw(n, e) {
     splash: y,
     wind: p.uVel.value,
     setArea({ land = NO_LAND, seaY, isle }) {
-      isle ? f.uIsle.value.set(isle.rx, isle.rz, isle.walk, isle.shore) : f.uIsle.value.set(0, 0, 0, 0);
+      setIsle(f.uIsle.value, isle);
       (f.uLand.value.set(land.minX, land.maxX, land.halfZ, land.taper), f.uShore.value.set(land.stern[0], land.stern[1], seaY));
     },
     setRain(w) {
@@ -910,8 +918,7 @@ async function Vg(n) {
           (x.mesh.geometry = yard ? quaySea : openSeas.get(shape.seaY)),
           (x.uniforms.uQuay.value = yard ? 1 : 0),
           v.setArea(shape));
-        let { isle } = shape;
-        isle ? x.uniforms.uIsle.value.set(isle.rx, isle.rz, isle.walk, isle.shore) : x.uniforms.uIsle.value.set(0, 0, 0, 0);
+        setIsle(x.uniforms.uIsle.value, shape.isle);
       },
       update(_) {
         ((E += _),

@@ -193,6 +193,158 @@ const boxShadow = () => {
   return { open, shaded };
 };
 
+const beachView = async () => {
+  await __G.game.start({ skipIntro: true, mode: "mission" });
+  const G = __G;
+  const P = G.player;
+  T.god();
+  P.pos.set(-10, 0, 35);
+  P.vel.set(0, 0, 0);
+  P.yaw = Math.atan2(-10 + 22, 35 - 43);
+  P.pitch = -0.4;
+  const from = G.time.frame;
+  while (G.time.frame < from + 30) await new Promise((r) => setTimeout(r, 30));
+  const { THREE, camera, render, renderer, level, ground } = G;
+  const { reach, ISLE } = SLFulmar;
+  const shown = [ground.rain.visible, ground.splash.visible];
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [renderer.domElement.width, renderer.domElement.height];
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  ground.rain.visible = ground.splash.visible = false;
+  render.frame(0.016);
+  context.drawImage(renderer.domElement, 0, 0);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  [ground.rain.visible, ground.splash.visible] = shown;
+  const ray = new THREE.Raycaster();
+  const seen = (from, to) => {
+    const found = [];
+    for (let degrees = 90; degrees <= 160; degrees += 0.25) {
+      const a = (degrees * Math.PI) / 180;
+      const [dx, dz] = [Math.cos(a), Math.sin(a)];
+      for (let out = from; out <= to; out += 0.1) {
+        const t = (ISLE.shore + out / Math.min(ISLE.rx, ISLE.rz)) / reach(dx, dz);
+        const point = new THREE.Vector3(dx * t, SLFulmar.SEA_Y, dz * t);
+        const screen = point.clone().project(camera);
+        if (Math.abs(screen.x) > 0.97 || Math.abs(screen.y) > 0.97 || screen.z > 1) continue;
+        const distance = camera.position.distanceTo(point);
+        if (distance > 25) continue;
+        ray.set(camera.position, point.clone().sub(camera.position).normalize());
+        const hit = ray.intersectObject(level.root, true)[0];
+        if (hit && hit.distance < distance - 0.05) continue;
+        const column = Math.floor(((screen.x + 1) / 2) * canvas.width);
+        const row = Math.floor(((1 - screen.y) / 2) * canvas.height);
+        const i = (row * canvas.width + column) * 4;
+        found.push(0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2]);
+      }
+    }
+    return found.sort((a, b) => a - b);
+  };
+  const [line, open] = [seen(0.2, 0.7), seen(4, 7)];
+  const mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
+  const usual = open[open.length >> 1];
+  return {
+    samples: [line.length, open.length],
+    line: +mean(line).toFixed(1),
+    open: +mean(open).toFixed(1),
+    lineBright: +(line.filter((v) => v > usual * 1.8).length / line.length).toFixed(3),
+    openBright: +(open.filter((v) => v > usual * 1.8).length / open.length).toFixed(3),
+  };
+};
+
+const walkRedraws = ([x, z]) => {
+  const { renderer, render } = __G;
+  const { shadowMap } = renderer;
+  const original = shadowMap.render;
+  let redraws = 0;
+  shadowMap.render = function (lights, ...rest) {
+    if (this.needsUpdate && lights.length) redraws++;
+    return original.call(this, lights, ...rest);
+  };
+  T.tp(x, z);
+  render.update();
+  render.frame(0.016);
+  redraws = 0;
+  for (let i = 1; i <= 40; i++) {
+    T.tp(x + i * 0.1, z);
+    render.update();
+    render.frame(0.016);
+  }
+  shadowMap.render = original;
+  return redraws;
+};
+
+const heldShadow = ([x, z]) => {
+  const G = __G;
+  const { THREE, renderer, scene, render, ground } = G;
+  const { shadowMap } = renderer;
+  const original = shadowMap.render;
+  let redraws = 0;
+  shadowMap.render = function (lights, ...rest) {
+    if (this.needsUpdate && lights.length) redraws++;
+    return original.call(this, lights, ...rest);
+  };
+  const frame = () => {
+    const before = redraws;
+    render.update();
+    render.frame(0.016);
+    return redraws > before;
+  };
+  T.tp(x, z);
+  const centre = new THREE.Vector3(x + 3, G.player.pos.y + 1.5, z);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), new THREE.MeshStandardMaterial());
+  box.position.copy(centre);
+  box.castShadow = true;
+  scene.add(box);
+  const away = new THREE.Vector3(-render.sunDir.x, 0, -render.sunDir.z).normalize();
+  const across = new THREE.Vector3(-away.z, 0, away.x);
+  const edge = centre.clone().addScaledVector(away, 3.5).addScaledVector(across, 1.5 * (Math.abs(across.x) + Math.abs(across.z))).setY(G.player.pos.y);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 2);
+  camera.position.set(edge.x, edge.y + 1, edge.z);
+  camera.up.set(0, 0, -1);
+  camera.lookAt(edge.x, edge.y, edge.z);
+  camera.updateMatrixWorld(true);
+  camera.layers.mask = G.camera.layers.mask;
+  const target = new THREE.WebGLRenderTarget(64, 64, { type: THREE.FloatType });
+  const picture = () => {
+    const shown = [ground.rain.visible, ground.splash.visible];
+    ground.rain.visible = ground.splash.visible = false;
+    const pixels = new Float32Array(64 * 64 * 4);
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, 64, 64, pixels);
+    renderer.setRenderTarget(null);
+    [ground.rain.visible, ground.splash.visible] = shown;
+    return Array.from({ length: 64 * 64 }, (_, i) => pixels[i * 4] + pixels[i * 4 + 1] + pixels[i * 4 + 2]);
+  };
+  for (let i = 0; i < 6 && !frame(); i++);
+  frame();
+  frame();
+  const before = picture();
+  const sunBefore = render.sun.position.clone();
+  T.tp(x + 1.5, z + 1.5);
+  const movedRedrew = frame();
+  const moved = picture();
+  const shifted = render.sun.position.distanceTo(sunBefore);
+  const nextRedrew = frame();
+  const next = picture();
+  box.removeFromParent();
+  box.geometry.dispose();
+  box.material.dispose();
+  target.dispose();
+  shadowMap.render = original;
+  const sorted = [...before].sort((a, b) => a - b);
+  const middle = (sorted[40] + sorted[sorted.length - 40]) / 2;
+  const shaded = (list) => list.filter((v) => v < middle).length / list.length;
+  return {
+    contrast: (sorted[sorted.length - 40] - sorted[40]) / sorted[sorted.length - 40],
+    shaded: [before, moved, next].map(shaded),
+    changed: [moved, next].map((list) => list.filter((v, i) => v < middle !== before[i] < middle).length / list.length),
+    redrew: [movedRedrew, nextRedrew],
+    shifted,
+  };
+};
+
 module.exports = {
   name: "fulmar-weather",
   async run(browser) {
@@ -217,6 +369,13 @@ module.exports = {
     for (const open of ["grass", "grassDrops", "sea", "slope"]) assert.ok(wet[open] > 0, `no rain in ${open}: ${JSON.stringify(wet)}`);
     for (const dry of ["aboveSea", "underSlope", ...Object.keys(ROOM_VIEWS)]) assert.equal(wet[dry], 0, `rain in ${dry}: ${JSON.stringify(wet)}`);
 
+    const walking = await openGame(browser, { viewport, params: { walk: "island" } });
+    const beach = await walking.page.evaluate(beachView);
+    assert.deepEqual(walking.errors, []);
+    await walking.page.close();
+    assert.ok(beach.samples[0] > 100 && beach.samples[1] > 100, `the shore is not in view: ${JSON.stringify(beach)}`);
+    assert.ok(beach.line > beach.open * 1.4 && beach.lineBright > beach.openBright + 0.2, `the waterline does not show from the beach: ${JSON.stringify(beach)}`);
+
     const spots = await page.evaluate(() => SLFulmar.SPOTS);
     const stands = [];
     for (const name of ["jetty", "cliff"]) {
@@ -231,6 +390,14 @@ module.exports = {
     stands.push(near);
     assert.notDeepEqual(near.camera, stands[1].camera, "the shadow camera did not move");
 
+    const islandRedraws = await page.evaluate(walkRedraws, spots.cliff);
+    const held = await page.evaluate(heldShadow, spots.cliff);
+    assert.ok(held.shifted > 1, `the shadow area did not move: ${JSON.stringify(held)}`);
+    assert.deepEqual(held.redrew, [false, true], `moving forced a shadow redraw: ${JSON.stringify(held)}`);
+    assert.ok(held.contrast > 0.2 && held.shaded[0] > 0.2 && held.shaded[0] < 0.8, `no shadow edge in the picture: ${JSON.stringify(held)}`);
+    assert.ok(held.changed.every((share) => share < 0.01), `the shadow jumped: ${JSON.stringify(held)}`);
+
+    assert.equal((await page.evaluate(visit, "ship")).seaY, -5.6, "the sea is wrong on the ship after the island");
     await page.evaluate(visit, "yard");
     const back = await page.evaluate(sunNow);
     assert.deepEqual(back, boot, "the sun did not return to where it was");
@@ -252,7 +419,9 @@ module.exports = {
         assert.ok(Math.abs(steps - Math.round(steps)) < 0.001, `the shadow camera moved ${steps} pixels`);
       }
     }
+    const yardRedraws = await page.evaluate(walkRedraws, [3, 4]);
+    assert.equal(islandRedraws, yardRedraws, "walking redraws shadows more often on the island");
     assert.deepEqual(errors, []);
-    return [`foam ${(shore.band / shore.open).toFixed(1)}x open water, ${Math.round(shore.bandBright * 100)}% bright in the band`];
+    return [`${islandRedraws} shadow redraws in 40 frames on the island, ${yardRedraws} in the yard`, `waterline ${beach.line} against ${beach.open} for open water`, `foam ${(shore.band / shore.open).toFixed(1)}x open water, ${Math.round(shore.bandBright * 100)}% bright in the band`];
   },
 };

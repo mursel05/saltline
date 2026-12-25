@@ -1026,11 +1026,11 @@ async function ov(n) {
     shadowShift.copy(shift);
     f.position.copy(sunHome).add(shift);
     f.target.position.copy(targetHome).add(shift);
-    i.shadowMap.needsUpdate = !0;
   }
   function followShadow(on) {
     following = on;
     placeSun(nextShift.set(0, 0, 0));
+    i.shadowMap.needsUpdate = !0;
   }
   function moveShadow() {
     if (!following) return;
