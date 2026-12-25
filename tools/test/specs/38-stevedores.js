@@ -9,21 +9,17 @@ const helpers = () => {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const nav = physics.nav;
   const clear = (x, z) => {
-    for (let dx = -5; dx <= 5; dx++) for (let dz = -5; dz <= 5; dz++) if (!nav.isWalkable(x + dx, z + dz)) return false;
+    for (let dx = -2.5; dx <= 2.5; dx += 0.5) for (let dz = -4.5; dz <= 5; dz += 0.5) if (!nav.isWalkable(x + dx, z + dz) || S.ground(x + dx, z + dz) !== S.ground(x, z)) return false;
     return true;
   };
-  const open = [];
-  for (let x = -44; x <= 44; x++) for (let z = -34; z <= 34; z++) clear(x, z) && open.push([x, z]);
-  if (!open.length) throw new Error("no open ground to stand on");
-  const [x0, z0] = open[Math.floor(open.length / 2)];
   const S = {
     V,
-    x0,
-    z0,
+    x0: 0,
+    z0: 0,
     dt: 1 / 60,
     state: (more = {}) => ({ speed: 0, turn: 0, aim: null, crouch: 0, lean: 0, down: 0, armOff: false, legOff: false, act: null, ...more }),
     ground: (x, z) => physics.groundHeight(x, z, 3),
-    robot(role = "rifleman", x = x0, z = z0, yaw = 0) {
+    robot(role = "rifleman", x = S.x0, z = S.z0, yaw = 0) {
       const robot = SLStevedoreModel.build(mats);
       robot.setOutfit(role);
       robot.group.position.set(x, S.ground(x, z), z);
@@ -99,6 +95,9 @@ const helpers = () => {
       while (window.__step > 0) await new Promise((r) => setTimeout(r, 20));
     },
   };
+  const open = [];
+  for (let x = -44; x <= 44; x++) for (let z = -34; z <= 34; z++) clear(x, z) && open.push([x, z]);
+    [S.x0, S.z0] = open[Math.floor(open.length / 2)] || [0, 0];
   window.S = S;
 };
 
@@ -118,6 +117,49 @@ async function noLateShader(page, notes) {
   assert.ok(r.drawn, "the robots were not drawn, so this proves nothing");
   assert.deepEqual(r.late, [], "shaders compiled when the first robot appears");
   notes.push(`the first robots in play compile no shader (${r.loaded} were ready)`);
+}
+
+async function solidParts(page, notes) {
+  const r = await page.evaluate(() =>
+    Object.keys(SLStevedoreModel.ROLES).map((role) => {
+      const robot = S.robot(role);
+      const { index, attributes } = S.meshes(robot)[0].geometry;
+      const at = (i) => new __G.THREE.Vector3().fromBufferAttribute(attributes.position, i);
+      const places = new Map();
+      const parent = [];
+      const root = (i) => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+      const place = (i) => {
+        const key = at(i).toArray().map((v) => Math.round(v * 1e5)).join();
+        if (!places.has(key)) places.set(key, parent.push(parent.length) - 1);
+        return places.get(key);
+      };
+      const faces = [];
+      for (let i = 0; i < index.count; i += 3) {
+        const corners = [0, 1, 2].map((k) => index.getX(i + k));
+        const [a, b, c] = corners.map(place);
+        parent[root(b)] = root(a);
+        parent[root(c)] = root(a);
+        faces.push({ corners, a });
+      }
+      const parts = new Map();
+      for (const { corners, a } of faces) {
+        const id = root(a);
+        parts.has(id) || parts.set(id, []);
+        parts.get(id).push(corners.map(at));
+      }
+      let inside = 0;
+      for (const triangles of parts.values()) {
+        const all = triangles.flat();
+        const middle = all.reduce((sum, p) => sum.add(p), new __G.THREE.Vector3()).divideScalar(all.length);
+        const volume = triangles.reduce((sum, [a, b, c]) => sum + a.clone().sub(middle).dot(b.clone().sub(middle).cross(c.clone().sub(middle))), 0);
+        if (volume < 0) inside++;
+      }
+      S.drop(robot);
+      return { role, parts: parts.size, inside };
+    }),
+  );
+  for (const { role, inside, parts } of r) assert.equal(inside, 0, `${role}: ${inside} of ${parts} parts are inside out`);
+  notes.push("no part is inside out");
 }
 
 async function sizes(page, notes) {
@@ -331,18 +373,27 @@ async function leaks(page, notes) {
 module.exports = {
   name: "stevedores",
   async run(browser) {
-    const { page, errors } = await openGame(browser, { params: { step: "1" }, viewport });
-    assert.equal(await page.evaluate(() => typeof SLStevedoreModel), "object", "58-stevedore-model.js does not exist");
-    await page.evaluate(async () => {
-      await T.start("first-light");
-      T.god();
-      __G.enemies.clear();
-    });
-    await page.evaluate(helpers);
     const notes = [];
-    for (const part of [noLateShader, sizes, feet, aiming, zones, damageAndActs, eight, leaks]) await part(page, notes);
-    assert.deepEqual(errors, []);
-    await page.close();
+    const areas = [
+      { area: "yard", params: {}, parts: [noLateShader] },
+      { area: "island", params: { walk: "island" }, parts: [noLateShader, solidParts, sizes, feet, aiming, zones, damageAndActs, eight, leaks] },
+    ];
+    for (const { area, params, parts } of areas) {
+      const { page, errors } = await openGame(browser, { params: { step: "1", ...params }, viewport });
+      assert.equal(await page.evaluate(() => typeof SLStevedoreModel), "object", "58-stevedore-model.js does not exist");
+      await page.evaluate(async (area) => {
+        area === "island" ? await __G.game.start({ skipIntro: true, mode: "mission" }) : await T.start("first-light");
+        T.sim(2);
+        T.god();
+        __G.enemies.clear();
+      }, area);
+      await page.evaluate(helpers);
+      const from = notes.length;
+      for (const part of parts) await part(page, notes);
+      if (parts.length === 1) notes[from] = `${area}: ${notes[from]}`;
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
     return notes;
   },
 };
