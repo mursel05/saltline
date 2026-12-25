@@ -6,6 +6,7 @@ const SLFulmarWorks = (() => {
   const HUT_ROOF = ["steel_rust", "corrugated_roof", "steel_rust", "steel_rust", "corrugated_roof"];
   const BOAT = { x: -57, z: 9 };
   const HALL_RIDGE = 2.2;
+  const CLADDING = { stretch: 2.5, relief: 0.5 };
 
   const paint = (t, color, material = "paint_white") => t.G.mats.get(material, { color });
   const blocksOf = (kind) => BLOCKS.filter((b) => b.kind === kind);
@@ -366,6 +367,17 @@ const SLFulmarWorks = (() => {
     t.place("cable_reel", -10, 29, 0.9, { seed: 372 });
   }
 
+  function broaden(t, material) {
+    material.normalScale.setScalar(CLADDING.relief);
+    t.staticRoot.traverse((mesh) => {
+      if (mesh.material !== material) return;
+      const geometry = mesh.geometry.clone();
+      const { uv } = geometry.attributes;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / CLADDING.stretch);
+      mesh.geometry = geometry;
+    });
+  }
+
   function hallShell(t) {
     const room = roomsOf("hall")[0];
     const { x, z, w, d, h } = room;
@@ -374,6 +386,7 @@ const SLFulmarWorks = (() => {
     const inner = t.MI("corrugated_roof", { color: 0xaab0ad });
     walls(t, room, outer, inner, "metal");
     gable(t, room, paint(t, 0x7c8385, "corrugated_roof"), outer, HALL_RIDGE, 0.4);
+    broaden(t, outer);
     const apex = h + HALL_RIDGE * (d / (d + 0.8));
     for (const px of [x0 + 0.05, x1 - 0.05]) triangle(t, inner, [[px, h, z0], [px, h, z1], [px, apex, z]]);
     t.col(x0, h, z0, x1, h + 0.2, z1, "metal");
