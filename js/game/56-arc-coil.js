@@ -117,7 +117,7 @@ const SLArcCoil = (() => {
   }
 
   function findMine({ origin, dir, def }, target, wall) {
-    const aimed = SLVariants.mineHit(origin, dir, target ? target.hit.dist : wall ? wall.dist : def.range);
+    const aimed = SLVariants.mineHit(origin, dir, Math.min(target ? target.hit.dist : def.range, wall ? wall.dist : Infinity));
     if (aimed) return { hit: aimed, dir };
     const bent = target && SLVariants.mineHit(origin, target.dir, target.hit.dist);
     return bent ? { hit: bent, dir: target.dir } : null;

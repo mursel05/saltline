@@ -836,13 +836,29 @@ async function mineInFront(page, notes) {
       assisted: tick({ ahead: 5, turn: 5 * deg }),
       crosshair: tick({ ahead: 4.5, turn: 5 * deg, onAim: !0 }),
     };
+    Y.clear();
+    Y.stand();
+    Y.arm();
+    const h = Y.pin("hound", 6);
+    Y.aim(Y.centre(h), 5.5 * deg);
+    const way = new G.THREE.Vector3(0, 0, -1).applyEuler(new G.THREE.Euler(P.pitch, P.yaw, 0, "YXZ"));
+    const at = P.eye.clone().addScaledVector(way, 4);
+    const half = new G.THREE.Vector3(0.1, 0.1, 0.1);
+    const box = G.physics.addBox(at.clone().sub(half), at.clone().add(half), { surface: "concrete" });
+    const mine = SLVariants.lay(Y.spot.x, Y.spot.z - 3);
+    mine.pos.copy(P.eye).addScaledVector(way, 5);
+    const resting = G.physics.raycast(P.eye, way, 9)?.box === box;
+    hits = 0;
+    Y.burn(10, 1 / 60, Y.centre(h), () => w.ammo === 30, 5.5 * deg);
+    const behindWall = { resting, mine: SLVariants.mines.includes(mine), hits };
+    G.physics.removeBox(box);
     off();
     Y.clear();
-    return out;
+    return { ...out, behindWall };
   });
   const stopped = { mine: !1, hits: 0 };
-  assert.deepEqual(r, { direct: stopped, assisted: stopped, crosshair: stopped }, "a mine in front of the target");
-  notes.push("a mine in front of the target takes the arc");
+  assert.deepEqual(r, { direct: stopped, assisted: stopped, crosshair: stopped, behindWall: { resting: !0, mine: !0, hits: 1 } }, "mines and the arc");
+  notes.push("a mine in front of the target takes the arc; one behind a wall under the crosshair does not");
 }
 
 async function scratchVectors(page, notes) {
