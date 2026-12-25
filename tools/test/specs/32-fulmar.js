@@ -253,6 +253,40 @@ const beachInView = () => {
   return wrong;
 };
 
+const beachSmoke = () => {
+  const G = __G;
+  const { THREE } = G;
+  const down = new THREE.Raycaster();
+  const drawnAt = (x, z) => {
+    down.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
+    const [hit] = down.intersectObject(G.level.root, true);
+    return hit ? hit.point.y : -Infinity;
+  };
+  const frame = () => {
+    G.input.update(0.05);
+    SLThrow.update(0.05);
+    G.input.endFrame();
+  };
+  const press = (type) => dispatchEvent(new KeyboardEvent(type, { code: "KeyH", key: "KeyH" }));
+  const landed = [];
+  for (const z of [6, 20.5, 22]) {
+    SLThrow.reset();
+    T.place(7.5, 0, z);
+    G.player.yaw = Math.PI;
+    G.player.pitch = 0;
+    T.sim(20);
+    press("keydown");
+    frame();
+    press("keyup");
+    for (let i = 0; i < 120 && !SLThrow.clouds.length; i++) frame();
+    const [cloud] = SLThrow.clouds;
+    if (!cloud) return `the smoke from z ${z} made no cloud`;
+    const { x, y, z: at } = cloud.pos;
+    landed.push({ from: z, y, z: at, drawn: drawnAt(x, at) });
+  }
+  return landed;
+};
+
 const budget = () => {
   const G = __G;
   let tris = 0;
@@ -295,6 +329,10 @@ async function keepsThePlayerAshore(browser) {
     assert.ok(Math.abs(g.boom - g.drawn) <= 0.35, `a grenade explodes off the sand: ${JSON.stringify(g)}`);
   }
   for (const g of thrown.water) assert.ok(Math.abs(g.y + 1.6) <= 0.1 && g.boom === null, `a grenade does not stop at the water: ${JSON.stringify(g)}`);
+  const smoke = await page.evaluate(beachSmoke);
+  assert.ok(Array.isArray(smoke), smoke);
+  assert.ok(smoke.some((g) => g.drawn < -0.3 && g.drawn > -1.6), `no smoke grenade landed down the beach: ${JSON.stringify(smoke)}`);
+  for (const g of smoke) assert.ok(Math.abs(g.y - Math.max(g.drawn, -1.6)) <= 0.1, `a smoke cloud starts off the sand: ${JSON.stringify(g)}`);
   const { tris, boxes } = await page.evaluate(budget);
   assert.ok(tris <= MAX_TRIS, `the island is ${tris} triangles`);
   assert.ok(boxes <= YARD_BOXES, `the island has ${boxes} collision boxes`);

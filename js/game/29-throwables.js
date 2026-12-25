@@ -207,7 +207,10 @@ const SLThrow = (() => {
 
   function smoke(pr) {
     const c = { pos: pr.pos.clone(), t: 0, puff: 0, mesh: pr.mesh, r: 0 };
-    c.pos.y = n.physics.groundHeight(c.pos.x, c.pos.z, c.pos.y + 0.4);
+    const { x, z } = c.pos;
+    const { area } = n.physics;
+    const floor = n.physics.groundHeight(x, z, c.pos.y + 0.4);
+    c.pos.y = area.landHeight && !area.groundAt(x, z) ? Math.max(floor, area.landHeight(x, z)) : floor;
     clouds.push(c);
     play("pistol_dry", c.pos, 1, 0.5);
     play("whiz", c.pos, 0.7, 0.35);
