@@ -129,6 +129,34 @@ const SLGovernor = (() => {
     };
   }
 
+  const SLOW_GPU = /SwiftShader|llvmpipe|softpipe|Software|Basic Render|Mali|PowerVR|Adreno(?!\S* X\d)|\bHD Graphics( \d{3}|(?!.*similar))|UHD Graphics 6\d\d/i;
+  const FAST_GPU = /RTX|GTX (9|1\d)\d\d|TITAN|Quadro|Radeon.*(RX \d|RX Vega [56]\d|R9|VII|\bPro\b|\b[6-8][6-9]0M)|\bArc\b|Apple (GPU|M\d)/i;
+  const NAMED_GPU = /Intel|AMD|Radeon|NVIDIA|GeForce/i;
+
+  function presetFor({ gpu, cores, memory, phone }) {
+    if (phone || SLOW_GPU.test(gpu)) return "low";
+    if (FAST_GPU.test(gpu)) return "high";
+    return NAMED_GPU.test(gpu) && (cores <= 4 || memory <= 4) ? "low" : "medium";
+  }
+
+  function gpuName() {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return String(name);
+    } catch {
+      return "";
+    }
+  }
+
+  function detect() {
+    const { userAgent, maxTouchPoints, hardwareConcurrency: cores, deviceMemory: memory } = navigator;
+    const phone = /Android|iPhone|iPad|Mobile/i.test(userAgent) || (maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 900);
+    return presetFor({ gpu: gpuName(), cores, memory, phone });
+  }
+
   const BOOT_KEY = "saltline.boot";
 
   function saved() {
@@ -155,6 +183,8 @@ const SLGovernor = (() => {
   return {
     create,
     measure,
+    presetFor,
+    detect,
     saved,
     booted,
     needsRestart: (quality) => !!loadedTex && !!quality && quality.tex !== loadedTex,

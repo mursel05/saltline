@@ -20,7 +20,11 @@ const SLDepthFirst = (() => {
       o.layers.enable(WORLD_LAYER);
       count++;
     });
-    scene.traverse((o) => o.isLight && o.layers.isEnabled(0) && o.layers.enable(WORLD_LAYER));
+    scene.traverse((o) => {
+      if (!o.isLight) return;
+      if (o.layers.isEnabled(0)) o.layers.enable(WORLD_LAYER);
+      if (o.layers.isEnabled(HAND_LAYER)) o.layers.enable(GUN_LAYER);
+    });
   }
 
   function markGun(camera) {
@@ -44,7 +48,7 @@ const SLDepthFirst = (() => {
     }
   }
 
-  function draw(renderer, scene, camera, gunCamera, gl) {
+  function draw(renderer, scene, camera, gunScene, gunCamera, gl) {
     if (!enabled || !count) return;
     material ||= new ut.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const { background, overrideMaterial } = scene;
@@ -55,7 +59,7 @@ const SLDepthFirst = (() => {
     try {
       if (markGun(camera)) {
         gl.depthRange(0, 0.05);
-        drawLayer(renderer, scene, gunCamera, GUN_LAYER);
+        drawLayer(renderer, gunScene, gunCamera, GUN_LAYER);
         gl.depthRange(0, 1);
       }
       drawLayer(renderer, scene, camera, WORLD_LAYER);
