@@ -357,6 +357,7 @@ function pT(n) {
   }
   let loading = null;
   function modeOf({ quick, keepRetries, mode }) {
+    if (SLOperations.walk) return "mission";
     return mode || (keepRetries || quick ? g.mode : l.settings.mode) || "mission";
   }
   function launch(options = {}) {

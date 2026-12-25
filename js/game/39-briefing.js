@@ -4,7 +4,6 @@ const SLBriefing = (() => {
   const ISLAND_VIEW = { x: -66, z: -44, w: 126, h: 86 };
   const ISLAND_MIN_WALL = 0.6;
   const QUAY_X = 30.5;
-  const WALL_HEIGHT = 1.6;
   const MIN_AREA = 1.2;
   const SHIP_LABEL_Z = 18.6;
 
@@ -25,7 +24,7 @@ const SLBriefing = (() => {
   }
 
   function isWall(box) {
-    return !box.tag && box.min.y < 1.2 && box.max.y - box.min.y > WALL_HEIGHT;
+    return !box.tag && box.min.y < 1.2 && box.max.y - box.min.y > SLFulmar.MAP_WALL_HEIGHT;
   }
 
   function yardMap(game) {
@@ -66,7 +65,7 @@ const SLBriefing = (() => {
 
   function islandMap() {
     const { walls, shore } = SLFulmar.outline();
-    const { START, EXIT, JETTY, HEADLAND, ridge, runs } = SLFulmar;
+    const { START, EXIT, BOAT, JETTY, HEADLAND, ridge, runs } = SLFulmar;
     const jetty = { x: JETTY.minX, z: JETTY.minZ, w: JETTY.maxX - JETTY.minX, h: JETTY.maxZ - JETTY.minZ };
     const cliffs = runs(ridge).map(([x0, z0, x1, z1]) => rect({ x: x0, z: z0, w: x1 - x0, h: z1 - z0 }));
     const thick = ({ x, z, w, h }) => centred({ x, z, w: Math.max(w, ISLAND_MIN_WALL), h: Math.max(h, ISLAND_MIN_WALL) });
@@ -80,7 +79,7 @@ const SLBriefing = (() => {
       walls: walls.map(thick).join(""),
       start: START,
       startLabel: { x: START.x, z: START.z - 4.6 },
-      boat: { x: EXIT.x - 3, z: JETTY.maxZ + 0.8, w: 6, h: 2.6 },
+      boat: { x: BOAT.x - 3, z: BOAT.z - 1.3, w: 6, h: 2.6 },
       exitLabel: { x: EXIT.x + 1, z: JETTY.maxZ + 7 },
     };
   }

@@ -1,10 +1,9 @@
 const SLFulmarWorks = (() => {
-  const { JETTY, ROOMS, BLOCKS, TOP } = SLFulmar;
+  const { JETTY, BOAT, ROOMS, BLOCKS, TOP } = SLFulmar;
   const LAMP_COLOR = 16761994;
   const HULL = 0x8d3b2c;
   const HUT_PAINT = [0xa4563f, 0xbfa77e, 0x5f7f87, 0xa4563f, 0xbfa77e];
   const HUT_ROOF = ["steel_rust", "corrugated_roof", "steel_rust", "steel_rust", "corrugated_roof"];
-  const BOAT = { x: -57, z: 9 };
   const HALL_RIDGE = 2.2;
   const CLADDING = { stretch: 2.5, relief: 0.5 };
 

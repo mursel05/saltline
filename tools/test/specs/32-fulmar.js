@@ -15,13 +15,14 @@ async function quitToTitle(page) {
 }
 
 async function walksTheIsland(browser) {
-  const storage = { [SAVE]: { v: 3, op: "dockworker", cleared: ["first-light", "dry-tanks"] } };
+  const storage = { [SAVE]: { version: 3, op: "dockworker", cleared: ["first-light", "dry-tanks"] } };
   const { page, errors } = await openGame(browser, { params: { walk: "island" }, viewport, storage });
   const saved = await page.evaluate((key) => localStorage.getItem(key), SAVE);
   const { drawn, shore, walls, ...card } = await page.evaluate(map);
   assert.ok(drawn, "the island has no map");
   assert.ok(shore >= 40, `the shore has ${shore} points`);
   assert.ok(walls >= 12, `the map shows ${walls} walls`);
+  assert.ok(await page.evaluate(boatOnMap), "the map does not show the boat where it floats");
   assert.deepEqual(card, { view: [-66, -44, 126, 86], offCoast: 0, labels: ["Start", "Boat", "N \u2191"], outside: [] });
   const open = await page.evaluate(async () => {
     await __G.game.start({ skipIntro: true, mode: "mission" });
@@ -37,6 +38,71 @@ async function walksTheIsland(browser) {
   await quitToTitle(page);
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), SAVE), saved, "walking changed the save");
   assert.equal(await page.evaluate(() => SLStats.runs().length), 0, "walking was logged as a run");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+const boatOnMap = () => {
+  const host = document.createElement("div");
+  host.innerHTML = SLBriefing.markup({ area: "island", tasks: [] });
+  const boat = host.querySelector(".sl-map-boat");
+  const [x, z, w, h] = ["x", "y", "width", "height"].map((name) => +boat.getAttribute(name));
+  const { BOAT } = SLFulmar;
+  return !!BOAT && Math.abs(x + w / 2 - BOAT.x) < 0.5 && Math.abs(z + h / 2 - BOAT.z) < 0.5;
+};
+
+const tourCollisions = () => {
+  const G = __G;
+  const hit = new Set();
+  const travelled = [];
+  for (let i = 0; i < 8000; i++) {
+    G.game.update(0.05);
+    const p = G.camera.position;
+    travelled.push(p.x);
+    for (const b of G.physics.boxes) {
+      const gap = Math.hypot(Math.max(b.min.x - p.x, 0, p.x - b.max.x), Math.max(b.min.y - p.y, 0, p.y - b.max.y), Math.max(b.min.z - p.z, 0, p.z - b.max.z));
+      if (gap < 0.2) hit.add([b.min.x, b.min.z, b.max.x, b.max.z].map((v) => v.toFixed(1)).join(" "));
+    }
+  }
+  return { state: G.game.state, reach: [Math.min(...travelled), Math.max(...travelled)], hit: [...hit] };
+};
+
+async function toursWithoutCuttingThrough(browser) {
+  const { page, errors } = await openGame(browser, { params: { walk: "island" }, viewport });
+  await page.evaluate(async () => {
+    await SLAreas.ensure("island");
+    __G.game.areaChanged();
+  });
+  const tour = await page.evaluate(tourCollisions);
+  assert.equal(tour.state, "title");
+  assert.ok(tour.reach[0] < -55 && tour.reach[1] > 44, `the tour was not flown to its ends: ${tour.reach}`);
+  assert.deepEqual(tour.hit, [], "the title tour flies through walls and props");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function walksWhenHoldoutWasSaved(browser) {
+  const storage = { "saltline.settings.v1": { mode: "holdout" } };
+  for (const params of [{ walk: "island" }, { walk: "island", autostart: "1" }]) {
+    const { page, errors } = await openGame(browser, { params, viewport, storage });
+    if (!params.autostart) {
+      await page.evaluate(() => document.activeElement.blur());
+      await page.keyboard.press("Enter");
+    }
+    await page.waitForFunction(() => __G.game.state === "playing" || __G.game.state === "intro", null, { timeout: 120000 });
+    assert.deepEqual(
+      await page.evaluate(() => ({ mode: __G.game.run.mode, area: SLAreas.current })),
+      { mode: "mission", area: "island" },
+      `walk mode starts Holdout with ${JSON.stringify(params)}`,
+    );
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+}
+
+async function namesTheCardAfterTheArea(browser) {
+  const { page, errors } = await openGame(browser, { params: { walk: "ship" }, viewport });
+  assert.deepEqual(await page.evaluate(() => [SLOperations.walk.name, SLOperations.walk.area]), ["MV Kittiwake", "ship"]);
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -530,7 +596,7 @@ async function hasPlaces(browser) {
   assert.deepEqual(built.stuck, [], "enemies would start in a wall or a dead end");
   assert.ok(built.ground >= 20 && built.air >= 9, `too few spawns: ${built.ground} ground, ${built.air} air`);
   assert.ok(built.cover >= 30, `only ${built.cover} cover points`);
-  assert.equal(built.shots, 7);
+  assert.equal(built.shots, 17);
   assert.deepEqual(await page.evaluate(routes, TOUR_PAIRS), [], "enemies have no path between places");
   assert.deepEqual(await page.evaluate(narrowLanes), [], "no lane of 1.4 m leads to these places");
   assert.deepEqual(await page.evaluate(doors), [], "the player cannot walk in");
@@ -928,6 +994,9 @@ module.exports = {
     const notes = await keepsThePlayerAshore(browser);
     const climbed = await climbsToTheMast(browser);
     await ignoresAnUnknownPlace(browser);
+    await namesTheCardAfterTheArea(browser);
+    await walksWhenHoldoutWasSaved(browser);
+    await toursWithoutCuttingThrough(browser);
     return [notes, climbed];
   },
 };

@@ -369,7 +369,9 @@ var SLOperations = (() => {
   const climbAsked = /[?&]climb=1(&|$)/.test(location.search);
   const walkOp = {
     id: "walk",
-    name: "Fulmar Island",
+    get name() {
+      return SLAreas.get(walkArea).place;
+    },
     area: walkArea,
     clock: "08:10",
     card: "Walk around \u2014 nothing to do and nothing to fight",
