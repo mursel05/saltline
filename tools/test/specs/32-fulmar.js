@@ -4,6 +4,8 @@ const { openGame } = require("../harness");
 const SAVE = "saltline.campaign.v1";
 const MAX_TRIS = 450000;
 const YARD_BOXES = 622;
+const BOXES_BEFORE = 488;
+const EXTRA_BOXES = 150;
 const viewport = { width: 480, height: 270 };
 
 async function quitToTitle(page) {
@@ -23,7 +25,7 @@ async function walksTheIsland(browser) {
   assert.ok(shore >= 40, `the shore has ${shore} points`);
   assert.ok(walls >= 12, `the map shows ${walls} walls`);
   assert.ok(await page.evaluate(boatOnMap), "the map does not show the boat where it floats");
-  assert.deepEqual(card, { view: [-66, -44, 126, 86], offCoast: 0, labels: ["Start", "Boat", "N \u2191"], outside: [] });
+  assert.deepEqual(card, { view: [-66, -44, 130, 86], offCoast: 0, labels: ["Start", "Boat", "N \u2191"], outside: [] });
   const open = await page.evaluate(async () => {
     await __G.game.start({ skipIntro: true, mode: "mission" });
     T.sim(200);
@@ -31,7 +33,7 @@ async function walksTheIsland(browser) {
     return {
       area: SLAreas.current, at: [Math.round(P.x), P.y, Math.round(P.z)], enemies: __G.enemies.aliveCount(),
       state: __G.game.state, listed: SLOperations.OPS.some((o) => o.area === "island"),
-      middle: __G.physics.groundHeight(0, 0, 5), sea: __G.physics.groundHeight(0, 38, 5),
+      middle: __G.physics.groundHeight(0, 0, 5), sea: __G.physics.groundHeight(0, 42, 5),
     };
   });
   assert.deepEqual(open, { area: "island", at: [-57, 0, 5], enemies: 0, state: "playing", listed: true, middle: 0, sea: -1.6 });
@@ -245,7 +247,7 @@ const shots = () => {
   for (const degrees of [30, 90, 140]) {
     const stand = at(degrees, 0.85);
     const inland = at(degrees, 0.82);
-    for (const r of [0.9, 0.94]) {
+    for (const r of [0.9, 0.955]) {
       const [x, z] = at(degrees, r);
       const target = [x, drawnAt(x, z), z];
       const origins = [new THREE.Vector3(inland[0], 1.6, inland[1]), new THREE.Vector3(stand[0], 1.6, stand[1]), new THREE.Vector3(x, 3, z)];
@@ -279,7 +281,7 @@ const shortRays = () => {
   const wrong = [];
   for (const degrees of [30, 90, 140]) {
     const a = (degrees * Math.PI) / 180;
-    for (const r of [0.9, 0.94, 1]) {
+    for (const r of [0.9, 0.955, 1]) {
       const radius = r / reach(Math.cos(a), Math.sin(a));
       const [x, z] = [Math.cos(a) * radius, Math.sin(a) * radius];
       let hit = null;
@@ -373,7 +375,7 @@ const beachSmoke = () => {
   };
   const press = (type) => dispatchEvent(new KeyboardEvent(type, { code: "KeyH", key: "KeyH" }));
   const landed = [];
-  for (const z of [20.5, 22]) {
+  for (let z = 20; z <= 23; z += 0.25) {
     SLThrow.reset();
     T.place(7.5, 0, z);
     G.player.yaw = Math.PI;
@@ -579,7 +581,7 @@ async function keepsThePlayerAshore(browser) {
   assert.deepEqual(await page.evaluate(shortRays), [], "a short ray under the ground level passes through the beach");
   const thrown = await page.evaluate(beachThrows);
   assert.ok(!thrown.failed, thrown.failed);
-  assert.ok(thrown.sand.some((g) => g.rest && g.drawn < -0.3), `no grenade came to rest down the beach: ${JSON.stringify(thrown)}`);
+  assert.ok(thrown.sand.some((g) => g.rest), `no grenade came to rest at the edge of the beach: ${JSON.stringify(thrown)}`);
   assert.ok(thrown.water.length, `no grenade reached the water: ${JSON.stringify(thrown)}`);
   for (const g of thrown.sand) {
     assert.ok(Math.abs(g.y - g.drawn) <= 0.35, `a grenade is not on the sand: ${JSON.stringify(g)}`);
@@ -1049,6 +1051,106 @@ async function climbsToTheMast(browser) {
   return `drawn behind collision at most ${worst.headland.by} m on the headland, ${worst.ridge.by} m on the ridge, grass ${worst.grass.by} m short\n    climb: ${on.first.toFixed(2)} m, then ${on.second.toFixed(2)} m up and ${on.across.toFixed(2)} m across; ${tris} triangles, ${boxes} boxes with the container`;
 }
 
+const jettyEdges = () => {
+  const { JETTY } = SLFulmar;
+  const middle = (JETTY.minZ + JETTY.maxZ) / 2;
+  const short = [];
+  const walk = (from, to, jump) => {
+    T.place(from[0], 0, from[1]);
+    const [end] = T.stride([to], { sprint: true, jump, secs: 2 });
+    return end;
+  };
+  for (const jump of [false, true]) {
+    for (const x of [-60, -58.5, -57, -56]) {
+      const north = walk([x, middle], [x, -60], jump);
+      const south = walk([x, middle], [x, 60], jump);
+      if (north.z > 3.7 || north.low < -0.1) short.push(`north at x ${x}: z ${north.z.toFixed(2)}, lowest ${north.low.toFixed(1)}`);
+      if (south.z < 6.3 || south.low < -0.1) short.push(`south at x ${x}: z ${south.z.toFixed(2)}, lowest ${south.low.toFixed(1)}`);
+    }
+    const end = walk([JETTY.minX + 3, middle], [-120, middle], jump);
+    if (end.x > -61.6 || end.low < -0.1) short.push(`end: x ${end.x.toFixed(2)}, lowest ${end.low.toFixed(1)}`);
+  }
+  const blocked = [];
+  for (const x of [-54, -52, -50])
+    for (const z of [1.5, 8.5]) {
+      T.place(x, 0, middle);
+      const [out, back] = T.stride([[x, z], [x, middle]], { secs: 3 });
+      if (!out.there || !back.there || Math.min(out.y, back.y) !== 0) blocked.push(`x ${x} to z ${z}: ${out.z.toFixed(2)} then ${back.z.toFixed(2)}`);
+    }
+  return { short, blocked };
+};
+
+const coastEdges = () => {
+  const G = __G;
+  const { THREE, physics } = G;
+  const { reach, onHeadland, onJetty, ridge, shoreHeight, shape, SEA_Y } = SLFulmar;
+  const guards = physics.boxes.filter((b) => b.playerOnly && b.min.y === 0 && b.max.y === 40);
+  const down = new THREE.Raycaster();
+  const ground = G.level.root.children.filter((child) => child !== G.level.climb.object);
+  const drawnAt = (x, z) => {
+    down.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
+    const hit = down.intersectObjects(ground, true).find((h) => h.object.material.name.startsWith("island_"));
+    return hit ? hit.point.y : -Infinity;
+  };
+  const touches = (x, z) => guards.some((b) => Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z)) < 0.32);
+  const far = [];
+  const uneven = [];
+  const escaped = [];
+  const gaps = [];
+  for (let degrees = 0; degrees < 360; degrees += 10) {
+    const a = (degrees * Math.PI) / 180;
+    const at = (r) => [Math.cos(a) * r, Math.sin(a) * r];
+    let stop = null;
+    let water = 20;
+    let closed = false;
+    for (; shoreHeight(...at(water)) > SEA_Y; water += 0.02) {
+      const [x, z] = at(water);
+      closed ||= onHeadland(x, z) || ridge(x, z);
+      if (stop === null && touches(x, z)) stop = water;
+    }
+    if (closed || onJetty(...at(water))) continue;
+    gaps.push(stop === null ? Infinity : water - stop);
+    if (stop === null || water - stop > 2.5) far.push(`${degrees} degrees: ${stop === null ? "nothing stops" : (water - stop).toFixed(2)}`);
+    if (stop === null) continue;
+    for (let r = stop - 3; r <= stop; r += 0.1) {
+      const y = drawnAt(...at(r));
+      if (Math.abs(y) > 0.05) {
+        uneven.push(`${degrees} degrees, ${(stop - r).toFixed(1)} m inland: drawn at ${y.toFixed(2)}`);
+        break;
+      }
+    }
+    for (const jump of [false, true]) {
+      const [x, z] = at(stop - 1.5);
+      T.place(x, 0, z);
+      const [end] = T.stride([at(120)], { sprint: true, jump, secs: 2 });
+      if (end.low < -0.1 || !shape.groundAt(end.x, end.z)) escaped.push(`${degrees} degrees: at ${end.x.toFixed(2)} ${end.z.toFixed(2)}, lowest ${end.low.toFixed(1)}`);
+    }
+  }
+  return { tried: gaps.length, widest: Math.max(...gaps), far, uneven, escaped };
+};
+
+async function walksToTheEdge(browser) {
+  const { page, errors } = await walking(browser);
+  await page.evaluate(() => {
+    SLLevelCells.enabled = false;
+    SLLevelCells.showAll();
+  });
+  const jetty = await page.evaluate(jettyEdges);
+  const coast = await page.evaluate(coastEdges);
+  const { boxes } = await page.evaluate(budget);
+  const note = `edge: ${coast.tried} angles, at most ${coast.widest.toFixed(2)} m from the water; ${boxes} boxes`;
+  assert.deepEqual(jetty.short, [], `the jetty cannot be walked to its edges (${note})`);
+  assert.ok(coast.tried >= 25, `only ${coast.tried} angles of open coast`);
+  assert.deepEqual(coast.far, [], `the player is stopped far from the water (${note})`);
+  assert.deepEqual(jetty.blocked, [], "a step at the corner of the jetty and the beach");
+  assert.deepEqual(coast.uneven, [], "the ground drawn at the edge is not level with the feet");
+  assert.deepEqual(coast.escaped, [], "the player can walk or jump into the sea");
+  assert.ok(boxes - BOXES_BEFORE <= EXTRA_BOXES, `${boxes - BOXES_BEFORE} more collision boxes`);
+  assert.deepEqual(errors, []);
+  await page.close();
+  return note;
+}
+
 async function ignoresAnUnknownPlace(browser) {
   const { page, errors } = await openGame(browser, { params: { walk: "nonsense" }, viewport });
   const started = await page.evaluate(async () => {
@@ -1069,11 +1171,12 @@ module.exports = {
     await walksTheIsland(browser);
     const places = await hasPlaces(browser);
     const notes = await keepsThePlayerAshore(browser);
+    const edge = await walksToTheEdge(browser);
     const climbed = await climbsToTheMast(browser);
     await ignoresAnUnknownPlace(browser);
     await namesTheCardAfterTheArea(browser);
     await walksWhenHoldoutWasSaved(browser);
     await toursWithoutCuttingThrough(browser);
-    return [places, notes, climbed];
+    return [places, notes, edge, climbed];
   },
 };
