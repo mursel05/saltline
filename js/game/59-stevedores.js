@@ -114,6 +114,7 @@ const SLStevedores = (() => {
     facing: 0.5,
     clankEvery: 0.1,
     jolt: 0.18,
+    flare: 3,
     most: 8,
     musterRing: [25, 23, 27, 21, 29],
     musterAngles: 48,
@@ -1271,6 +1272,7 @@ const SLStevedores = (() => {
       if (n.time.t < e.clankAt) return;
       e.clankAt = n.time.t + SPEC.clankEvery;
       e.jolt = SPEC.jolt;
+      body.strips.flare(SPEC.flare);
       if (e.es !== "warn") e.lens.color.setRGB(e.lensC[0] * 3 + 5, e.lensC[1] * 3 + 3.5, e.lensC[2] * 3 + 2.5);
       e.probe.copy(point);
       e.end.copy(dir).negate().normalize();
@@ -1282,6 +1284,7 @@ const SLStevedores = (() => {
     function flare(dt) {
       e.jolt -= dt;
       if (e.jolt > 0) return;
+      body.strips.flare(1);
       if (e.es === "warn") return;
       glare(e, e.es === "burst" ? 2.5 : 1);
     }
@@ -1329,6 +1332,7 @@ const SLStevedores = (() => {
       leavePost(e);
       ctx.releaseToken(e);
       e.lens.color.setRGB(0.02, 0.02, 0.02);
+      body.strips.flare(0.01);
       e.state.aim = null;
       e.state.act = null;
       e.probe.set(e.pos.x, e.pos.y + SPEC.eye, e.pos.z);

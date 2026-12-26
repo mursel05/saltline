@@ -11,7 +11,7 @@ const SLStevedoreModel = (() => {
   const TOE = 0.17;
   const HEEL = -0.08;
   const EYES = { y: 0.118, z: 0.1 };
-  const SLOTS = ["body", "cloth", "gun", "face"];
+  const SLOTS = ["body", "cloth", "gun", "face", "strips"];
   const SIDES = ["L", "R"].map((side, i) => ({ side, s: i ? -1 : 1, foot: i, upper: `arm${side}`, fore: `fore${side}`, thigh: `leg${side}`, shin: `shin${side}`, sole: `foot${side}` }));
 
   const SPEC = {
@@ -59,6 +59,8 @@ const SLStevedoreModel = (() => {
     fight: [0xff0400, 1.6],
     repaired: [0xffc400, 1.7],
   };
+
+  const STRIPS = { patrol: 1.6, search: 1.9, fight: 3, repaired: 2.2 };
 
   const { PI } = Math;
   const V = (x = 0, y = 0, z = 0) => new ut.Vector3(x, y, z);
@@ -242,7 +244,7 @@ const SLStevedoreModel = (() => {
     add("hips", box(0.024, 0.14, 0.02, 0.005), "yellow", [0.03, 0.06, -0.145]);
   }
 
-  function battery(add, glow) {
+  function battery(add, strips) {
     add("chest", box(0.34, 0.42, 0.13, 0.02), "dark", [0, 0.19, -0.24]);
     for (const y of [0.01, 0.19, 0.37]) add("chest", box(0.36, 0.045, 0.15, 0.01), "amber", [0, y, -0.24]);
     for (const s of [-1, 1]) {
@@ -250,7 +252,7 @@ const SLStevedoreModel = (() => {
       add("chest", tube(0.026, 0.026, 0.05, 10), "steel", [s * 0.09, 0.42, -0.24]);
       add("chest", new ut.TorusGeometry(0.075, 0.014, 5, 10, PI), "black", [s * 0.13, 0.42, -0.16], [0, PI / 2, 0]);
       add("chest", box(0.15, 0.045, 0.19, 0.014), "white", [s * 0.27, 0.49, 0], [0, 0, -s * 0.3]);
-      for (const y of [0.1, 0.28]) glow.push(["chest", put(box(0.11, 0.034, 0.006, 0.002), [s * 0.075, y, -0.318]), PAINT.charge]);
+      for (const y of [0.1, 0.28]) strips.push(["chest", put(box(0.11, 0.034, 0.006, 0.002), [s * 0.075, y, -0.318]), PAINT.charge]);
     }
   }
 
@@ -316,9 +318,11 @@ const SLStevedoreModel = (() => {
       arm(add, side, role);
       leg(add, side);
     }
-    role.extra && role.extra(add, glow);
+    const strips = [];
+    role.extra && role.extra(add, strips);
     const gun = role.gun((geometry, paint, ...where) => rig.add("gun", "gun", put(geometry, ...where), PAINT[paint]));
     for (const [bone, geometry, color = [1, 1, 1]] of glow) rig.add("face", bone, geometry, color, false);
+    for (const [bone, geometry, color] of strips) rig.add("strips", bone, geometry, color, false);
     const model = { ...rig.build(SLOTS), gun };
     models.set(name, model);
     return model;
@@ -525,6 +529,7 @@ const SLStevedoreModel = (() => {
   function build(mats, { ground = (x, z, top) => __G.physics.groundHeight(x, z, top) } = {}) {
     const paint = mats.emissive(0xffffff, 1).clone();
     paint.vertexColors = true;
+    const charge = paint.clone();
     const materials = {
       body: mats.get("armor_white", { triplanar: true, vertexColors: true }),
       cloth: mats.get("glove_fabric", { triplanar: true, vertexColors: true }),
@@ -534,6 +539,7 @@ const SLStevedoreModel = (() => {
     const rig = z5(modelOf("rifleman"), materials, { radius: 1.6, center: [0, 0.95, 0] });
     const { group, mesh, bones } = rig;
     group.name = "stevedore";
+    mesh.material.push(charge);
     users++;
 
     const walk = walker(ground);
@@ -806,11 +812,21 @@ const SLStevedoreModel = (() => {
       face.set("patrol");
     }
 
+    let lit = STRIPS.patrol;
+    const strips = {
+      material: charge,
+      flare(gain) {
+        charge.color.setScalar(lit * gain);
+      },
+    };
+
     const face = {
       material: paint,
       set(mood) {
         const [color, power] = MOODS[mood];
         paint.color.setHex(color).multiplyScalar(power);
+        lit = STRIPS[mood];
+        strips.flare(1);
       },
     };
 
@@ -819,12 +835,13 @@ const SLStevedoreModel = (() => {
       disposed = true;
       rig.skeleton.dispose();
       paint.dispose();
+      charge.dispose();
       if (--users === 0) for (const { geometry } of models.values()) geometry.dispose();
     }
 
     setOutfit("rifleman");
     face.set("patrol");
-    return { group, bones, face, muzzle, setOutfit, setPose, hitZones, reset, dispose };
+    return { group, bones, face, strips, muzzle, setOutfit, setPose, hitZones, reset, dispose };
   }
 
   return { build, ROLES, MOODS, SPEC, ANKLE, HAND };

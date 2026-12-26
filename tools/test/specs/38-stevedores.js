@@ -206,7 +206,7 @@ async function sizes(page, notes) {
   for (const { role, calls, triangles, lights, skinned, top, bottom } of r) {
     assert.ok(Math.abs(top - HEIGHTS[role]) < 0.02, `${role} is ${top.toFixed(3)} m tall`);
     assert.ok(Math.abs(bottom) < 0.03, `${role}'s lowest point is at ${bottom.toFixed(3)} m`);
-    assert.ok(calls <= 4 && skinned >= 1, `${role}: ${calls} draw calls`);
+    assert.ok(calls <= (role === "foreman" ? 5 : 4) && skinned >= 1, `${role}: ${calls} draw calls`);
     assert.ok(triangles <= 6000, `${role}: ${triangles} triangles`);
     assert.equal(lights, 0);
   }
