@@ -556,7 +556,7 @@ function ey(n) {
           if (!l.alive || (r === "boss" && l.isBoss)) continue;
           if (l.hitParts) {
             let p = n.enemies.nearestPart(l, i, s);
-            p && p.dist < s && (l.damage(o * (1 - p.dist / s), p.point, p.normal.clone().negate(), p.part), p.open && hits.push({ enemy: l, killed: !l.alive, part: p.part }));
+            p && p.dist < s && (l.damage(o * (1 - p.dist / s), p.point, p.normal.clone().negate(), p.part), p.open && hits.push({ enemy: l, killed: !l.alive || !!l.beaten, part: p.part }));
             continue;
           }
           if (l === direct) {

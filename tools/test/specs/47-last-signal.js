@@ -961,7 +961,58 @@ async function endingShaders(browser, notes) {
   notes.push("no shader and no file loads during the ending on Low");
 }
 
-const parts = [entry, bossFirst, holds, countdown, markers, leaving, wayBack, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
+const parts = [entry, bossFirst, credits, holds, countdown, markers, leaving, wayBack, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
+
+async function credits(page, notes) {
+  const r = await page.evaluate(async () => {
+    const { THREE, combat, enemies, events, hud, player } = __G;
+    const down = new THREE.Vector3(0, 0, -1);
+    const marks = [];
+    const kills = [];
+    const { hitmarker } = hud;
+    hud.hitmarker = (kind) => (marks.push(kind), hitmarker.call(hud, kind));
+    events.on("enemy:killed", ({ enemy }) => enemy.isBoss && kills.push(enemy.kind));
+    const last = async (hit) => {
+      await L.open();
+      T.place(22, 0, 21.5);
+      for (let i = 0; i < 200 && !SLBosses.list[0]; i++) (T.god(), L.quiet(), T.sim(1));
+      const boss = SLBosses.list[0];
+      for (let i = 0; i < 3000 && boss.hp > 20; i++) {
+        T.god();
+        const part = boss.hitParts().find((p) => p.open);
+        part && boss.damage(Math.min(300, boss.hp - 10), part.center, down, part.part);
+        T.sim(1);
+      }
+      marks.length = kills.length = 0;
+      const before = combat.stats.kills;
+      hit(boss, boss.hitParts().find((p) => p.open));
+      const now = [boss.beaten, boss.alive, marks.join(), kills.length];
+      for (let i = 0; i < 1200 && boss.alive; i++) (T.god(), T.sim(1));
+      await new Promise((done) => setTimeout(done, 20));
+      const run = SLStats.current;
+      return { now, after: [boss.alive, marks.join(), kills.join()], kills: combat.stats.kills - before, log: run.kills.heron, by: run.killsBy, guns: Object.fromEntries(Object.entries(run.guns).map(([id, g]) => [id, g.kills])) };
+    };
+    const gun = (id) => (boss, part) => combat.hitEnemy({ enemy: boss, part: part.part, point: part.center.clone(), dist: 14 }, down, { damage: 100, shot: { id: 91, gun: id, ads: true } });
+    const out = {
+      gun: await last(gun("lr3")),
+      launcher: await last((boss, part) => SLThrow.blast(part.center.clone(), { radius: 5, damage: 400, size: 1, source: "launcher", shot: { id: 92, gun: "gl4", ads: false, origin: player.eye.clone() } })),
+      frag: await last((boss, part) => SLThrow.blast(part.center.clone(), { radius: 5, damage: 400, size: 1, source: "frag" })),
+    };
+    hud.hitmarker = hitmarker;
+    enemies.clear();
+    __G.level.climb.set(false);
+    return out;
+  });
+  for (const [name, by] of [["gun", "lr3"], ["launcher", "gl4"], ["frag", "frag"]]) {
+    const one = r[name];
+    const told = `${name}: ${JSON.stringify(one)}`;
+    assert.deepEqual(one.now, [true, true, "kill", 0], `the hit that ends it: ${told}`);
+    assert.deepEqual(one.after, [false, "kill", "heron"], `after the container lies: ${told}`);
+    assert.deepEqual([one.kills, one.log, one.by], [1, 1, { [by]: 1 }], `who gets the kill: ${told}`);
+  }
+  assert.deepEqual([r.gun.guns.lr3, r.launcher.guns.gl4], [1, 1], "kills of the guns");
+  notes.push("the Heron's kill counts once, for the gun, launcher or grenade of the last hit, which shows the kill marker at once");
+}
 
 module.exports = {
   name: "last-signal",
