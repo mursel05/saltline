@@ -240,13 +240,15 @@ window.BOT = (() => {
     return best;
   }
   function perch(b) {
+    const shut = !b.hitParts().some((p) => p.open);
+    const clear = (eye) => (shut ? G.enemies.nearestPart(b, eye, LIM.sight) : openPart(b, eye));
     let best = null, bs = 1e9;
     for (let i = 0; i < 30; i++) {
       const a = Math.random() * 6.283, r = rnd(HERON.near + 1, HERON.far);
       const x = b.pos.x + Math.cos(a) * r, z = b.pos.z + Math.sin(a) * r;
       if (!nav.isWalkable(x, z) || SLFulmar.ROOMS.some((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2)) continue;
       const d = Math.hypot(x - P.pos.x, z - P.pos.z);
-      if (d < bs && openPart(b, V(x, 1.62, z))) (bs = d), (best = V(x, 0, z));
+      if (d < bs && clear(V(x, 1.62, z))) (bs = d), (best = V(x, 0, z));
     }
     return best;
   }
@@ -257,7 +259,7 @@ window.BOT = (() => {
     else if (s.hitFrom && s.t - s.hitT > 0.3 && s.t - s.hitT < 1.6) look = s.hitFrom.clone();
     if (cur().ammo < cur().magSize * 0.5 && !tgt) press.add("reload");
     s.unseen = vis ? 0 : (s.unseen || 0) + dt;
-    if (b.hitParts().some((p) => p.open) && (d > HERON.far || s.unseen > 0.8)) {
+    if (b.hitParts().length && b.state !== "sink" && (d > HERON.far || s.unseen > 0.8)) {
       if (!s.perch || s.t > s.perchT || d2(P.pos, s.perch) < 0.6) { s.perch = perch(b); s.perchT = s.t + 6; }
     } else if (vis) s.perch = null;
     const low = W.slots[0].reserve < 90 || P.health < 70;
