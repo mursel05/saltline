@@ -11,3 +11,12 @@ What looks wrong:
 5. Standing about 9 m away, the arm is mostly above the picture while it swings back (03), so the warning is the horn alone.
 6. None of the explosions of the escape are in view when running to the boat (37 to 40): they are behind the player.
 7. On Low the hall's walls are nearly black against the sky (01, 02).
+
+## changed-*: the pictures after the seven changes
+
+- 01 to 05: the mark on the ground for the swing, from 9 m, from the edge of the reach and from outside
+- 06 to 09, 11, 12: plates instead of boulders where a container lands
+- 10, 11: crouched behind the crate at (40, -7), which now stops the throw
+- 13 to 15: the console before and after the shutdown
+- 16 to 20: places on the way to the boat, 0.1 s after an explosion. In 18 it is in view. The camera jumps between these places, so the others show less than a real run
+- 21: a marker that would lie on the objective now stands below it
