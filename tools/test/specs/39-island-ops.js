@@ -628,12 +628,26 @@ async function landfall(page) {
     const jetty = () => R.robots().filter((e) => e.alive && Math.hypot(e.pos.x + 46, e.pos.z - 5) < 9);
     const three = jetty();
     out.group = three.map((e) => ({ role: e.role, away: Math.hypot(e.pos.x + 46, e.pos.z - 5) }));
-    out.gulls = R.alive().filter((e) => e.type === "gull" && Math.hypot(e.pos.x + 46, e.pos.z - 5) < 9).length;
     out.nearest = Math.min(...R.alive().map((e) => Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z)));
     out.text = SLMissions.text;
     const at = three.map((e) => e.pos.clone());
     out.backs = three.map(R.facing);
-    R.sim(6);
+    const said = [];
+    const { message } = G.hud;
+    G.hud.message = function (text, ...rest) {
+      said.push(text);
+      return message.call(this, text, ...rest);
+    };
+    R.sim(60);
+    out.waiting = { said: said.includes("They have not seen you"), area: !!T.marker("elim-area") };
+    T.tp(-54.5, 5);
+    R.sim(0.2);
+    out.approach = { said: said.includes("They have not seen you"), area: !!T.marker("elim-area") };
+    R.sim(18);
+    out.unmarked = !!T.marker("elim-area");
+    R.sim(3);
+    out.marked = !T.marker("elim-area");
+    G.hud.message = message;
     out.later = three.map(R.facing);
     out.moved = Math.max(...three.map((e, i) => e.pos.distanceTo(at[i])));
     out.quiet = SLStealth.quiet;
@@ -674,12 +688,13 @@ async function landfall(page) {
     return out;
   });
   assert.deepEqual(r.loud, ["landfall"], "an operation that opens with elim starts quietly");
-  assert.deepEqual([r.group.length, r.gulls], [3, 2], "the group at the jetty");
+  assert.equal(r.group.length, 3, "the group at the jetty");
   for (const { role, away } of r.group) assert.ok(role === "rifleman" && away < 8, `a ${role} stands ${away.toFixed(1)} m from the end of the jetty`);
   assert.ok(r.nearest >= 9, `a machine stands ${r.nearest.toFixed(1)} m from the start`);
+  assert.deepEqual([r.waiting, r.approach, r.unmarked, r.marked], [{ said: false, area: true }, { said: true, area: true }, true, true], "the 20 s and the message do not start on the way to the three");
   assert.match(r.text, /Clear the jetty \(0\/5\)/);
   for (const facing of [...r.backs, ...r.later]) assert.ok(facing < -0.7, `a Stevedore looks at the player at the start: ${r.backs} ${r.later}`);
-  assert.ok(r.quiet && r.moved < 0.3, `6 s at the start: quiet ${r.quiet}, moved ${r.moved}`);
+  assert.ok(r.quiet && r.moved < 0.3, `a minute at the start: quiet ${r.quiet}, moved ${r.moved}`);
   assert.deepEqual(r.alarm, { quiet: false, fighting: true }, "a shot does not alert the three");
   assert.equal(r.dead, "dead");
   assert.deepEqual(r.again, { text: "Clear the jetty (0/5)", robots: 3, quiet: true }, "a restart does not bring the jetty back");
@@ -696,13 +711,43 @@ async function landfall(page) {
   assert.ok(r.most <= 8 && r.lamps === 4, `${r.most} Stevedores, ${r.lamps} lamps`);
 }
 
+async function unseen(page) {
+  const seen = await page.evaluate(async () => {
+    const { player, enemies } = __G;
+    const random = Math.random;
+    const out = [];
+    for (const crouched of [false, true]) {
+      if (crouched) Object.defineProperty(player, "crouching", { get: () => true, set() {}, configurable: true });
+      for (let run = 1; run <= 6; run++) {
+        let seed = run * 7919;
+        Math.random = () => {
+          seed = (seed * 48271) % 2147483647;
+          return seed / 2147483647;
+        };
+        await T.start("landfall", { quiet: true });
+        for (let t = 0; t < 60; t += 1) {
+          R.sim(1);
+          const eyes = enemies.list.find((e) => e.alive && !e.passive && e.mode === "engage");
+          if (!eyes && SLStealth.quiet) continue;
+          out.push({ crouched, run, t, type: eyes?.type, away: eyes && Math.round(eyes.pos.distanceTo(player.pos)) });
+          break;
+        }
+      }
+    }
+    Math.random = random;
+    delete player.crouching;
+    player.crouching = false;
+    return out;
+  });
+  assert.deepEqual(seen, [], "a player who waits at the start of Landfall is seen");
+}
+
 async function threeShort(page) {
   const r = await page.evaluate(async () => {
     const G = __G;
     const { player, enemies, physics } = G;
     const out = {};
     const INSIDE = SLOperations.byId["three-short"].tasks[0].shelter.inside;
-    const HOUSE = [1, 24];
     const free = async () => {
       R.record();
       await T.start("three-short", { quiet: true });
@@ -766,13 +811,24 @@ async function threeShort(page) {
     R.spawned.length = 0;
     const from = G.game.run.time;
     let held = 0;
+    const doors = SLOperations.byId["three-short"].tasks[1].waveSides;
+    const queued = new Map();
+    out.sent = [];
     for (; held < 80 && SLMissions.active; held += 1) S.sim(1, () => {
+      for (const q of G.game.run.queue) {
+        if (queued.has(q)) continue;
+        queued.set(q, true);
+        const [west, east] = doors.map(([x, z]) => Math.hypot(q.pos.x - x, q.pos.z - z));
+        const wave = out.sent.at(-1);
+        const side = west < east ? "west" : "east";
+        wave && wave.t === G.game.run.time ? wave.sides.push(side) : out.sent.push({ t: G.game.run.time, sides: [side] });
+      }
       T.god();
       R.most = Math.max(R.most, R.robots().filter((e) => e.alive || e.fallen).length);
       for (const e of R.alive()) G.game.run.time - from > 0 && e.pos.distanceTo(player.pos) < 14 && e.damage(1e5, e.pos.clone(), R.V(0, 0, 1), "body");
     });
     out.held = held;
-    out.waves = R.spawned.map((e) => ({ ...e, side: e.x < HOUSE[0] ? "west" : "east" }));
+    out.waves = [...R.spawned];
     out.most = R.most;
     R.spawned.length = 0;
     R.kill();
@@ -805,7 +861,8 @@ async function threeShort(page) {
   assert.deepEqual([r.sheltered, r.walls], [0, 0], "Riflemen shoot Noor through the walls");
   assert.ok(r.hold.holding && r.hold.left <= 60 && r.hold.left > 45 && !r.hold.quiet, `the hold: ${JSON.stringify(r.hold)}`);
   assert.ok(r.held >= 50 && r.held < 70, `the hold took ${r.held} s`);
-  for (const side of ["west", "east"]) assert.ok(r.waves.filter((e) => e.side === side && e.type !== "gull").length >= 3, `few machines come from the ${side}: ${JSON.stringify(r.waves)}`);
+  assert.ok(r.sent.length >= 4 && r.sent.every(({ sides }) => sides.length > 1), `the waves: ${JSON.stringify(r.sent)}`);
+  for (const { sides } of r.sent) for (const [i, side] of sides.entries()) assert.equal(side, ["west", "east"][i % 2], `the machines of a wave do not take turns at the doors: ${JSON.stringify(r.sent)}`);
   const roles = r.waves.filter((e) => e.type === "stevedore").map((e) => e.role);
   assert.ok(roles.includes("rifleman") && roles.includes("mechanic") && !roles.includes("foreman"), `robots in the hold: ${roles}`);
   assert.ok(r.most <= 8, `${r.most} Stevedores at once`);
@@ -822,6 +879,7 @@ async function firstTwo(browser) {
   await page.evaluate(shelterHelpers);
   await page.evaluate(robotHelpers);
   await landfall(page);
+  await unseen(page);
   await threeShort(page);
   assert.deepEqual(errors, []);
   await page.close();

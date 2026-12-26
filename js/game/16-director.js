@@ -536,7 +536,7 @@ function pT(n) {
     let Y = (n.level.playerStart && n.level.playerStart.pos) || i.pos;
     for (let he of Object.keys(SLKinds))
       for (let V = 0, ne = (xi.patrol[he] || 0) + SLStealth.extra(he); V < ne; V++)
-        q(he, SLStealth.post(V, he, Y) || O(he, { minDist: 32, from: Y, preferHidden: !0 }), { state: "patrol" });
+        q(he, SLStealth.post(V, he, Y) || O(he, { minDist: Math.max(32, SLStealth.postDist()), from: Y, preferHidden: !0 }), { state: "patrol" });
   }
   function calm(Y) {
     ((g.calm = Y), (g.calmEscort = SLMissions.escortPending), (g.queue.length = 0));

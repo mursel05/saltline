@@ -166,7 +166,7 @@ var SLMissionTypes = (() => {
             api().objectiveDone("elim", killed, total);
           }
         const p = k.player();
-        if (p && !entered && k.dist2(p.pos, center) < R + 6) {
+        if (p && !entered && k.dist2(p.pos, center) < (spec.approach ?? R + 6)) {
           entered = !0;
           api().message(spec.enterMsg || `Contact at the ${label}`, 2.4);
         }

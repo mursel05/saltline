@@ -107,22 +107,24 @@ const SLStealth = (() => {
     n.events.emit("stealth:clean", {});
   }
 
+  const postDist = () => op().mods?.postDist ?? SPEC.postDist;
+
   function post(i, type, from) {
     if (!posts.length) return null;
     const THREE = n.THREE;
     let best = null;
     for (let k = 0; k < 20; k++) {
-      if (k === 10 && best && best.d >= SPEC.postDist) break;
+      if (k === 10 && best && best.d >= postDist()) break;
       const s = posts[(i + ((k % 10) >> 2)) % posts.length];
       const q = n.physics.nav.randomPoint(new THREE.Vector3(s[0], 0, s[1]), SPEC.postRadius[k < 10 ? 0 : 1]);
       if (!q) continue;
       const d = Math.hypot(q.x - from.x, q.z - from.z);
       const eye = new THREE.Vector3(q.x, q.y + 1.2, q.z);
       const hidden = !n.physics.lineOfSight(eye, new THREE.Vector3(from.x, from.y + 1.6, from.z));
-      const score = Math.min(d, 24) + (hidden ? 8 : 0);
+      const score = Math.min(d, postDist() + 2) + (hidden ? 8 : 0);
       (!best || score > best.score) && (best = { q, score, d });
     }
-    if (!best || best.d < SPEC.postDist) return null;
+    if (!best || best.d < postDist()) return null;
     const at = new THREE.Vector3(best.q.x, best.q.y, best.q.z);
     SLKinds[type].ground || (at.y = Math.max(5.5, n.physics.groundHeight(at.x, at.z, 14) + 3.2));
     return at;
@@ -320,6 +322,7 @@ const SLStealth = (() => {
     settle,
     post,
     extra,
+    postDist,
     sense,
     spotted,
     shotRadius,
