@@ -133,6 +133,7 @@ function sT(n) {
       (te = innerHeight),
       (J = i.clientWidth || Math.min(420, G * 0.6)),
       (oe.tapeX = 1e9),
+      (oe.corner = null),
       (oe.gap = -1));
     for (let he of ge) ((he.lastC = 1e9), (he.lastW = ""));
   }
@@ -173,13 +174,14 @@ function sT(n) {
       let V = 0;
       for (let ne = Math.min(he.length, le.length); V < ne && he[V] === le[V]; ) V++;
       if (le && he && V >= he.length * 0.6) {
-        ((le = he), (xe = Math.min(xe, V)), (j = xe), (u.textContent = he.slice(0, xe)));
+        ((le = he), (xe = Math.min(xe, V)), (j = xe), (u.textContent = he.slice(0, xe)), (oe.corner = null));
         return;
       }
       ((le = he),
         (xe = 0),
         (j = 0),
         (u.textContent = ""),
+        (oe.corner = null),
         c.classList.toggle("has", !!he),
         c.classList.remove("flash"),
         c.offsetWidth,
@@ -339,6 +341,8 @@ function sT(n) {
           }
         }
         ((sn = Math.round((ce.x * 0.5 + 0.5) * G)), (P0 = Math.round((-ce.y * 0.5 + 0.5) * te)));
+        let corner = (oe.corner ||= u.getBoundingClientRect());
+        if (le && sn < corner.right + 32 && sn > corner.left - 32 && P0 < corner.bottom + 27 && P0 > corner.top - 24) P0 = Math.round(corner.bottom + 27);
         let Sn = !$t && Math.hypot(ce.x, ce.y * 0.6) < 0.16,
           bi = sn + "," + P0 + ($t ? "o" : "") + (vi < 3 ? "n" : "") + (Sn ? "d" : "");
         bi !== Ke.lastW &&
@@ -442,7 +446,7 @@ function sT(n) {
     if (xe < le.length) {
       j += he * 46;
       let $e = Math.min(le.length, Math.floor(j));
-      $e !== xe && ((xe = $e), (u.textContent = le.slice(0, $e)));
+      $e !== xe && ((xe = $e), (u.textContent = le.slice(0, $e)), (oe.corner = null));
     }
     (se > 0 && ((se -= he), se <= 0 && m.classList.remove("on")),
       fe > 0 && ((fe -= he), fe <= 0 && S.classList.remove("on")));
