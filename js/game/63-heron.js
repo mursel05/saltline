@@ -11,6 +11,7 @@ const SLHeron = (() => {
     stun: { pause: 0.8, immune: 4 },
     sink: { down: 1.6, open: 0.8 },
     cover: 1.2,
+    crouched: 0.85,
     hit: { joint: [1.05, 0.95], shell: 1.5, core: 0.95 },
     wreck: 4,
     last: { ring: 1.6, flight: 1.2, clear: 4, tell: 3, rise: 6, lift: 12, up: 11, beside: 0.5, text: "Control: it has one throw left, and you are standing where it lands. Get away from the cliff." },
@@ -27,6 +28,18 @@ const SLHeron = (() => {
   const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
   const toward = (from, to, step) => from + clamp(to - from, -step, step);
   const turnBy = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+  function sweepMark(reach) {
+    const { arc, width } = SPEC.sweep;
+    const line = 0.25;
+    const near = SPEC.reach.min;
+    const edge = arc + Math.asin(width / reach);
+    const flat = [new ut.RingGeometry(reach - line, reach, 48, 1, -edge, 2 * edge), new ut.RingGeometry(near - line, near, 24, 1, -arc, 2 * arc)];
+    const spoke = (angle, from, to, wide, aside = 0) => flat.push(new ut.PlaneGeometry(to - from, wide).translate((from + to) / 2, aside, 0).rotateZ(angle));
+    for (const side of [-1, 1]) spoke(side * arc, near - line, Math.sqrt(reach * reach - width * width), line, side * (width - line / 2));
+    for (let i = -2; i <= 2; i++) spoke((i * arc) / 3, near + 0.6, reach - 0.8, 0.1);
+    return Tr(flat, false).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2);
+  }
 
   function make(pos, spec, kit) {
     const n = __G;
@@ -61,7 +74,11 @@ const SLHeron = (() => {
     cargo.visible = true;
     flying.add(cargo);
     ring.visible = flying.visible = false;
-    kit.add(ring, flying);
+    const marks = [0, 1, 2].map((lost) => sweepMark(SPEC.sweep.reach - lost * SPEC.reach.perJoint));
+    const mark = new ut.Mesh(marks[0], glow);
+    mark.name = "heron-mark";
+    mark.visible = false;
+    kit.add(ring, flying, mark);
 
     const boxes = [];
     const box = () => {
@@ -288,6 +305,9 @@ const SLHeron = (() => {
       wait.sweep = between(SPEC.sweep.every);
       side = -side;
       aim = yawTo(p.x, p.z);
+      mark.geometry = marks[stumps.length];
+      mark.position.set(b.pos.x, home.y + 0.06, b.pos.z);
+      mark.rotation.y = aim;
       kit.play("heron_horn", core.center, 1.2);
       enter("back");
     }
@@ -458,7 +478,7 @@ const SLHeron = (() => {
 
     function cancelFlight() {
       flight.on = false;
-      ring.visible = flying.visible = false;
+      ring.visible = flying.visible = mark.visible = false;
       pose.held = pose.dig = flight.released = false;
     }
 
@@ -469,13 +489,14 @@ const SLHeron = (() => {
       spot.y += 0.3;
       fx.dust(spot, null, 4);
       fx.smoke(spot, { size: 2.4, life: 1.6, color: 0x8f877b, rise: 0.5, count: 6 });
-      fx.debris(spot, { count: 26, color: 0xb5551c, size: 0.4, speed: 9, spread: 2 });
-      fx.debris(spot, { count: 14, color: 0x3a3d42, size: 0.22, speed: 12, spread: 2 });
+      fx.debris(spot, { count: 28, color: 0xb5551c, size: 0.7, speed: 9, spread: 2, plates: true });
+      fx.debris(spot, { count: 12, color: 0x3a3d42, size: 0.4, speed: 12, spread: 2, plates: true });
       kit.play("container_bang", spot, 1.6, 0.7);
       p.addShake(Math.max(0, 0.7 - spot.distanceTo(p.pos) / 40));
       if (!p.alive || Math.hypot(p.pos.x - target.x, p.pos.z - target.z) > SPEC.throw.radius || Math.abs(p.pos.y - target.y) > 2.5) return;
-      spot.y = target.y + 1.2;
-      if (physics.lineOfSight(spot, V(p.pos.x, p.pos.y + 1, p.pos.z))) p.damage(SPEC.throw.damage * b.dmgMul, target, "heron");
+      const height = p.crouching ? SPEC.crouched : SPEC.cover + 0.02;
+      spot.y = target.y + height;
+      if (physics.lineOfSight(spot, V(p.pos.x, p.pos.y + height, p.pos.z))) p.damage(SPEC.throw.damage * b.dmgMul, target, "heron");
     }
 
     function fly(dt) {
@@ -579,6 +600,8 @@ const SLHeron = (() => {
       steps[b.state](dt);
       place();
       swinging && touch();
+      mark.visible = b.state === "back" || b.state === "sweep";
+      if (mark.visible) glow.opacity = 0.45 + 0.55 * Math.abs(Math.sin(b.stateT * 9));
       if (!b.alive) return;
       fly(dt);
       last || call(dt);
@@ -778,8 +801,9 @@ const SLHeron = (() => {
         b.active = b.alive = false;
         forget();
         last && last.thrown.removeFromParent();
-        kit.remove(b.group, ring, flying);
+        kit.remove(b.group, ring, flying, mark);
         ring.geometry.dispose();
+        marks.forEach((shape) => shape.dispose());
         glow.dispose();
         model.dispose();
         for (const box of [...boxes, ...strips]) physics.removeBox(box);

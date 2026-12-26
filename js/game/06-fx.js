@@ -434,6 +434,17 @@ var hh = 1,
   $g = new K(),
   Zg = new K(),
   Zw = new K();
+function plateShape() {
+  const shape = new R0(1, 0.05, 1, 2, 1, 1);
+  const at = shape.attributes.position;
+  for (let i = 0; i < at.count; i++) {
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+    at.setXYZ(i, x * (z > 0 ? 1 : 0.8), y + (x === 0 ? 0.17 : x * z > 0 ? 0.05 : 0), z * (x > 0 ? 0.85 : 1));
+  }
+  const flat = shape.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
+}
 function XP() {
   let n = new R0(1, 1, 1, 2, 1, 2),
     e = n.attributes.position,
@@ -458,18 +469,19 @@ function XP() {
   }
   return ((n = n.toNonIndexed()), n.computeVertexNormals(), n);
 }
+var PLATE_VIEW = 0.3;
 var jg = class {
-    constructor(e, t = 256) {
-      ((this.G = e), (this.cap = t), (this.next = 0), (this.live = 0));
-      let i = new L0({ color: 16777215, roughness: 0.82, metalness: 0.05 });
+    constructor(e, t = 256, plates = null) {
+      ((this.G = e), (this.cap = t), (this.next = 0), (this.live = 0), (this.plates = !!plates));
+      let i = plates || new L0({ color: 16777215, roughness: 0.82, metalness: 0.05 });
       i.name = "fx_debris";
-      let s = (this.mesh = new Wo(XP(), i, t));
+      let s = (this.mesh = new Wo(plates ? plateShape() : XP(), i, t));
       (s.instanceMatrix.setUsage(Ao),
         (s.instanceColor = new Xs(new Float32Array(t * 3).fill(1), 3)),
         (s.frustumCulled = !1),
         (s.castShadow = !1),
         (s.receiveShadow = !0),
-        (s.name = "fx_debris"));
+        (s.name = plates ? "fx_plates" : "fx_debris"));
       let o = () => new Float32Array(t);
       ((this.px = o()),
         (this.py = o()),
@@ -547,16 +559,22 @@ var jg = class {
             (this.py[r] += this.vy[r] * e),
             (this.pz[r] += this.vz[r] * e),
             (this.ang[r] += this.spin[r] * e));
-          let u = this.floor[r] + Math.min(this.sx[r], this.sy[r], this.sz[r]) * 0.5;
+          let u = this.floor[r] + Math.min(this.sx[r], this.sy[r], this.sz[r]) * (this.plates ? 0.03 : 0.5);
           this.py[r] < u &&
             this.vy[r] < 0 &&
             ((this.py[r] = u),
+            this.plates && ((this.ax[r] *= 0.12), (this.az[r] *= 0.12), (this.ay[r] = 1)),
             this.vy[r] > -1.2
               ? ((t[r] = 2), (this.vx[r] = this.vy[r] = this.vz[r] = 0))
               : ((this.vy[r] = -this.vy[r] * 0.32), (this.vx[r] *= 0.55), (this.vz[r] *= 0.55), (this.spin[r] *= 0.5)));
         }
         let c = l < 0.5 ? l / 0.5 : 1;
-        (Zw.set(this.ax[r], this.ay[r], this.az[r]),
+        if (this.plates) {
+          const eye = this.G.camera.position;
+          const away = Math.hypot(eye.x - this.px[r], eye.y - this.py[r], eye.z - this.pz[r]);
+          c *= Math.min(1, (away * PLATE_VIEW) / Math.max(this.sx[r], this.sz[r]));
+        }
+        (Zw.set(this.ax[r], this.ay[r], this.az[r]).normalize(),
           Zo.setFromAxisAngle(Zw, this.ang[r]),
           $g.set(this.px[r], this.py[r], this.pz[r]),
           Zg.set(this.sx[r] * c, this.sy[r] * c, this.sz[r] * c),
@@ -956,10 +974,12 @@ async function f1(n) {
     c = new u1(t6 - 160, !1),
     u = new Yg(48),
     f = new jg(n, 256),
+    plates = new jg(n, 48, f.mesh.material),
+    pieces = f,
     h = new Kg(n, 60),
     p = new Jg(n, 160),
     d = new At();
-  ((d.name = "fx"), d.add(p.mesh, f.mesh, h.mesh, r.mesh, a.mesh), e.add(d));
+  ((d.name = "fx"), d.add(p.mesh, f.mesh, plates.mesh, h.mesh, r.mesh, a.mesh), e.add(d));
   let m = 0,
     x = -1,
     v = -1,
@@ -1084,7 +1104,7 @@ async function f1(n) {
       go(O, X, st);
       let he = lt(ue, de),
         V = lt(0.8, 1.15);
-      f.add(
+      pieces.add(
         j.x + st.x * 0.02,
         j.y + st.y * 0.02,
         j.z + st.z * 0.02,
@@ -1207,6 +1227,7 @@ async function f1(n) {
       $ = q[2],
       se = O.size || 0.06,
       fe = O.speed || 5;
+    pieces = O.plates ? plates : f;
     (Ut.copy(O.normal || Ri).normalize(),
       R(
         j,
@@ -1226,6 +1247,7 @@ async function f1(n) {
         O.spread || 1,
         E(j),
       ));
+    pieces = f;
   }
   function k(j, O = 1) {
     let q = g(j, Ri),
@@ -2133,10 +2155,11 @@ async function f1(n) {
       u.update(j, a, qg, mo),
       a.end(),
       f.update(j),
+      plates.update(j),
       h.update(j));
   }
   function xe() {
-    (l.clear(), c.clear(), u.clear(), f.clear(), h.clear(), p.clear());
+    (l.clear(), c.clear(), u.clear(), f.clear(), plates.clear(), h.clear(), p.clear());
     for (let j of W) j.active && j.stop();
     (r.begin(), r.end(), a.begin(), a.end());
   }
