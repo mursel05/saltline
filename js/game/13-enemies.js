@@ -2257,13 +2257,30 @@ async function W5(n) {
             Q = N.pos.y + (N.hitY ?? (N.type === "hound" ? 0.6 : 0)) - k.y,
             W = N.pos.z - k.z,
             J = Z * C.x + Q * C.y + W * C.z;
-          J < -1.5 ||
-            J > A + 1.5 ||
-            Z * Z + Q * Q + W * W - J * J > (N.hitR2 || 1.7) ||
+          (!N.hitParts && (J < -1.5 || J > A + 1.5 || Z * Z + Q * Q + W * W - J * J > (N.hitR2 || 1.7))) ||
             (F || (F = { dist: 1 / 0, point: new K(), normal: new K(), enemy: null, part: "body" }),
             N._raycast(k, C, A, F));
         }
         return F && F.enemy ? F : null;
+      },
+      nearestPart(boss, from, reach, aim = null, cone = -1) {
+        let best = null;
+        for (const { part, center, radius, open } of boss.hitParts()) {
+          const dist = Math.max(0, from.distanceTo(center) - radius);
+          if (dist > reach || (best && (dist > best.dist || (dist === best.dist && (open || !best.open))))) continue;
+          const point = new K().copy(from);
+          if (dist > 0) {
+            if (aim) {
+              point.addScaledVector(aim, Math.max(0, new K().copy(center).sub(from).dot(aim)));
+              const beside = point.distanceTo(center);
+              beside < radius ? point.addScaledVector(aim, -Math.sqrt(radius * radius - beside * beside)) : point.sub(center).multiplyScalar(radius / beside).add(center);
+              if (new K().copy(point).sub(from).normalize().dot(aim) < cone) continue;
+            } else point.sub(center).setLength(radius).add(center);
+            if (!n.physics.lineOfSight(from, point)) continue;
+          }
+          best = { enemy: boss, part: open ? part : "shield", open, dist, point, normal: new K().copy(point).sub(center).normalize() };
+        }
+        return best;
       },
       aliveCount() {
         let k = 0;
