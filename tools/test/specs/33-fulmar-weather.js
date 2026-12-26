@@ -2,6 +2,7 @@ const assert = require("assert/strict");
 const { openGame } = require("../harness");
 
 const LOW_SHADOW_STEP = 6;
+const MEDIUM_REDRAWS = 20;
 const viewport = { width: 480, height: 270 };
 
 const carryCamera = () => {
@@ -396,13 +397,13 @@ const climbRedraws = () => {
 };
 
 const higherPreset = async (browser, spot) => {
-  const { page, errors } = await openGame(browser, { viewport, params: { q: "medium" } });
+  const { page, errors } = await openGame(browser, { viewport, params: { q: "medium", dynres: "0" } });
   await page.evaluate(carryCamera);
   const yard = await page.evaluate(walkRedraws, [3, 4]);
   await page.evaluate(visit, "island");
   const island = await page.evaluate(walkRedraws, spot);
   const held = await page.evaluate(heldShadow, spot);
-  assert.equal(island, yard, "walking redraws shadows more often on the island on Medium");
+  assert.deepEqual({ yard, island }, { yard: MEDIUM_REDRAWS, island: MEDIUM_REDRAWS }, "shadow redraws in 40 frames of walking on Medium");
   assert.ok(held.shifted > 1, `the shadow area did not move on Medium: ${JSON.stringify(held)}`);
   assert.deepEqual(held.redrew, [false, true], `moving forced a shadow redraw on Medium: ${JSON.stringify(held)}`);
   assert.ok(held.changed.every((share) => share < 0.01), `the shadow jumped on Medium: ${JSON.stringify(held)}`);

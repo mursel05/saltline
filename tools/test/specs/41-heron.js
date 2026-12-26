@@ -414,11 +414,11 @@ module.exports = {
   async run(browser) {
     const notes = [];
     const looks = [
-      { q: "low", parts: [registering, size, moves, together, joints, core, clearance, leaks] },
-      { q: "medium", parts: [] },
+      { params: { q: "low" }, parts: [registering, size, moves, together, joints, core, clearance, leaks] },
+      { params: { q: "medium", dynres: "0" }, parts: [] },
     ];
-    for (const { q, parts } of looks) {
-      const { page, errors } = await openGame(browser, { params: { step: "1", walk: "island", q }, viewport });
+    for (const { params, parts } of looks) {
+      const { page, errors } = await openGame(browser, { params: { step: "1", walk: "island", ...params }, viewport });
       await page.evaluate(async () => {
         await __G.game.start({ skipIntro: true, mode: "mission" });
         T.sim(2);
@@ -426,8 +426,8 @@ module.exports = {
         __G.enemies.clear();
       });
       await page.evaluate(helpers, PLACE);
-      if (q === "low") assert.equal(await page.evaluate(() => typeof SLHeronModel), "object", "62-heron-model.js does not exist");
-      await noLateShader(page, notes, q);
+      if (params.q === "low") assert.equal(await page.evaluate(() => typeof SLHeronModel), "object", "62-heron-model.js does not exist");
+      await noLateShader(page, notes, params.q);
       for (const part of parts) await part(page, notes);
       assert.deepEqual(errors, []);
       await page.close();

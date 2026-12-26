@@ -186,11 +186,11 @@ module.exports = {
   async run(browser) {
     const notes = [];
     const devices = [
-      { device: "Medium on a desktop", q: "medium", depthFirst: true, viewport: { width: 480, height: 270 } },
-      { device: "Low on a phone", q: "low", depthFirst: false, viewport: { width: 780, height: 360 }, touch: true },
+      { device: "Medium on a desktop", q: "medium", dynres: "0", depthFirst: true, viewport: { width: 480, height: 270 } },
+      { device: "Low on a phone", q: "low", dynres: "1", depthFirst: false, viewport: { width: 780, height: 360 }, touch: true },
     ];
-    for (const { device, q, depthFirst, ...options } of devices) {
-      const { page, errors } = await openGame(browser, { params: { unlockall: "1", q }, ...options });
+    for (const { device, q, dynres, depthFirst, ...options } of devices) {
+      const { page, errors } = await openGame(browser, { params: { unlockall: "1", q, dynres }, ...options });
       await page.evaluate(installShaderWatch);
       const r = await shadersCompiledInPlay(page);
       assert.equal(r.depthFirst, depthFirst, `${device}: depth pass`);
@@ -202,7 +202,7 @@ module.exports = {
       notes.push(`${device}: ${r.loaded} shaders ready after loading, none compiled in a fight while the island appears or in a scene`);
       await page.close();
 
-      const island = await openGame(browser, { params: { walk: "island", q }, ...options });
+      const island = await openGame(browser, { params: { walk: "island", q, dynres }, ...options });
       await island.page.evaluate(installShaderWatch);
       const seen = await stevedoresOnTheIsland(island.page);
       assert.deepEqual(seen, { inView: 3, shot: true, killed: true, late: "" }, `${device}: Stevedores on the island`);
