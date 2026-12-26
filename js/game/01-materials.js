@@ -1899,6 +1899,22 @@ function v_(n) {
       for (let _ = 0; _ < f0; _++)
         (!o.groundSurrounds(Ll + (_ + 0.5) * $s, ru + (M + 0.5) * $s, t1) || _ === 0 || M === 0 || _ === f0 - 1 || M === co - 1) &&
           (i[M * f0 + _] = 1);
+    area.walkFrom && blockUnreachable(u(...area.walkFrom));
+  }
+  function blockUnreachable(start) {
+    if (start < 0) return;
+    const reached = new Uint8Array(i.length);
+    const open = [start];
+    reached[start] = 1;
+    while (open.length) {
+      const at = open.pop();
+      for (const next of [at - 1, at + 1, at - f0, at + f0])
+        if (!i[next] && !reached[next]) {
+          reached[next] = 1;
+          open.push(next);
+        }
+    }
+    for (let at = 0; at < i.length; at++) if (!reached[at]) i[at] = 1;
   }
   function l(M, _) {
     let T = Math.floor((M - Ll) / $s),
