@@ -19,8 +19,8 @@ const helpers = () => {
     dt: 1 / 60,
     state: (more = {}) => ({ speed: 0, turn: 0, aim: null, crouch: 0, lean: 0, down: 0, armOff: false, legOff: false, act: null, ...more }),
     ground: (x, z) => physics.groundHeight(x, z, 3),
-    robot(role = "rifleman", x = S.x0, z = S.z0, yaw = 0) {
-      const robot = SLStevedoreModel.build(mats);
+    robot(role = "rifleman", x = S.x0, z = S.z0, yaw = 0, options = {}) {
+      const robot = SLStevedoreModel.build(mats, options);
       robot.setOutfit(role);
       robot.group.position.set(x, S.ground(x, z), z);
       robot.group.rotation.y = yaw;
@@ -54,6 +54,33 @@ const helpers = () => {
       return { top: Math.max(...ys) - robot.group.position.y, bottom: Math.min(...ys) - robot.group.position.y };
     },
     soles: (robot) => ["footL", "footR"].map((name) => robot.bones[name].localToWorld(V(0, -SLStevedoreModel.ANKLE, 0))),
+    lowest: (robot) => ["footL", "footR"].map((name) => Math.min(...[-0.08, 0.17].map((z) => robot.bones[name].localToWorld(V(0, -SLStevedoreModel.ANKLE, z)).y)) - robot.group.position.y),
+    shape: (robot) => (robot.group.updateMatrixWorld(true), S.points(robot).flatMap((p) => p.sub(robot.group.position).toArray())),
+    hike(robot, floor, state, seconds, yaw) {
+      const { group, bones } = robot;
+      const report = { hips: Infinity, step: 0, low: Infinity, high: -Infinity, planted: 0, off: 0 };
+      let before = null;
+      for (let i = 0; i < seconds / S.dt; i++) {
+        group.rotation.y = yaw;
+        group.position.x += Math.sin(yaw) * state.speed * S.dt;
+        group.position.z += Math.cos(yaw) * state.speed * S.dt;
+        group.position.y = floor(group.position.x, group.position.z, group.position.y + 0.6);
+        robot.setPose(S.state(state), S.dt);
+        const soles = S.soles(robot);
+        report.hips = Math.min(report.hips, bones.hips.position.y);
+        soles.forEach((p, k) => {
+          const rel = p.y - group.position.y;
+          report.low = Math.min(report.low, rel);
+          report.high = Math.max(report.high, rel);
+          if (!before || Math.hypot(p.x - before[k].x, p.z - before[k].z) > 0.001 || Math.abs(p.y - before[k].y) > 0.001) return;
+          const under = floor(p.x, p.z, group.position.y + 0.6);
+          report.planted++;
+          report.off = Math.max(report.off, Math.min(Math.abs(p.y - under), Math.abs(under - group.position.y) > 0.45 ? Math.abs(rel) : Infinity));
+        });
+        before = soles;
+      }
+      return report;
+    },
     muzzle(robot) {
       const at = robot.muzzle.getWorldPosition(V(0, 0, 0));
       const to = robot.muzzle.getWorldDirection(V(0, 0, 0));
@@ -179,7 +206,7 @@ async function sizes(page, notes) {
   for (const { role, calls, triangles, lights, skinned, top, bottom } of r) {
     assert.ok(Math.abs(top - HEIGHTS[role]) < 0.02, `${role} is ${top.toFixed(3)} m tall`);
     assert.ok(Math.abs(bottom) < 0.03, `${role}'s lowest point is at ${bottom.toFixed(3)} m`);
-    assert.ok(calls <= 3 && skinned >= 1, `${role}: ${calls} draw calls`);
+    assert.ok(calls <= 4 && skinned >= 1, `${role}: ${calls} draw calls`);
     assert.ok(triangles <= 6000, `${role}: ${triangles} triangles`);
     assert.equal(lights, 0);
   }
@@ -214,6 +241,184 @@ async function feet(page, notes) {
   }
   const worst = Math.max(...Object.values(r).map((o) => o.slide));
   notes.push(`feet stay on the ground in ${Object.keys(r).length} ways of moving, a planted foot slides at most ${(worst * 100).toFixed(1)} cm`);
+}
+
+async function bothFeet(page, notes) {
+  const r = await page.evaluate(() => {
+    const out = {};
+    for (const [name, state] of Object.entries({ standing: {}, "standing and aiming": { aim: { yaw: 0, pitch: 0 } }, crouching: { crouch: 1 }, "crouching and aiming": { crouch: 1, aim: { yaw: 0.4, pitch: 0 } } }))
+      for (const role of ["rifleman", "foreman"]) {
+        const robot = S.hold(S.robot(role), state);
+        const heel = robot.bones.footR.localToWorld(S.V(0, -SLStevedoreModel.ANKLE, -0.08)).y - robot.group.position.y;
+        out[`${role} ${name}`] = { feet: S.lowest(robot), heel };
+        S.drop(robot);
+      }
+    const robot = S.robot();
+    S.hold(robot, {});
+    out.fall = 0;
+    for (let i = 0; i <= 60; i++) {
+      robot.setPose(S.state({ down: i / 60 }), S.dt);
+      const feet = S.lowest(robot);
+      out.fall = Math.max(out.fall, ...feet);
+      out.sunk = Math.min(out.sunk || 0, ...feet);
+    }
+    S.drop(robot);
+    return out;
+  });
+  const { fall, sunk, ...poses } = r;
+  for (const [name, { feet, heel }] of Object.entries(poses)) {
+    feet.forEach((y, i) => assert.ok(Math.abs(y) < 0.05, `${name}: foot ${i} is ${y.toFixed(3)} m from the ground`));
+    if (/crouching/.test(name)) assert.ok(heel > 0.08, `${name}: the rear foot lies flat, heel at ${heel.toFixed(3)} m`);
+  }
+  assert.ok(fall < 0.12 && sunk > -0.06, `falling, a foot is up to ${fall.toFixed(2)} m above and ${(-sunk).toFixed(2)} m under the ground`);
+  notes.push(`both feet stay on the ground standing and crouching, and within ${(fall * 100).toFixed(0)} cm of it while falling`);
+}
+
+async function edges(page, notes) {
+  const r = await page.evaluate(() => {
+    const { BLOCKS, JETTY, STAIR } = SLFulmar;
+    const { physics } = __G;
+    const floor = (x, z, top) => physics.groundHeight(x, z, top);
+    const box = BLOCKS.find((b) => b.kind === "container" && b.x === 33);
+    const aim = { yaw: 0, pitch: 0 };
+    const out = {};
+    const run = (name, [x, y, z], state, seconds, yaw, ground = floor) => {
+      const robot = S.robot("rifleman", x, z, yaw, { ground });
+      robot.group.position.y = ground(x, z, y + 0.6);
+      S.hold(robot, { ...state, speed: 0 }, 30);
+      out[name] = { from: robot.group.position.y, ...S.hike(robot, ground, state, seconds, yaw), to: robot.group.position.y };
+      S.drop(robot);
+    };
+    const over = [box.x - 2.5, box.h, box.z + box.d / 2 - 0.05];
+    const quay = [JETTY.minX + 3, 0, JETTY.maxZ - 0.05];
+    for (const [place, at] of [["container", over], ["jetty", quay]]) {
+      run(`standing on the ${place}`, at, { speed: 0 }, 1, 0);
+      run(`standing along the ${place}`, at, { speed: 0 }, 1, Math.PI / 2);
+      run(`leaning on the ${place}`, at, { speed: 0, lean: 1, aim }, 1, Math.PI);
+      run(`leaning out of the ${place}`, at, { speed: 0, lean: -1, aim }, 1, -Math.PI / 2);
+      run(`walking along the ${place}`, at, { speed: 1.4 }, 3, Math.PI / 2);
+    }
+    const tall = (x) => 0.42 * Math.floor((x - S.x0) / 0.6);
+    run("up tall stairs", [S.x0 - 1, tall(S.x0 - 1), S.z0], { speed: 1.2 }, 4, Math.PI / 2, tall);
+    run("down tall stairs", [S.x0 + 4, tall(S.x0 + 4), S.z0], { speed: 1.2 }, 4, -Math.PI / 2, tall);
+    const [bottom, top] = [STAIR.foot - 0.2, STAIR.foot - STAIR.count * STAIR.step - 0.5];
+    run("up the headland stairs", [bottom, STAIR.first, STAIR.z], { speed: 1 }, bottom - top, -Math.PI / 2);
+    run("down the headland stairs", [top, 9, STAIR.z], { speed: 1 }, bottom - top, Math.PI / 2);
+    return out;
+  });
+  for (const [name, { hips, low, high, planted, off, from, to }] of Object.entries(r)) {
+    const stairs = /stairs/.test(name);
+    assert.ok(hips > (stairs ? 0.45 : 0.68), `${name}: the hips sink to ${hips.toFixed(2)} m`);
+    assert.ok(stairs ? low > -0.75 && high < 0.75 : low > -0.05 && high < 0.2, `${name}: feet between ${low.toFixed(2)} and ${high.toFixed(2)} m of the robot's own height`);
+    assert.ok(planted > 20 && off < 0.05, `${name}: a planted foot is ${off.toFixed(2)} m off its step (${planted} seen)`);
+    if (stairs) assert.ok(Math.abs(to - from) > 2.4 && Math.sign(to - from) === (/^up/.test(name) ? 1 : -1), `${name}: from ${from} to ${to}`);
+  }
+  notes.push(`at the edge of a container and the jetty the hips stay above ${Math.min(...Object.entries(r).filter(([n]) => !/stairs/.test(n)).map(([, o]) => o.hips)).toFixed(2)} m; stairs with steps up to 0.42 m work both ways`);
+}
+
+async function reuse(page, notes) {
+  const r = await page.evaluate(() => {
+    const spoil = (robot) => {
+      S.hold(robot, { speed: 1.4, aim: { yaw: 0.5, pitch: 0.2 } }, 40);
+      S.hold(robot, { act: "repair" }, 50);
+      S.hold(robot, { act: "punch" }, 20);
+      S.hold(robot, { armOff: true, down: 1 }, 50);
+      robot.face.set("fight");
+    };
+    const worst = (a, b) => (a.length === b.length ? a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0) : Infinity);
+    const out = {};
+    for (const [name, shift] of [["far away", 6], ["near", 0.5], ["on the spot", 0]])
+      for (const act of [null, "punch"]) {
+        const fresh = S.robot("rifleman", S.x0 + shift, S.z0);
+        const old = S.robot("rifleman", S.x0, S.z0);
+        spoil(old);
+        old.group.position.copy(fresh.group.position);
+        old.reset();
+        const label = `${name}${act ? ", punching" : ""}`;
+        out[`${label}, untouched`] = worst(S.shape(old), S.shape(fresh));
+        for (const frames of [1, 12, 40]) {
+          S.hold(old, { act }, frames);
+          S.hold(fresh, { act }, frames);
+          out[`${label}, ${frames} more frames`] = worst(S.shape(old), S.shape(fresh));
+        }
+        out[`${label}, light`] = Math.abs(old.face.material.color.getHex() - fresh.face.material.color.getHex());
+        S.drop(old);
+        S.drop(fresh);
+      }
+    return out;
+  });
+  for (const [name, by] of Object.entries(r)) assert.ok(by < 1e-5, `after reset, ${name}: ${by} different from a new robot`);
+  notes.push("a robot that walked, repaired, punched, fell and lost an arm is like new after reset");
+}
+
+async function frugal(page, notes) {
+  const r = await page.evaluate(() => {
+    let asked = 0;
+    const ground = (x, z, top) => (asked++, __G.physics.groundHeight(x, z, top));
+    const robot = S.robot("rifleman", S.x0, S.z0, 0, { ground });
+    S.hold(robot, {}, 60);
+    asked = 0;
+    S.hold(robot, {}, 60);
+    const still = asked;
+    const zones = robot.hitZones();
+    const same = zones === robot.hitZones();
+    const other = S.robot();
+    let freed = 0;
+    const { geometry } = S.meshes(other)[0];
+    geometry.addEventListener("dispose", () => freed++);
+    robot.dispose();
+    S.drop(robot);
+    const early = freed;
+    S.drop(other);
+    return { still, same, early, freed };
+  });
+  assert.equal(r.still, 0, `standing still, the ground is asked for ${r.still} times in 60 frames`);
+  assert.ok(r.same, "hitZones makes a new list every time");
+  assert.equal(r.early, 0, "disposing one robot twice frees what another one uses");
+  assert.equal(r.freed, 1, "the last robot leaves its geometry behind");
+  notes.push("a standing robot never asks for the ground, and disposing twice is harmless");
+}
+
+async function looks(page, notes) {
+  const r = await page.evaluate(() => {
+    const robot = S.hold(S.robot(), {});
+    const [mesh] = S.meshes(robot);
+    const slot = mesh.material.indexOf(robot.face.material);
+    const { start, count } = mesh.geometry.groups.find((g) => g.materialIndex === slot);
+    const at = (i) => mesh.getVertexPosition(mesh.geometry.index.getX(i), S.V(0, 0, 0)).applyMatrix4(mesh.matrixWorld);
+    const area = (angle) => {
+      const to = S.V(Math.sin(angle), 0, Math.cos(angle));
+      let sum = 0;
+      for (let i = start; i < start + count; i += 3) {
+        const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+        sum += Math.max(0, b.sub(a).cross(c.sub(a)).dot(to) / 2);
+      }
+      return sum * 1e4;
+    };
+    const light = [0, 0.8, 1.4].map(area);
+    S.drop(robot);
+    const heads = [];
+    for (const role of ["rifleman", "foreman"])
+      for (const more of [{}, { crouch: 1 }, { lean: 1 }, { lean: -1 }])
+        for (const [yaw, pitch] of [[0, 0], [0.6, 0.3], [-0.6, -0.3]]) {
+          const robot = S.hold(S.robot(role), { ...more, aim: { yaw, pitch } }, 90);
+          const k = robot.group.scale.x;
+          const { at, to } = S.muzzle(robot);
+          const eye = robot.bones.head.localToWorld(S.V(0, 0.118, 0.1)).sub(at);
+          const aside = S.V(to.z, 0, -to.x).normalize();
+          const up = to.clone().cross(aside);
+          const face = S.V(0, 0, 1).transformDirection(robot.bones.head.matrixWorld);
+          heads.push({ pose: `${role} ${JSON.stringify(more)} ${yaw},${pitch}`, side: Math.abs(eye.dot(aside)) / k, up: eye.dot(up) / k, off: (face.angleTo(to) * 180) / Math.PI });
+          S.drop(robot);
+        }
+    return { light, heads };
+  });
+  assert.ok(r.light[0] > 210 && r.light[1] > 160 && r.light[2] > 45, `the face light shows ${r.light.map((v) => v.toFixed(0)).join(", ")} square cm from the front, 45 and 80 degrees`);
+  for (const { pose, side, up, off } of r.heads) {
+    assert.ok(side < 0.045 && up > 0.05 && up < 0.15, `${pose}: the eyes are ${side.toFixed(3)} m beside and ${up.toFixed(3)} m above the barrel`);
+    assert.ok(off < 8, `${pose}: the face looks ${off.toFixed(0)} degrees off the target`);
+  }
+  notes.push(`the face light shows ${r.light[0].toFixed(0)} square cm from the front and ${r.light[1].toFixed(0)} from 45 degrees; the eyes are behind the sights in ${r.heads.length} poses`);
 }
 
 async function aiming(page, notes) {
@@ -376,7 +581,7 @@ module.exports = {
     const notes = [];
     const areas = [
       { area: "yard", params: {}, parts: [noLateShader] },
-      { area: "island", params: { walk: "island" }, parts: [noLateShader, solidParts, sizes, feet, aiming, zones, damageAndActs, eight, leaks] },
+      { area: "island", params: { walk: "island" }, parts: [noLateShader, solidParts, sizes, feet, bothFeet, edges, reuse, frugal, looks, aiming, zones, damageAndActs, eight, leaks] },
     ];
     for (const { area, params, parts } of areas) {
       const { page, errors } = await openGame(browser, { params: { step: "1", ...params }, viewport });

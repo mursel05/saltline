@@ -8,7 +8,11 @@ const SLStevedoreModel = (() => {
   const SHOULDER = { x: 0.205, y: 0.4 };
   const STAND = 0.925;
   const SQUAT = 0.34;
-  const SLOTS = ["body", "gun", "face"];
+  const TOE = 0.17;
+  const HEEL = -0.08;
+  const EYES = { y: 0.118, z: 0.1 };
+  const SLOTS = ["body", "cloth", "gun", "face"];
+  const SIDES = ["L", "R"].map((side, i) => ({ side, s: i ? -1 : 1, foot: i, upper: `arm${side}`, fore: `fore${side}`, thigh: `leg${side}`, shin: `shin${side}`, sole: `foot${side}` }));
 
   const SPEC = {
     raise: 0.18,
@@ -17,6 +21,9 @@ const SLStevedoreModel = (() => {
     lift: { base: 0.07, perSpeed: 0.02 },
     settle: 0.05,
     jump: 0.8,
+    step: 0.45,
+    sink: 0.45,
+    tiptoe: 0.65,
   };
 
   const PAINT = {
@@ -37,6 +44,8 @@ const SLStevedoreModel = (() => {
     bright: [2.2, 2.2, 2.3],
   };
 
+  const CLOTH = { paints: ["cloth", "lime", "orange", "glove"], brighter: [25, 23.5, 20.7] };
+
   const ROLES = {
     rifleman: { scale: 1, vest: "lime", helmet: "yellow", twoHands: true, gun: rifle },
     mechanic: { scale: 1, vest: "orange", helmet: "blue", twoHands: false, gun: wrench, extra: toolBelt },
@@ -45,9 +54,9 @@ const SLStevedoreModel = (() => {
 
   const MOODS = {
     patrol: [0xffffff, 3],
-    search: [0xff7a10, 3],
-    fight: [0xff1408, 3.4],
-    repaired: [0xffd800, 2.6],
+    search: [0xff5a00, 1.5],
+    fight: [0xff0400, 1.6],
+    repaired: [0xffc400, 1.7],
   };
 
   const { PI } = Math;
@@ -112,6 +121,11 @@ const SLStevedoreModel = (() => {
     return rig;
   }
 
+  function visor(radius, height, half) {
+    const out = new ut.CylinderGeometry(radius, radius, height, 14, 1, true, -half, half * 2);
+    return out.applyMatrix4(new ut.Matrix4().makeScale(1, 1, 1.02));
+  }
+
   function head(add, helmet) {
     add("head", tube(0.056, 0.066, 0.13, 12), "dark", [0, 0.01, -0.012]);
     for (const s of [-1, 1]) add("head", tube(0.009, 0.009, 0.13, 6), "steel", [s * 0.045, 0.01, 0.05], [0.12, 0, s * 0.1]);
@@ -119,7 +133,7 @@ const SLStevedoreModel = (() => {
     add("head", box(0.146, 0.17, 0.1, 0.02), "dark", [0, 0.115, 0.035]);
     add("head", box(0.156, 0.19, 0.022, 0.008), "steel", [0, 0.105, 0.088]);
     add("head", box(0.136, 0.17, 0.014, 0.005), "black", [0, 0.105, 0.098]);
-    add("head", put(tube(0.036, 0.036, 0.014, 16), [0, 0, 0], ALONG_Z), "steel", [0, 0.118, 0.104]);
+    add("head", visor(0.119, 0.136, 1.36), "black", [0, EYES.y - 0.006, 0]);
     for (const s of [-1, 1]) {
       add("head", put(tube(0.042, 0.042, 0.03, 12), [0, 0, 0], ALONG_X), "dark", [s * 0.088, 0.125, -0.005]);
       add("head", put(tube(0.03, 0.03, 0.036, 10), [0, 0, 0], ALONG_X), helmet, [s * 0.09, 0.125, -0.005]);
@@ -129,7 +143,7 @@ const SLStevedoreModel = (() => {
     add("head", tube(1, 1, 0.012, 18), helmet, [0, 0.184, 0.004], [0, 0, 0], [0.126, 1, 0.16]);
     add("head", box(0.15, 0.01, 0.06, 0.004), helmet, [0, 0.182, 0.15], [0.14, 0, 0]);
     add("head", put(new ut.TorusGeometry(1, 0.07, 5, 16, PI), [0, 0, 0], [0, PI / 2, 0]), helmet, [0, 0.184, -0.008], [0, 0, 0], [0.12, 0.112, 0.138]);
-    return put(tube(0.029, 0.029, 0.006, 16), [0, 0.118, 0.1125], ALONG_Z);
+    return put(visor(0.124, 0.106, 1.3), [0, EYES.y - 0.01, 0]);
   }
 
   const VEST = [[0.163, -0.04], [0.166, 0.03], [0.182, 0.15], [0.201, 0.28], [0.197, 0.37], [0.15, 0.442], [0.09, 0.468]];
@@ -177,7 +191,9 @@ const SLStevedoreModel = (() => {
   function arm(add, side) {
     const [upper, fore] = [`arm${side}`, `fore${side}`];
     const s = side === "L" ? 1 : -1;
-    add(upper, new ut.SphereGeometry(0.066, 10, 6), "cloth");
+    add("chest", box(0.12, 0.03, 0.15, 0.01), "white", [s * 0.208, 0.468, 0], [0, 0, -s * 0.3]);
+    add(upper, put(tube(0.05, 0.05, 0.09, 8), [0, 0, 0], ALONG_X), "steel", [s * 0.012, 0, 0]);
+    add(upper, box(0.026, 0.15, 0.14, 0.01), "white", [s * 0.072, -0.03, 0], [0, 0, s * 0.1]);
     add(upper, limb(0.05, 0.15), "cloth", [s * 0.004, -0.12, 0]);
     add(upper, tube(0.053, 0.055, 0.03, 10), "tape", [s * 0.004, -0.15, 0]);
     add(upper, tube(0.026, 0.026, 0.07, 8), "steel", [0, -0.255, 0]);
@@ -222,7 +238,7 @@ const SLStevedoreModel = (() => {
       add("chest", box(0.03, 0.44, 0.15, 0.008), "steel", [s * 0.165, 0.19, -0.24]);
       add("chest", tube(0.026, 0.026, 0.05, 10), "steel", [s * 0.09, 0.42, -0.24]);
       add("chest", new ut.TorusGeometry(0.075, 0.014, 5, 10, PI), "black", [s * 0.13, 0.42, -0.16], [0, PI / 2, 0]);
-      add("chest", box(0.13, 0.05, 0.17, 0.018), "white", [s * 0.215, 0.445, 0], [0, 0, -s * 0.28]);
+      add("chest", box(0.15, 0.045, 0.19, 0.014), "white", [s * 0.215, 0.49, 0], [0, 0, -s * 0.3]);
       for (const y of [0.1, 0.28]) glow.push(["chest", put(box(0.1, 0.022, 0.006, 0.002), [s * 0.075, y, -0.307])]);
     }
   }
@@ -237,6 +253,7 @@ const SLStevedoreModel = (() => {
     add(tube(0.013, 0.013, 0.2, 10), "bright", [0, y, 0.45], ALONG_Z);
     add(tube(0.02, 0.02, 0.07, 10), "metal", [0, y, 0.545], ALONG_Z);
     add(box(0.024, 0.04, 0.1, 0.006), "black", [0, y + 0.055, 0.04]);
+    add(box(0.03, 0.036, 0.08, 0.006), "metal", [0, y + 0.09, 0.03]);
     add(box(0.053, 0.016, 0.12, 0.004), "yellow", [0, y + 0.012, 0.1]);
     return { tip: [0, y, 0.58], stock: 0.25, support: [0, 0.03, 0.27] };
   }
@@ -278,7 +295,10 @@ const SLStevedoreModel = (() => {
     if (models.has(name)) return models.get(name);
     const role = ROLES[name];
     const rig = skeleton();
-    const add = (bone, geometry, paint, ...where) => rig.add("body", bone, put(geometry, ...where), PAINT[paint]);
+    const add = (bone, geometry, paint, ...where) => {
+      const cloth = CLOTH.paints.includes(paint);
+      rig.add(cloth ? "cloth" : "body", bone, put(geometry, ...where), cloth ? PAINT[paint].map((v, i) => v * CLOTH.brighter[i]) : PAINT[paint]);
+    };
     const glow = [["head", head(add, role.helmet)]];
     torso(add, role.vest, name === "foreman" ? 1.1 : 1);
     for (const side of ["L", "R"]) {
@@ -336,7 +356,21 @@ const SLStevedoreModel = (() => {
     armR: [0.4, 0, -0.6],
   };
   const GUN_LYING = V(-0.5, 0.05, -0.04);
-  const [lying, lyingOnBattery] = [LYING, LYING_ON_BATTERY].map((pose) => Object.fromEntries(Object.entries(pose).map(([name, angles]) => [name, Q().setFromEuler(new ut.Euler(...angles))])));
+  const LEGS = SIDES.flatMap(({ thigh, shin, sole }) => [thigh, shin, sole]);
+  const [lying, lyingOnBattery] = [[LYING, 0.155], [LYING_ON_BATTERY, 0.29]].map(([pose, height]) => {
+    const turns = Object.entries(pose).map(([name, angles]) => [name, Q().setFromEuler(new ut.Euler(...angles))]);
+    const named = Object.fromEntries(turns);
+    const hips = V(0, height, 0.1);
+    const feet = SIDES.map(({ s, thigh, shin, sole }) => {
+      const q = named.hips.clone().multiply(named[thigh]);
+      const p = V(s * HIP.x, HIP.y, 0).applyQuaternion(named.hips).add(hips);
+      p.add(V(0, -THIGH, 0).applyQuaternion(q));
+      q.multiply(named[shin]);
+      p.add(V(0, -SHIN, 0).applyQuaternion(q));
+      return { p, q: q.multiply(named[sole]) };
+    });
+    return { turns: turns.filter(([name]) => !LEGS.includes(name)), hips, feet };
+  });
 
   const [dir, bend, hinge, upperDir, lowerDir, axisY, axisZ] = Array.from({ length: 7 }, () => V());
   const basis = new ut.Matrix4();
@@ -364,7 +398,7 @@ const SLStevedoreModel = (() => {
   const pointAlong = (q, yaw, pitch) => q.setFromEuler(turnTo.set(-pitch, yaw, 0, "YXZ"));
 
   function walker(ground) {
-    const feet = [1, -1].map((side) => ({ side, p: V(), from: V(), to: V(), yaw: 0, fromYaw: 0, pitch: 0 }));
+    const feet = [1, -1].map((side) => ({ side, p: V(), from: V(), to: V(), yaw: 0, fromYaw: 0, pitch: 0, toe: 0 }));
     const vel = V();
     const last = V();
     const spot = V();
@@ -381,13 +415,18 @@ const SLStevedoreModel = (() => {
       const { x, z } = stance[foot.side];
       const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
       out.set(group.position.x + (x * cos + z * sin) * k + vel.x * after, 0, group.position.z + (z * cos - x * sin) * k + vel.z * after);
-      out.y = ground(out.x, out.z, group.position.y + 0.6);
       return yaw;
+    }
+
+    function level(spot, group) {
+      const y = ground(spot.x, spot.z, group.position.y + 0.6);
+      spot.y = Math.abs(y - group.position.y) > SPEC.step ? group.position.y : y;
     }
 
     function plant(group, stance) {
       for (const foot of feet) {
         foot.yaw = neutral(foot.p, foot, group, stance, 0, 0);
+        level(foot.p, group);
         foot.pitch = 0;
       }
       swinging = null;
@@ -418,6 +457,7 @@ const SLStevedoreModel = (() => {
         return;
       }
       if (dt <= 0) return;
+      for (const foot of feet) foot.p.y = clamp(foot.p.y, group.position.y - SPEC.jump, group.position.y + SPEC.jump);
       vel.lerp(moved.multiplyScalar(1 / dt).setY(0), 1 - Math.exp(-dt * 18));
       const moving = speed > 0.05 || Math.abs(turn) > 0.05;
       if (!swinging) {
@@ -432,11 +472,13 @@ const SLStevedoreModel = (() => {
       t = Math.min(1, t + dt / time);
       const stay = moving ? (time * (1 + 2 * SPEC.swing.both)) / 2 : 0;
       const toYaw = neutral(foot.to, foot, group, stance, turn, (1 - t) * time + stay);
+      level(foot.to, group);
       const k = smooth(t);
       const arc = Math.sin(PI * t);
       const lift = (legOff && foot.side > 0 ? 0.035 : SPEC.lift.base + SPEC.lift.perSpeed * speed) * Math.pow(arc, 0.7);
       foot.p.lerpVectors(foot.from, foot.to, k);
-      foot.p.y += lift;
+      const rise = foot.to.y - foot.from.y;
+      foot.p.y = foot.from.y + rise * smooth(rise > 0 ? t * 1.8 : t * 1.8 - 0.8) + lift;
       foot.yaw = mix(foot.fromYaw, toYaw, k);
       foot.pitch = speed > 0.05 ? 0.5 * arc * Math.cos(PI * t) : 0;
       if (t >= 1) {
@@ -448,9 +490,20 @@ const SLStevedoreModel = (() => {
       }
     }
 
+    function reset() {
+      vel.set(0, 0, 0);
+      swinging = null;
+      previous = feet[1];
+      t = 0;
+      time = 0.3;
+      wait = 0;
+      ready = false;
+    }
+
     return {
       feet,
       update,
+      reset,
       get stanceSide() {
         return swinging ? -swinging.side : 0;
       },
@@ -461,6 +514,7 @@ const SLStevedoreModel = (() => {
     const paint = mats.emissive(0xffffff, 1).clone();
     const materials = {
       body: mats.get("armor_white", { triplanar: true, vertexColors: true }),
+      cloth: mats.get("glove_fabric", { triplanar: true, vertexColors: true }),
       gun: mats.get("gunmetal", { triplanar: true, vertexColors: true }),
       face: paint,
     };
@@ -479,10 +533,16 @@ const SLStevedoreModel = (() => {
     const stance = { 1: { x: 0, z: 0 }, [-1]: { x: 0, z: 0 } };
     const [joint, sole, spare, pole] = [V(), V(), V(), V()];
     const footQ = Q();
-    const pose = { raise: 0, lift: STAND, sway: 0, act: null, actT: 0, clock: 0 };
+    const START = { raise: 0, lift: STAND, sway: 0, stoop: 0, work: 0, act: null, actT: 0, clock: 0, ease: 0 };
+    const pose = { ...START };
+    const punch = { out: 0, weight: 0, twist: 0, pitch: 0, lunge: 0 };
+    const [shoulder, eyes, ankle] = [V(), V(), V()];
+    const rest = Object.values(bones).map((bone) => ({ bone, p: bone.position.clone(), q: bone.quaternion.clone() }));
+    let disposed = false;
     let role = ROLES.rifleman;
     let gun = modelOf("rifleman").gun;
     let zones = [];
+    let hits = [];
 
     const fixed = (parent, name, x, y, z, q) => {
       at[name].p.set(x, y, z).applyQuaternion(at[parent].q).add(at[parent].p);
@@ -499,13 +559,14 @@ const SLStevedoreModel = (() => {
       gun = model.gun;
       mesh.geometry = model.geometry;
       group.scale.setScalar(role.scale);
-      muzzle.position.set(...gun.tip);
+      muzzle.position.fromArray(gun.tip);
       const list = name === "foreman" ? [...ZONES, BATTERY] : ZONES;
       zones = list.map(([part, bone, a, b, radius]) => ({
         bone: bones[bone],
         from: [V(...a), b && V(...b)],
         zone: b ? { part, a: V(), b: V(), radius: radius * role.scale } : { part, center: V(), radius: radius * role.scale },
       }));
+      hits = zones.map(({ zone }) => zone);
     }
 
     function placeFeet(state, low, moving) {
@@ -516,9 +577,22 @@ const SLStevedoreModel = (() => {
         stance[side].x = side * (0.105 + 0.03 * low) - state.lean * (outer ? 0.34 : 0.04);
         stance[side].z = side * still * mix(wide, 0.17, low);
       }
+      const toe = SPEC.tiptoe * smooth(low) * still * (1 - pose.work);
+      const rear = walk.feet[1];
+      rear.toe = toe;
     }
 
-    function placeTorso(state, low, moving, punch) {
+    function ankleOf(foot, out) {
+      const yaw = foot.yaw - group.rotation.y;
+      const ahead = TOE * (1 - Math.cos(foot.toe)) + ANKLE * Math.sin(foot.toe);
+      group.worldToLocal(out.copy(foot.p));
+      out.x += Math.sin(yaw) * ahead;
+      out.z += Math.cos(yaw) * ahead;
+      out.y += TOE * Math.sin(foot.toe) + ANKLE * Math.cos(foot.toe);
+      return out;
+    }
+
+    function placeTorso(state, low, moving) {
       const { aim, lean } = state;
       const raised = pose.raise;
       const aimYaw = aim ? clamp(aim.yaw, -1.4, 1.4) : 0;
@@ -530,27 +604,36 @@ const SLStevedoreModel = (() => {
 
       const height = mix(STAND, SQUAT, low) - 0.02 * raised - Math.abs(lean) * 0.04 - limp * 0.4;
       pose.sway += (walk.stanceSide * 0.028 * moving - pose.sway) * pose.ease;
-      at.hips.p.set(-lean * 0.27 + pose.sway, height, -0.1 * low + punch.lunge);
+      at.hips.p.set(-lean * (lean < 0 ? mix(0.27, 0.37, raised) : 0.27) + pose.sway, height, -0.1 * low + punch.lunge);
       at.hips.q.setFromEuler(turnTo.set(0.3 * low + run * 0.4, aimYaw * 0.35 + blade * 0.3, lean * 0.14 + limp, "ZYX"));
 
       let reach = pose.lift + (height - pose.lift) * pose.ease;
-      walk.feet.forEach((foot) => {
-        const bone = foot.side > 0 ? "legL" : "legR";
-        fixed("hips", bone, foot.side * HIP.x, HIP.y, 0);
-        group.worldToLocal(sole.copy(foot.p)).y += ANKLE;
+      for (const { s, thigh: bone, foot } of SIDES) {
+        fixed("hips", bone, s * HIP.x, HIP.y, 0);
+        ankleOf(walk.feet[foot], sole);
         const flat = Math.hypot(sole.x - at[bone].p.x, sole.z - at[bone].p.z);
         const most = (THIGH + SHIN) * 0.995;
         const top = sole.y + Math.sqrt(Math.max(0.01, most * most - flat * flat));
         reach = Math.min(reach, height + top - at[bone].p.y);
-      });
+      }
+      reach = Math.max(reach, height - SPEC.sink);
       pose.lift = reach;
       at.hips.p.y = reach;
 
       fixed("hips", "chest", 0, 0.12, 0);
       const pitch = 1.08 * low * (1 - 0.12 * raised) + run + breath - aimPitch * 0.4 * (1 - low) + punch.pitch + pose.stoop;
       at.chest.q.setFromEuler(turnTo.set(pitch, aimYaw * 0.9 + blade + punch.twist, lean * 0.46 + limp * 0.3, "ZYX"));
+      const k = smooth(pose.raise);
+      const nod = aim ? -aimPitch * mix(0.9, 1, k) : 0.06 + 0.1 * low + pose.stoop * 0.8;
+      at.head.q.setFromEuler(turnTo.set(nod, aimYaw, mix(lean * 0.16, 0.42 + lean * 0.1, k), "YXZ"));
       fixed("chest", "head", 0, 0.5, 0);
-      at.head.q.setFromEuler(turnTo.set(aim ? -aimPitch * 0.9 : 0.06 + 0.1 * low + pose.stoop * 0.8, aimYaw, lean * 0.16, "ZYX"));
+      if (k <= 0 || !aim) return;
+      pointAlong(gunAim.q, aim.yaw, aim.pitch);
+      inChest(shoulder, -0.115, 0.44, 0.07);
+      eyes.set(0, 0.105, 0.03).applyQuaternion(gunAim.q).add(shoulder);
+      joint.set(0, EYES.y, EYES.z).applyQuaternion(at.head.q);
+      eyes.sub(joint).sub(at.head.p).clampLength(0, 0.12);
+      at.head.p.addScaledVector(eyes, k);
     }
 
     function placeGun(state) {
@@ -558,14 +641,14 @@ const SLStevedoreModel = (() => {
       const oneHand = !role.twoHands;
       if (oneHand) return;
       pointAlong(gunAim.q, aim ? aim.yaw : 0, aim ? aim.pitch : 0);
-      inChest(gunAim.p, -0.135, 0.41, 0.07).add(spare.set(0, -gun.tip[1], gun.stock).applyQuaternion(gunAim.q));
+      inChest(gunAim.p, -0.115, 0.44, 0.07).add(spare.set(0, -gun.tip[1], gun.stock).applyQuaternion(gunAim.q));
       pointAlong(gunRest.q, 0.85, -0.62).premultiply(at.chest.q);
       inChest(gunRest.p, -0.13, 0.1, 0.22);
       const k = smooth(pose.raise);
       at.gun.p.lerpVectors(gunRest.p, gunAim.p, k);
       at.gun.q.slerpQuaternions(gunRest.q, gunAim.q, k);
       hands.R.copy(at.gun.p);
-      hands.L.set(...gun.support).applyQuaternion(at.gun.q).add(at.gun.p);
+      hands.L.fromArray(gun.support).applyQuaternion(at.gun.q).add(at.gun.p);
     }
 
     function hang(side, moving, limp) {
@@ -576,7 +659,7 @@ const SLStevedoreModel = (() => {
       hands[side].set(joint.x + s * 0.06, joint.y - (limp ? 0.612 : 0.56 - Math.abs(swing) * 0.25), joint.z + (limp ? 0 : 0.07) + swing);
     }
 
-    function placeHands(state, moving, punch) {
+    function placeHands(state, moving) {
       const free = !role.twoHands;
       if (free || state.armOff) hang("L", moving, false);
       if (free || state.armOff) hang("R", moving, state.armOff);
@@ -596,19 +679,18 @@ const SLStevedoreModel = (() => {
     }
 
     function solve() {
-      for (const [side, s] of [["L", 1], ["R", -1]]) {
-        const [upper, fore, thigh, shin, foot] = [`arm${side}`, `fore${side}`, `leg${side}`, `shin${side}`, `foot${side}`];
+      for (const { side, s, upper, fore, thigh, shin, sole: foot, foot: index } of SIDES) {
         fixed("chest", upper, s * SHOULDER.x, SHOULDER.y, 0);
         pole.set(s * 0.55, -0.75, -0.55);
         solveLimb(at[upper].p, hands[side], UPPER, HAND, pole, -1, at[upper].q, at[fore].q);
 
-        const step = walk.feet[s > 0 ? 0 : 1];
-        group.worldToLocal(sole.copy(step.p)).y += ANKLE;
+        const step = walk.feet[index];
+        ankleOf(step, sole);
         const toe = step.yaw - group.rotation.y;
         fixed("hips", thigh, s * HIP.x, HIP.y, 0);
         pole.set(Math.sin(toe) + s * 0.18, 0, Math.cos(toe));
         solveLimb(at[thigh].p, sole, THIGH, SHIN, pole, 1, at[thigh].q, at[shin].q);
-        footQ.setFromEuler(turnTo.set(step.pitch, toe + s * 0.08, 0, "YXZ"));
+        footQ.setFromEuler(turnTo.set(step.pitch + step.toe, toe + s * 0.08 * (1 - step.toe / SPEC.tiptoe), 0, "YXZ"));
         at[foot].q.copy(footQ);
 
         local(upper, "chest");
@@ -622,15 +704,29 @@ const SLStevedoreModel = (() => {
       local("chest", "hips");
       local("head", "chest");
       local("gun", "chest");
+      bones.head.position.copy(at.head.p).sub(at.chest.p).applyQuaternion(back.copy(at.chest.q).invert());
       bones.gun.position.copy(at.gun.p).sub(at.chest.p).applyQuaternion(back.copy(at.chest.q).invert());
     }
 
     function fall(k) {
       if (k <= 0) return;
-      const heavy = role === ROLES.foreman;
-      for (const name of Object.keys(LYING)) bones[name].quaternion.slerp((heavy ? lyingOnBattery : lying)[name], k);
-      bones.hips.position.lerp(spare.set(0, heavy ? 0.29 : 0.155, 0.1), k);
+      const { turns, hips, feet } = role === ROLES.foreman ? lyingOnBattery : lying;
+      for (const [name, q] of turns) bones[name].quaternion.slerp(q, k);
+      bones.hips.position.lerp(hips, k);
       bones.gun.position.lerp(GUN_LYING, k);
+      at.hips.p.copy(bones.hips.position);
+      at.hips.q.copy(bones.hips.quaternion);
+      for (const { s, thigh, shin, sole: foot, foot: index } of SIDES) {
+        fixed("hips", thigh, s * HIP.x, HIP.y, 0);
+        ankleOf(walk.feet[index], ankle).lerp(feet[index].p, k);
+        at[foot].q.slerp(feet[index].q, k);
+        for (const z of [HEEL, TOE]) ankle.y = Math.max(ankle.y, -spare.set(0, -ANKLE, z).applyQuaternion(at[foot].q).y);
+        pole.set(s * 0.18, k, 1 - k);
+        solveLimb(at[thigh].p, ankle, THIGH, SHIN, pole, 1, at[thigh].q, at[shin].q);
+        local(thigh, "hips");
+        local(shin, thigh);
+        local(foot, shin);
+      }
     }
 
     function punching(state, dt) {
@@ -643,7 +739,11 @@ const SLStevedoreModel = (() => {
       const out = smooth((t - 0.3) / 0.16) * (1 - smooth((t - 0.62) / 0.38));
       const wind = smooth(t / 0.28) * (1 - smooth((t - 0.3) / 0.12));
       const weight = smooth(t / 0.2) * (1 - smooth((t - 0.66) / 0.34));
-      return { out, weight, twist: wind * 0.55 - out * 0.7, pitch: out * 0.16, lunge: out * 0.13 - wind * 0.03 };
+      punch.out = out;
+      punch.weight = weight;
+      punch.twist = wind * 0.55 - out * 0.7;
+      punch.pitch = out * 0.16;
+      punch.lunge = out * 0.13 - wind * 0.03;
     }
 
     function setPose(state, dt) {
@@ -652,19 +752,19 @@ const SLStevedoreModel = (() => {
       const aiming = state.aim && role.twoHands && !state.armOff && state.act !== "repair" && state.act !== "punch";
       pose.raise = clamp(pose.raise + (aiming ? dt : -dt) / SPEC.raise, 0, 1);
       const working = state.act === "repair" ? 1 : 0;
-      pose.stoop = (pose.stoop || 0) + (working * 0.35 - (pose.stoop || 0)) * pose.ease;
-      pose.work = (pose.work || 0) + (working - (pose.work || 0)) * pose.ease;
+      pose.stoop += (working * 0.35 - pose.stoop) * pose.ease;
+      pose.work += (working - pose.work) * pose.ease;
       const buckle = smooth(state.down / 0.45);
       const low = Math.max(state.crouch, buckle * 0.9, pose.work * 0.55);
       const moving = clamp(state.speed / 0.5, 0, 1);
-      const punch = punching(state, dt);
+      punching(state, dt);
 
       group.updateWorldMatrix(true, false);
       placeFeet(state, low, moving);
       walk.update(group, stance, state, dt);
-      placeTorso(state, low, moving, punch);
+      placeTorso(state, low, moving);
       placeGun(state);
-      placeHands(state, moving, punch);
+      placeHands(state, moving);
       solve();
       fall(smooth((state.down - 0.35) / 0.65));
       bones.gun.scale.setScalar(state.armOff ? 1e-4 : 1);
@@ -672,11 +772,23 @@ const SLStevedoreModel = (() => {
     }
 
     function hitZones() {
-      return zones.map(({ bone, from: [a, b], zone }) => {
-        (zone.center || zone.a).copy(a).applyMatrix4(bone.matrixWorld);
-        b && zone.b.copy(b).applyMatrix4(bone.matrixWorld);
-        return zone;
-      });
+      for (const { bone, from, zone } of zones) {
+        (zone.center || zone.a).copy(from[0]).applyMatrix4(bone.matrixWorld);
+        from[1] && zone.b.copy(from[1]).applyMatrix4(bone.matrixWorld);
+      }
+      return hits;
+    }
+
+    function reset() {
+      Object.assign(pose, START);
+      walk.reset();
+      for (const { bone, p, q } of rest) {
+        bone.position.copy(p);
+        bone.quaternion.copy(q);
+      }
+      bones.gun.scale.setScalar(1);
+      group.updateMatrixWorld(true);
+      face.set("patrol");
     }
 
     const face = {
@@ -688,6 +800,8 @@ const SLStevedoreModel = (() => {
     };
 
     function dispose() {
+      if (disposed) return;
+      disposed = true;
       rig.skeleton.dispose();
       paint.dispose();
       if (--users === 0) for (const { geometry } of models.values()) geometry.dispose();
@@ -695,7 +809,7 @@ const SLStevedoreModel = (() => {
 
     setOutfit("rifleman");
     face.set("patrol");
-    return { group, bones, face, muzzle, setOutfit, setPose, hitZones, dispose };
+    return { group, bones, face, muzzle, setOutfit, setPose, hitZones, reset, dispose };
   }
 
   return { build, ROLES, MOODS, SPEC, ANKLE, HAND };
