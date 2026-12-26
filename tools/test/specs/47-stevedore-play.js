@@ -259,7 +259,54 @@ async function searchesBehindTheLoadingScreen(browser, notes) {
   await close(opened);
 }
 
-const parts = { searchesBehindTheLoadingScreen, fightComesAndComesBack, hurtTheEscort, namedInStatsAndOnScreen, radioNamesThem, walksToEveryPlace };
+async function walksThroughEveryDoor(browser, notes) {
+  const opened = await island(browser);
+  const got = await opened.page.evaluate((roles) => {
+    const G = __G;
+    const V = S.V;
+    const { nav } = G.physics;
+    G.player.alive = false;
+    const doors = SLFulmar.ROOMS.filter((room) => !room.y).flatMap((room) =>
+      Object.entries(room.doors).map(([side, [along, width]]) => {
+        const across = side === "north" || side === "south";
+        const out = side === "south" || side === "east" ? 1 : -1;
+        const wall = across ? room.z + (out * room.d) / 2 : room.x + (out * room.w) / 2;
+        const at = (step, shift = 0) => (across ? [along + shift, wall + out * step] : [wall + out * step, along + shift]);
+        const beyond = (pos) => out * ((across ? pos.z : pos.x) - wall);
+        return { name: `${room.kind} ${side}`, width, beyond, middle: at(0), at };
+      }),
+    );
+    const out = [];
+    const spot = ({ x, z }) => new V(x, G.physics.groundHeight(x, z, 1), z);
+    for (const door of doors)
+      for (const role of roles)
+        for (const [way, side] of [["in", 1], ["out", -1]]) {
+          S.clear();
+          const a = nav.nearest(...door.at(2.2 * side));
+          const clear = [0, 2.5, -2.5].map((shift) => door.at(-3.2 * side, shift)).find((point) => nav.isWalkable(...point));
+          const b = nav.nearest(...(clear || door.at(-3.2 * side)));
+          const e = G.enemies.spawn("stevedore", spot(a), { role, state: "alert", target: spot(b) });
+          let seconds = 0;
+          let near = Infinity;
+          for (; seconds < 20 && !(door.beyond(e.pos) * side < -0.6); seconds += 1 / 30) {
+            e.modeT = 10;
+            G.time.t += 1 / 30;
+            G.time.frame++;
+            G.enemies.update(1 / 30);
+            near = Math.min(near, Math.hypot(e.pos.x - door.middle[0], e.pos.z - door.middle[1]));
+          }
+          out.push({ door: door.name, width: door.width, role, way, past: -door.beyond(e.pos) * side, near, seconds });
+        }
+    G.player.alive = true;
+    return out;
+  }, ROLES);
+  assert.equal(got.length, 7 * ROLES.length * 2);
+  for (const { door, width, role, way, past, near, seconds } of got) assert.ok(past >= 0.6 && near <= width / 2, `a ${role} going ${way} at the ${door} door: ${past.toFixed(1)} m past the wall after ${seconds.toFixed(0)} s, ${near.toFixed(1)} m from the doorway`);
+  notes.push(`all three roles pass the seven ground doorways both ways, slowest ${Math.max(...got.map((r) => r.seconds)).toFixed(1)} s`);
+  await close(opened);
+}
+
+const parts = { walksThroughEveryDoor, searchesBehindTheLoadingScreen, fightComesAndComesBack, hurtTheEscort, namedInStatsAndOnScreen, radioNamesThem, walksToEveryPlace };
 
 module.exports = {
   name: "stevedore-play",
