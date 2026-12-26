@@ -2,6 +2,8 @@ window.BOT = (() => {
   const G = __G, T3 = G.THREE;
   const V = (x = 0, y = 0, z = 0) => new T3.Vector3(x, y, z);
   const DEG = Math.PI / 180;
+  const clock = performance.now.bind(performance);
+  performance.now = () => G.time.t * 1000;
   const LIM = { react: [0.2, 0.3], turn: 7, gain: 20, errStart: 1.3, errEnd: 0.3, errHip: 1.0, settle: 0.6, burst: [5, 9], pause: [0.12, 0.28], fov: 55, sight: 55, hurt: 66, ok: 92, coverMax: 16 };
   const rnd = (a, b) => a + Math.random() * (b - a);
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -92,6 +94,8 @@ window.BOT = (() => {
   }
   const LV = [0, 5.8, 5.8, 5.8, 5.8];
   const HEADLAND = 6;
+  const SEARCH = 4;
+  const COLLECT = 40;
   function headland(goal) {
     const { CONTAINER: { low, along, length }, STAIR } = SLFulmar;
     const at = (d, jump) => ({ x: low[0] + along[0] * d, z: low[1] + along[1] * d, jump });
@@ -163,8 +167,29 @@ window.BOT = (() => {
   }
   const mark = (p) => SLMissions.markers().filter((m) => m.id.startsWith(p));
   function nearestMark(ms) { return ms.map((m) => [m, pathLen(m.pos)]).sort((a, b) => a[1] - b[1])[0]?.[0]; }
+  const quiet = () => G.game.run.mode === "holdout" && !G.game.run.waveOn;
+  function hunt() {
+    const list = G.enemies.list.filter((e) => e.alive && !e.passive);
+    if (quiet() || !list.length || [...s.seen.values()].some((q) => s.t - q.last < SEARCH)) return null;
+    if (!s.spot || s.t > s.spotT || d2(s.spot, P.pos) < 1.5) {
+      s.spot = reachable(list);
+      s.spotT = s.t + SEARCH;
+    }
+    return s.spot && { pos: s.spot, reach: 1, k: "hunt" };
+  }
+  function reachable(list) {
+    const near = [...list].sort((a, b) => d2(a.pos, P.pos) - d2(b.pos, P.pos)).map((e) => nav.nearest(e.pos.x, e.pos.z));
+    const around = Array.from({ length: 12 }, () => [Math.random() * 6.283, rnd(6, 20)]).map(([a, r]) => nav.nearest(P.pos.x + Math.cos(a) * r, P.pos.z + Math.sin(a) * r));
+    for (const at of [...near, ...around]) {
+      if (!at) continue;
+      const spot = V(at.x, 0, at.z);
+      if (d2(spot, P.pos) > 2 && nav.findPath(P.pos, spot)?.length) return spot;
+    }
+    return null;
+  }
   function plan() {
     const run = G.game.run, ex = G.level.extraction.pos, type = SLMissions.taskType;
+    if (run.mode === "holdout") return hunt();
     if (run.allCut) return { pos: ex, reach: 0.3, push: false, k: "exit" };
     const shelter = mark("shelter")[0];
     if (shelter) return { pos: V(shelter.pos.x, 0, shelter.pos.z), reach: 1.2, escort: true, k: "shelter" };
@@ -380,7 +405,7 @@ window.BOT = (() => {
     if (s.ear && !(g && g.critical)) look = s.ear;
     if (s.hitFrom && s.t - s.hitT > 0.3 && s.t - s.hitT < 1.6 && !(g && g.critical)) look = s.hitFrom.clone();
     if (!(g && (g.critical))) {
-      let bi = null, bd = P.health < 70 ? 12 : slot.reserve < 90 || SLThrow.counts.frag < 1 ? 9 : 3;
+      let bi = null, bd = quiet() ? COLLECT : P.health < 70 ? 12 : slot.reserve < 90 || SLThrow.counts.frag < 1 ? 9 : 3;
       for (const o of G.scene.getObjectByName("pickups").children) { const hp = o.children.length > 2; if (hp ? P.health > 85 : slot.reserve > 200) continue; const d = d2(o.position, P.pos); if (d < bd && Math.abs(o.position.y - P.pos.y) < 1.5 && nav.isWalkable(o.position.x, o.position.z)) (bd = d), (bi = o); }
       s.bagT = bi && bd < 1 ? (s.bagT || 0) + dt : Math.max(0, (s.bagT || 0) - dt * 0.05);
       if (bi && s.bagT < 0.6 && !(g && g.ring && d2(bi.position, g.pos) > g.ring)) { const wp = pathTo(V(bi.position.x, 0, bi.position.z)); return finish(V(wp.x - P.pos.x, 0, wp.z - P.pos.z), !look && bd > 3, dt, look || V(wp.x, P.eye.y, wp.z)); }
@@ -483,7 +508,7 @@ window.BOT = (() => {
   const tl0 = () => s.tgt && s.seen.get(s.tgt)?.vis;
 
   function frame(dt) {
-    G.time.dt = dt; G.time.t += dt; G.time.frame++;
+    G.time.dt = dt; G.time.t += dt; G.time.real = G.time.t; G.time.frame++;
     think(dt);
     const r = G.game.update(dt);
     if (r === false || G.game.state === "title" || G.game.state === "paused") { I.endFrame(); return; }
@@ -492,22 +517,31 @@ window.BOT = (() => {
     I.endFrame();
   }
   async function begin(id, o = {}) {
+    const holdout = id.startsWith("holdout-") && id.slice(8);
     opts = o; G.game.setDifficulty(o.diff || "hard");
-    SLCampaign.state.op = id; SLCampaign.state.primary = o.gun || "pac9"; SLCampaign.state.sidearm = "pac4";
+    if (holdout) SLCampaign.state.holdoutArea = holdout; else SLCampaign.state.op = id;
+    SLCampaign.state.primary = o.gun || "pac9"; SLCampaign.state.sidearm = "pac4";
+    const { area, scene } = holdout ? { area: SLCampaign.holdoutArea } : SLCampaign.operation();
+    if (!(await SLAreas.ensure(area, scene))) throw new Error(`${area} could not be loaded`);
+    __step = 0;
+    __seed(o.seed);
+    G.time.t = G.time.real = G.time.frame = 0;
     fresh(); __hold = false;
-    await G.game.start({ skipIntro: false, mode: "mission" });
+    const starting = G.game.start({ skipIntro: false, mode: holdout ? "holdout" : "mission" });
+    if (starting) throw new Error(`${area} was not ready`);
     fresh();
     s.lastPos.copy(P.pos);
     return G.game.state;
   }
   function run(sec, dt = 1 / 60) {
-    const t0 = performance.now();
-    for (let i = 0; i < sec / dt; i++) { frame(dt); if (opts.hook) opts.hook(dt); if (["dead", "complete"].includes(G.game.state)) break; if (performance.now() - t0 > 20000) break; }
+    const t0 = clock();
+    for (let i = 0; i < sec / dt; i++) { frame(dt); if (opts.hook) opts.hook(dt); if (["dead", "complete"].includes(G.game.state)) break; if (clock() - t0 > 20000) break; }
     return G.game.state;
   }
   function result() {
     const st = G.combat.stats, sl = W.slots[0];
-    return { state: G.game.state, time: +G.game.run.time.toFixed(1), reason: G.game.state === "dead" ? (document.querySelector('.m-screen[data-s="dead"]')?.innerText || "").replace(/\s+/g, " ").slice(0, 120) : null, lastSrc: s.hitSrc, acc: st.shots ? +(st.hits / st.shots).toFixed(2) : 0, kills: log.kills, ammo: sl.ammo + sl.reserve, frags: SLThrow.counts.frag, task: SLMissions.taskType, obj: SLMissions.text, pos: P.pos.toArray().map((v) => +v.toFixed(1)), ...log, minHp: Math.round(log.minHp), dist: Math.round(log.dist), dmg: Object.fromEntries(Object.entries(log.dmg).map(([k, v]) => [k, Math.round(v)])) };
+    const { mode, wave, wavesCleared, score } = G.game.run;
+    return { ...(mode === "holdout" && { wave, wavesCleared, score: Math.round(score) }), state: G.game.state, time: +G.game.run.time.toFixed(1), reason: G.game.state === "dead" ? (document.querySelector('.m-screen[data-s="dead"]')?.innerText || "").replace(/\s+/g, " ").slice(0, 120) : null, lastSrc: s.hitSrc, acc: st.shots ? +(st.hits / st.shots).toFixed(2) : 0, kills: log.kills, ammo: sl.ammo + sl.reserve, frags: SLThrow.counts.frag, task: SLMissions.taskType, obj: SLMissions.text, pos: P.pos.toArray().map((v) => +v.toFixed(1)), ...log, minHp: Math.round(log.minHp), dist: Math.round(log.dist), dmg: Object.fromEntries(Object.entries(log.dmg).map(([k, v]) => [k, Math.round(v)])) };
   }
   return { begin, run, result, LIM, get s() { return s; }, plan, threats, frame, opts };
 })();
