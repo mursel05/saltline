@@ -628,6 +628,7 @@ async function landfall(page) {
     const jetty = () => R.robots().filter((e) => e.alive && Math.hypot(e.pos.x + 46, e.pos.z - 5) < 9);
     const three = jetty();
     out.group = three.map((e) => ({ role: e.role, away: Math.hypot(e.pos.x + 46, e.pos.z - 5) }));
+    out.overBeach = R.alive().filter((e) => e.type === "gull" && [-10, 20].some((z) => Math.hypot(e.home.x + 24.5, e.home.z - z) < 1)).length;
     out.nearest = Math.min(...R.alive().map((e) => Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z)));
     out.text = SLMissions.text;
     const at = three.map((e) => e.pos.clone());
@@ -689,15 +690,16 @@ async function landfall(page) {
   });
   assert.deepEqual(r.loud, ["landfall"], "an operation that opens with elim starts quietly");
   assert.equal(r.group.length, 3, "the group at the jetty");
+  assert.equal(r.overBeach, 2, "two Gulls over the beach");
   for (const { role, away } of r.group) assert.ok(role === "rifleman" && away < 8, `a ${role} stands ${away.toFixed(1)} m from the end of the jetty`);
   assert.ok(r.nearest >= 9, `a machine stands ${r.nearest.toFixed(1)} m from the start`);
   assert.deepEqual([r.waiting, r.approach, r.unmarked, r.marked], [{ said: false, area: true }, { said: true, area: true }, true, true], "the 20 s and the message do not start on the way to the three");
-  assert.match(r.text, /Clear the jetty \(0\/5\)/);
+  assert.match(r.text, /Clear the jetty \(0\/3\)/);
   for (const facing of [...r.backs, ...r.later]) assert.ok(facing < -0.7, `a Stevedore looks at the player at the start: ${r.backs} ${r.later}`);
   assert.ok(r.quiet && r.moved < 0.3, `a minute at the start: quiet ${r.quiet}, moved ${r.moved}`);
   assert.deepEqual(r.alarm, { quiet: false, fighting: true }, "a shot does not alert the three");
   assert.equal(r.dead, "dead");
-  assert.deepEqual(r.again, { text: "Clear the jetty (0/5)", robots: 3, quiet: true }, "a restart does not bring the jetty back");
+  assert.deepEqual(r.again, { text: "Clear the jetty (0/3)", robots: 3, quiet: true }, "a restart does not bring the jetty back");
   assert.equal(r.next, "recon");
   for (const [i, [x, z]] of [[-35, 22], [-9, -8], [18, 30]].entries()) {
     const { at, spots } = r.masts[i];

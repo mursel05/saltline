@@ -135,6 +135,28 @@ const keepsClear = () => {
   return { where: [...where], crossed, steps, closest, corners: HEADLAND.length };
 };
 
+const indoors = () => {
+  const { enemies } = __G;
+  const hall = SLFulmar.ROOMS.find((b) => b.kind === "hall");
+  const out = [];
+  T.place(-46, 0, 5);
+  for (const [x, z] of [[15, 5], [5, 5], [22, -6], [3, 2], [27, 5]]) {
+    enemies.clear();
+    const gull = enemies.spawn("gull", U.V(x, 6, z), { state: "patrol", patrolRadius: 1, variant: null });
+    gull.home.y = 12;
+    let top = 0;
+    let left = false;
+    U.run(10, () => {
+      gull.vel.y = Math.max(gull.vel.y, 3);
+      top = Math.max(top, gull.pos.y);
+      left ||= gull.pos.y > hall.h || Math.abs(gull.pos.x - hall.x) > hall.w / 2 || Math.abs(gull.pos.z - hall.z) > hall.d / 2;
+    });
+    out.push({ x, z, top: +top.toFixed(2), left });
+  }
+  enemies.clear();
+  return out;
+};
+
 module.exports = {
   name: "gulls",
   async run(browser) {
@@ -151,6 +173,8 @@ module.exports = {
     await page.evaluate(() => T.start("landfall"));
     const came = await page.evaluate(follows, [AT, [null, "sniper"]]);
     for (const one of came) assert.ok(one.near < 31 && one.sides >= 2, `a drone does not circle the player: ${JSON.stringify(one)}`);
+    const inside = await page.evaluate(indoors);
+    assert.ok(inside.every(({ left, top }) => !left && top > 6.35), `a Gull under the ceiling leaves the hall: ${JSON.stringify(inside)}`);
     const { crossed, steps, closest, where } = await page.evaluate(keepsClear);
     assert.deepEqual(crossed, { mast: 0, roof: 0, rock: 0, solid: 0 }, `Gulls fly through things in ${steps} looks: ${JSON.stringify(crossed)} at ${where.join(" ")}`);
     assert.ok(closest < 6, `no Gull came near the mast: ${closest}`);

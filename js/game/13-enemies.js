@@ -1891,17 +1891,31 @@ var GULL_AREA = { x0: -36.5, x1: 28.5, z0: -28.5, z1: 26.5, keepOut: [] };
 var gullArea = (physics) => physics.area.gulls || GULL_AREA;
 var GULL_RADIUS = 0.7;
 function keepOutOf(d, { min, max }) {
-  const faces = [
-    [0, min[0] - GULL_RADIUS, -1],
-    [0, max[0] + GULL_RADIUS, 1],
-    [1, max[1] + GULL_RADIUS, 1],
-    [2, min[2] - GULL_RADIUS, -1],
-    [2, max[2] + GULL_RADIUS, 1],
-  ].map(([axis, at, side]) => ({ axis, at, side, depth: (at - d.pos.getComponent(axis)) * side }));
-  if (d.pos.y < min[1] - GULL_RADIUS || faces.some((face) => face.depth <= 0)) return;
-  const { axis, at, side } = faces.reduce((a, b) => (b.depth < a.depth ? b : a));
-  d.pos.setComponent(axis, at);
-  d.vel.getComponent(axis) * side < 0 && d.vel.setComponent(axis, 0);
+  const { x, y, z } = d.pos;
+  if (y <= min[1] || y >= max[1] + GULL_RADIUS) return;
+  const west = x - min[0] + GULL_RADIUS;
+  const east = max[0] + GULL_RADIUS - x;
+  const north = z - min[2] + GULL_RADIUS;
+  const south = max[2] + GULL_RADIUS - z;
+  if (west <= 0 || east <= 0 || north <= 0 || south <= 0) return;
+  const up = max[1] + GULL_RADIUS - y;
+  const least = Math.min(west, east, north, south, up);
+  if (least === up) {
+    d.pos.y += up;
+    d.vel.y = Math.max(0, d.vel.y);
+  } else if (least === west) {
+    d.pos.x -= west;
+    d.vel.x = Math.min(0, d.vel.x);
+  } else if (least === east) {
+    d.pos.x += east;
+    d.vel.x = Math.max(0, d.vel.x);
+  } else if (least === north) {
+    d.pos.z -= north;
+    d.vel.z = Math.min(0, d.vel.z);
+  } else {
+    d.pos.z += south;
+    d.vel.z = Math.max(0, d.vel.z);
+  }
 }
 var SLKinds = { gull: { ground: !1 }, hound: { ground: !0 }, stevedore: { ground: !0 } };
 var Bi = {

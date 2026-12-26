@@ -151,6 +151,7 @@ var SLMissionTypes = (() => {
       text: () => `Clear the ${label} (${killed}/${total})`,
       start() {
         spawnQueued();
+        for (const [type, posts] of Object.entries(spec.watch || {})) for (const [x, z] of posts) spawnAt(type, x, z, { patrolRadius: R * 0.6 });
         api().radio(spec.radio || `Hostiles holding the ${label}. Clear them out.`, 4);
       },
       update(dt) {
