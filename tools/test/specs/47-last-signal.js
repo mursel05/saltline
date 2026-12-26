@@ -518,7 +518,7 @@ async function shipAsBefore(page, notes) {
     out.said = L.said.slice();
     T.place(9, 0, 3.1);
     L.blasts.length = 0;
-    L.pass(15);
+    L.pass(10);
     out.lean = SLShip.lean;
     out.half = L.state();
     out.blasts = L.blasts.map(({ at, player }) => Math.hypot(at.x - player.x, at.z - player.z));
@@ -527,12 +527,12 @@ async function shipAsBefore(page, notes) {
   });
   assert.deepEqual([r.text, r.prompt, r.early], ["Light the fuses in the control room", "Light the fuses", null]);
   assert.match(r.lit.text, /^Get to the bow ladder — \d+s$/);
-  assert.ok(r.said.includes("Fuses lit — 30 seconds") && r.said.includes("Down the ladder. Now."), JSON.stringify(r.said));
+  assert.ok(r.said.includes("Fuses lit — 20 seconds") && r.said.includes("Down the ladder. Now."), JSON.stringify(r.said));
   assert.match(r.half.bar, /^Ship going down — \d+s/);
   assert.ok(r.lean > 3 && r.lean < 4.2, `the ship leans ${r.lean} degrees after half the time`);
-  assert.ok(r.blasts.length >= 3 && r.blasts.every((d) => d > 9 && d < 18), `explosions at ${r.blasts}`);
+  assert.ok(r.blasts.length >= 2 && r.blasts.every((d) => d > 9 && d < 18), `explosions at ${r.blasts}`);
   assert.deepEqual(r.voices, []);
-  notes.push("the ship's escape has the same texts, hold, lean and explosions as before");
+  notes.push("the ship's escape has 20 s and the same texts, hold, lean and explosions as before");
 }
 
 async function installEnding(page) {
