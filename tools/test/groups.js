@@ -3,6 +3,6 @@ module.exports = [
   ["first-use", "startup-shaders", "stealth", "ship"],
   ["mobile", "player-reports", "ui", "low-end", "stevedore-fight", "stevedore-repair", "stevedore-foreman"],
   ["areas", "fulmar", "fulmar-weather"],
-  ["holdout-bosses", "accuracy", "mission-types", "variants", "briefing", "cues", "weld", "scope", "arc-coil", "squad", "stevedores", "heron", "boss-parts", "melee-stats", "throwables", "stevedore-play"],
-  ["missions", "saves", "bosses", "failures", "systems", "regressions", "low-look", "dist", "site"],
+  ["holdout-bosses", "accuracy", "mission-types", "variants", "briefing", "cues", "weld", "scope", "arc-coil", "squad", "stevedores", "heron", "boss-parts", "melee-stats", "throwables"],
+  ["missions", "saves", "bosses", "failures", "systems", "regressions", "low-look", "dist", "site", "stevedore-play"],
 ];

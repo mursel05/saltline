@@ -659,7 +659,7 @@ async function survivesALongFight(opened, notes) {
 }
 
 async function forgetsTheOldArea(browser) {
-  const { page, errors } = await openGame(browser, { params: { step: "1", unlockall: "1" }, viewport });
+  const { page, errors } = await openGame(browser, { build: "source", params: { step: "1", unlockall: "1" }, viewport });
   await page.evaluate(installIsland);
   await page.evaluate(installFight);
   await page.evaluate(async () => {
