@@ -334,7 +334,7 @@ var SLOperations = (() => {
       tasks: [
         { type: "charges", arm: !0, unit: "hull", targets: [[-23.6, 3.1, 1.57], [-7, 3, 0], [27, 0.4, 1.57]], radio: "Three charges, three places: control room, lanes, foredeck. Do not light them yet." },
         { type: "boss", kind: "albatross", pos: [0, 0], radio: "Control: that's the Albatross, the Harbormaster's gunship. Bullets won't get through its shield. Wait for it to vent heat, then hit the core underneath." },
-        { type: "escape", pos: [-21.4, 3.4], seconds: 30, lean: 7, failText: "You went down with the ship", radio: "It is down. The detonator is in the control room. Light it, then run.", litRadio: "Down the ladder. Now." },
+        { type: "escape", pos: [-21.4, 3.4], seconds: 20, lean: 7, failText: "You went down with the ship", radio: "It is down. The detonator is in the control room. Light it, then run.", litRadio: "Down the ladder. Now." },
       ],
       atmos: { rain: 0.15, exposure: 1, saturation: 0.95, sun: 0.9 },
       mods: { maxAliveAdd: -2, pursuitAdd: -1, variants: { shield: 4 } },
