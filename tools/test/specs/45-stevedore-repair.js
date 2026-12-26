@@ -1,6 +1,6 @@
 const assert = require("assert/strict");
 const { openGame } = require("../harness");
-const { island, installIsland, installFight } = require("./43-stevedore-fight");
+const { island, installIsland, installFight, seedRandom } = require("./43-stevedore-fight");
 
 const SEEDS = ["11", "202", "3003"];
 const viewport = { width: 480, height: 270 };
@@ -400,6 +400,7 @@ async function countsInElim(browser, notes) {
   await page.evaluate(installIsland);
   await page.evaluate(installFight);
   await page.evaluate(installRepair);
+  await page.evaluate(seedRandom);
   const got = await page.evaluate(countElimKills);
   const said = JSON.stringify(got);
   assert.deepEqual(got.start, ["0/2", 2], said);
@@ -571,6 +572,127 @@ async function mechanicsDoNotCoverEachOther(opened, notes) {
   notes.push("two Mechanics alone both get away");
 }
 
+async function survivesALongFight(opened, notes) {
+  await opened.page.evaluate(seedRandom);
+  const got = await opened.page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const { ctx } = G.enemies.debug;
+    const { nav } = G.physics;
+    const find = nav.findPath;
+    const wanted = { rifleman: 5, mechanic: 2, foreman: 1 };
+    const robots = () => G.enemies.list.filter((e) => e.type === "stevedore");
+    const standing = (role) => robots().filter((e) => e.alive && e.role === role);
+    let searches = 0;
+    nav.findPath = (from, to) => {
+      robots().some((e) => e.pos === from) && searches++;
+      return find.call(nav, from, to);
+    };
+    S.field();
+    G.game.setDifficulty("brutal");
+    Object.assign(G.enemies.TUNE, { tokenGap: 0, maxTokens: 8, maxTokensCrowd: 8 });
+    let spawned = 0;
+    const enter = (role) => {
+      const i = spawned++ % 8;
+      return S.rifle(-27 + i * 4, i % 2 ? -5 : 5, { role });
+    };
+    for (const [role, count] of Object.entries(wanted)) for (let i = 0; i < count; i++) enter(role);
+    G.enemies.spawn("hound", S.ground(-20, -8), { state: "alert", target: P.pos });
+    G.enemies.spawn("gull", S.ground(-6, -8).setY(5), { state: "alert", target: P.pos });
+    S.log.length = 0;
+    const places = [[-13, -20], [-20, -14], [-6, -18], [-13, -12]].filter(([x, z]) => nav.isWalkable(x, z));
+    const out = { places: places.length, broken: [], kills: 0, back: 0, guns: 0, tokens: 0, kneeling: 0 };
+    const down = Object.fromEntries(Object.keys(wanted).map((role) => [role, []]));
+    const say = (what) => out.broken.length < 8 && out.broken.push(`${what} at ${G.time.t.toFixed(2)}`);
+    const up = () => robots().filter((e) => e.alive && (e.es === "warn" || e.es === "burst")).length;
+    const held = () => G.enemies.list.filter((e) => e.hasToken).length;
+    const healing = () => robots().filter((e) => e.patient);
+    S.run(75, (tick) => {
+      P.health = P.maxHealth;
+      const guns = up();
+      out.guns = Math.max(out.guns, guns);
+      out.tokens = Math.max(out.tokens, ctx.tokens);
+      guns > 3 && say(`${guns} guns up`);
+      ctx.tokens !== held() && say(`${ctx.tokens} turns taken, ${held()} held`);
+      const busy = healing();
+      new Set(busy.map((m) => m.patient)).size !== busy.length && say("two healers for one");
+      busy.some((m) => m.patient.id !== m.patientId) && say("a stale patient");
+      out.kneeling += busy.filter((m) => m.es === "repair").length ? 1 : 0;
+      searches > 1 && say(`${searches} path searches`);
+      searches = 0;
+      if (tick % 270 === 269) {
+        const [x, z] = places[(tick / 270) % places.length | 0];
+        P.pos.set(x, G.physics.groundHeight(x, z, 6), z);
+        P.hitPos && P.hitPos.copy(P.pos);
+      }
+      if (tick % 90 === 89) {
+        const alive = robots().filter((e) => e.alive);
+        const victim = alive[(out.kills * 5 + 2) % alive.length];
+        if (victim) {
+          S.hit(victim, 1e4, out.kills % 4 === 3 ? "weak" : "body");
+          down[victim.role].push(G.time.t);
+          out.kills++;
+        }
+      }
+      for (const [role, count] of Object.entries(wanted)) {
+        if (standing(role).length >= count || !down[role].length || G.time.t - down[role][0] < 8) continue;
+        down[role].shift();
+        enter(role) && out.back++;
+      }
+    });
+    out.repairs = S.of("enemy:repaired").length;
+    G.enemies.clear();
+    const left = () => [up(), ctx.tokens, held(), healing().length, robots().filter((e) => e.healer).length, robots().filter((e) => e.alive).length];
+    out.cleared = left();
+    searches = 0;
+    S.run(2);
+    out.after = [...left(), searches];
+    nav.findPath = find;
+    return out;
+  });
+  const said = JSON.stringify(got);
+  assert.deepEqual(got.broken, [], said);
+  assert.deepEqual(got.cleared, [0, 0, 0, 0, 0, 0], said);
+  assert.deepEqual(got.after, [0, 0, 0, 0, 0, 0, 0], said);
+  assert.ok(got.places >= 2 && got.kills >= 18 && got.back >= 8 && got.repairs >= 2 && got.guns === 3 && got.tokens >= 3, `the fight is too quiet: ${said}`);
+  notes.push(`75 s of mixed fighting: ${got.kills} down, ${got.repairs} repaired, ${got.back} replaced, at most ${got.guns} guns up`);
+}
+
+async function forgetsTheOldArea(browser) {
+  const { page, errors } = await openGame(browser, { params: { step: "1", unlockall: "1" }, viewport });
+  await page.evaluate(installIsland);
+  await page.evaluate(installFight);
+  await page.evaluate(async () => {
+    const G = __G;
+    await T.start("first-light");
+    T.god();
+    S.clear();
+    S.findSpot();
+    S.stand();
+    const robots = [8, 10, 12].map((ahead) => G.enemies.spawn("stevedore", S.at(ahead), { role: "rifleman", state: "alert", target: G.player.pos, yaw: S.spot.yaw + Math.PI }));
+    S.run(12, () => void (G.player.health = G.player.maxHealth));
+    window.__old = G.level;
+    window.__fought = robots.some((e) => e.hasPost);
+    await T.start(SLOperations.OPS.find((op) => op.area === "ship").id);
+  });
+  const session = await page.context().newCDPSession(page);
+  const properties = async (objectId) => session.send("Runtime.getProperties", { objectId, ownProperties: true });
+  const { result } = await session.send("Runtime.evaluate", { expression: "SLStevedores.reset" });
+  const scopes = (await properties(result.objectId)).internalProperties.find((p) => p.name === "[[Scopes]]");
+  const closure = (await properties(scopes.value.objectId)).result.find((p) => p.value && /^Closure/.test(p.value.description));
+  const held = (await properties(closure.value.objectId)).result;
+  const named = Object.fromEntries(held.map((p) => [p.name, p.value]));
+  for (const name of ["squad", "squadLevel", "flanker", "stillSince"]) assert.equal(named[name].subtype, "null", `${name} is kept after the area swap`);
+  for (const { name, value } of held) {
+    if (!value.objectId) continue;
+    const old = await session.send("Runtime.callFunctionOn", { objectId: value.objectId, functionDeclaration: "function () { return this === window.__old; }", returnByValue: true });
+    assert.equal(old.result.value, false, `${name} is the old level`);
+  }
+  await session.detach();
+  assert.deepEqual(await page.evaluate(() => [window.__fought, __G.level !== window.__old, SLAreas.current]), [true, true, "ship"]);
+  await close({ page, errors });
+}
+
 async function isHeard(browser) {
   const opened = await open(browser, { noaudio: "" });
   const got = await opened.page.evaluate(() => {
@@ -608,10 +730,12 @@ module.exports = {
       await keepsBehindTheOthers(seeded, notes, eseed);
       await neverHidesNearer(seeded, []);
       await mechanicsDoNotCoverEachOther(seeded, []);
+      eseed === SEEDS[0] && (await survivesALongFight(seeded, notes));
       await close(seeded);
     }
     await waitsForTheAlarm(browser, notes);
     await countsInElim(browser, notes);
+    await forgetsTheOldArea(browser);
     await isHeard(browser);
     return notes;
   },

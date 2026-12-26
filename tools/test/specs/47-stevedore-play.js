@@ -1,5 +1,6 @@
 const assert = require("assert/strict");
 const { openGame } = require("../harness");
+const { report } = require("../../analyze");
 const { island } = require("./43-stevedore-fight");
 
 const viewport = { width: 480, height: 270 };
@@ -9,6 +10,82 @@ const ROLES = ["rifleman", "mechanic", "foreman"];
 async function close({ page, errors }) {
   assert.deepEqual(errors, []);
   await page.close();
+}
+
+async function looksForRoomNowAndThen(browser, notes) {
+  const opened = await openGame(browser, { params: { walk: "island", fight: FIGHT, step: "1" }, viewport });
+  const got = await opened.page.evaluate(async () => {
+    const G = __G;
+    const { nav } = G.physics;
+    await G.game.start({ skipIntro: true, mode: "mission" });
+    const muster = SLStevedores.muster;
+    const find = nav.findPath;
+    let calls = 0;
+    SLStevedores.muster = (order) => (calls++, muster(order));
+    nav.findPath = () => null;
+    const run = (seconds) => {
+      for (let i = 0; i < seconds * 30; i++) {
+        T.god();
+        T.sim(1, 1 / 30);
+      }
+    };
+    run(5);
+    const stuck = calls;
+    nav.findPath = find;
+    run(4);
+    SLStevedores.muster = muster;
+    return { stuck, after: calls, robots: G.enemies.list.filter((e) => e.alive && e.type === "stevedore").length };
+  });
+  assert.ok(got.stuck >= 1 && got.stuck <= 2, `${got.stuck} tries in 5 s with nowhere to put them`);
+  assert.deepEqual([got.after - got.stuck, got.robots], [1, 5], "they do not come once there is room");
+  notes.push("with nowhere to put them it looks again every 3 s");
+  await close(opened);
+}
+
+async function countsHitsPerRole(browser, notes) {
+  const opened = await openGame(browser, { params: { step: "1" }, viewport });
+  await opened.page.evaluate(installYard);
+  const got = await opened.page.evaluate(async () => {
+    const G = __G;
+    const V = G.THREE.Vector3;
+    await T.start("first-light");
+    T.god();
+    T.sim(2);
+    Y.clear();
+    G.events.emit("weapon:trigger", { gun: "pac9" });
+    let shots = 0;
+    for (const [role, hits] of [["rifleman", 2], ["mechanic", 1], ["foreman", 3]]) {
+      const e = G.enemies.spawn("stevedore", Y.near(G.player.pos.clone(), 8), { role, passive: true });
+      for (let i = 1; i <= hits; i++) {
+        if (i === hits) e.hp = 0.1;
+        G.combat.hitEnemy({ enemy: e, part: "body", point: e.pos.clone().setY(e.pos.y + 1), dist: 8 }, new V(1, 0, 0), { damage: 1, shot: { id: ++shots, gun: "pac9", ads: false } });
+      }
+      await null;
+      Y.clear();
+    }
+    const now = SLStats.finish("quit");
+    const old = JSON.parse(JSON.stringify(now));
+    for (const g of Object.values(old.guns)) Object.assign(g, { stk: { stevedore: [9] }, ttk: { stevedore: [1] } });
+    const screen = (runs) => {
+      localStorage.setItem("saltline.runs", JSON.stringify({ v: 1, runs }));
+      SLStats.close();
+      SLStats.open();
+      const table = document.querySelector(".sl-stats table");
+      const head = [...table.querySelectorAll("thead th")].map((th) => th.textContent);
+      const row = [...table.querySelectorAll("tbody tr")].find((tr) => /pac-?9/i.test(tr.textContent));
+      return Object.fromEntries([...row.children].map((cell, i) => [head[i], cell.textContent]));
+    };
+    return { now, old, oldScreen: screen([old]), screen: screen([old, now]) };
+  });
+  const { stk, ttk } = got.now.guns.pac9;
+  assert.deepEqual(stk, { rifleman: [2], mechanic: [1], foreman: [3] });
+  assert.deepEqual(Object.keys(ttk), ["rifleman", "mechanic", "foreman"]);
+  assert.equal(got.screen.Rifleman, "2", JSON.stringify(got.screen));
+  assert.equal(got.oldScreen.Kills, "3", "an old log does not open");
+  const text = report([got.old, got.now]);
+  assert.match(text, /Rifleman stk +Foreman stk/);
+  notes.push("hits per kill are kept per role, and an old log still opens");
+  await close(opened);
 }
 
 async function fightComesAndComesBack(browser, notes) {
@@ -56,7 +133,7 @@ async function fightComesAndComesBack(browser, notes) {
 }
 
 async function badFightOrders(browser, notes) {
-  const cases = [
+  const orders = [
     ["rifleman:-1", 0],
     ["rifleman:0", 0],
     ["abc", 0],
@@ -64,7 +141,8 @@ async function badFightOrders(browser, notes) {
     ["rifleman:2.5,mechanic:-3,foreman:abc", 2],
     ["rifleman:1e9,foreman:4", 8],
   ];
-  for (const [fight, expected] of cases) {
+  const loads = [orders[3], orders[5]];
+  for (const [fight, expected] of loads) {
     const opened = await openGame(browser, { params: { walk: "island", fight, step: "1" }, viewport });
     const got = await opened.page.evaluate(async () => {
       const G = __G;
@@ -81,6 +159,10 @@ async function badFightOrders(browser, notes) {
     assert.equal(got.robots, expected, `fight=${fight} brings ${got.robots} robots`);
     assert.equal(got.calls, expected ? 1 : 0, `fight=${fight} mustered ${got.calls} times`);
     assert.equal(got.intro.includes("Nothing is moving"), !expected, `fight=${fight} says "${got.intro}"`);
+    if (!expected) {
+      const counted = await opened.page.evaluate((list) => list.map((order) => SLStevedores.roster(order).length), orders.map(([order]) => order));
+      assert.deepEqual(counted, orders.map(([, count]) => count));
+    }
     await close(opened);
   }
   notes.push("a bad fight order is a plain walk, counts are whole and at most eight");
@@ -242,13 +324,41 @@ async function radioNamesThem(browser, notes) {
     };
     const unseen = await noise("stevedore", { role: "rifleman" });
     const barked = await noise("hound", {});
+    const spottedInTheQuiet = async () => {
+      await T.start("first-light", { quiet: true });
+      T.god();
+      Y.clear();
+      said.length = 0;
+      const e = G.enemies.spawn("stevedore", Y.near(G.player.pos.clone(), 9), { role: "rifleman" });
+      const d = G.player.pos.clone().sub(e.pos);
+      e.yaw = Math.atan2(d.x, d.z);
+      e.fwd.set(Math.sin(e.yaw), 0, Math.cos(e.yaw));
+      e.waitT = 1e6;
+      for (let i = 0; i < 100 && e.mode !== "engage"; i++) {
+        T.god();
+        T.sim(1);
+      }
+      const before = { said: said.slice(), mode: e.mode, quiet: SLStealth.quiet };
+      for (let i = 0; i < 200 && SLStealth.quiet; i++) {
+        T.god();
+        T.sim(1);
+      }
+      const after = { said: said.slice(), mode: e.mode, quiet: SLStealth.quiet };
+      Y.clear();
+      return { before, after };
+    };
+    const quiet = await spottedInTheQuiet();
     const robots = await hear([...roles, "rifleman"].map((role) => ["stevedore", role]));
     const hound = await hear([["hound"]]);
-    return { robots, hound, unseen, barked };
+    return { robots, hound, unseen, barked, quiet };
   }, ROLES);
   assert.ok(!got.unseen.heard.some((line) => line.includes("seen you")), `a robot that only heard something: ${got.unseen.heard.join(" | ")}`);
   assert.ok(got.unseen.seen.some((line) => line.includes("It has seen you") && line.includes("Rifleman")), `then it sees the player: ${got.unseen.seen.join(" | ")}`);
   assert.ok(got.barked.heard.some((line) => line.includes("Gulls fly, Hounds walk")), `a Hound that hears something: ${got.barked.heard.join(" | ")}`);
+  const { before, after } = got.quiet;
+  assert.deepEqual([before.mode, before.quiet, after.mode, after.quiet], ["engage", true, "engage", false], JSON.stringify(got.quiet));
+  assert.ok(!before.said.some((line) => line.includes("seen you")), `named before the alarm: ${before.said.join(" | ")}`);
+  assert.equal(after.said.filter((line) => line.includes("It has seen you") && line.includes("Rifleman")).length, 1, `after the alarm: ${after.said.join(" | ")}`);
   const heard = got.robots.join(" | ");
   for (const name of ["Rifleman", "Mechanic", "Foreman"]) assert.equal(got.robots.filter((line) => line.includes(name)).length, 1, `${name} on the radio: ${heard}`);
   assert.ok(!heard.includes("Gulls fly"), heard);
@@ -360,7 +470,7 @@ async function walksThroughEveryDoor(browser, notes) {
   await close(opened);
 }
 
-const parts = { badFightOrders, walksThroughEveryDoor, searchesBehindTheLoadingScreen, fightComesAndComesBack, hurtTheEscort, namedInStatsAndOnScreen, radioNamesThem, walksToEveryPlace };
+const parts = { badFightOrders, looksForRoomNowAndThen, countsHitsPerRole, walksThroughEveryDoor, searchesBehindTheLoadingScreen, fightComesAndComesBack, hurtTheEscort, namedInStatsAndOnScreen, radioNamesThem, walksToEveryPlace };
 
 module.exports = {
   name: "stevedore-play",
