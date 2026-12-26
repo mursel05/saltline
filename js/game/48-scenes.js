@@ -115,7 +115,7 @@ const SLScenes = (() => {
     onDone();
   }
 
-  const canSkip = () => playing.time >= (playing.scene.skipAfter ?? SKIP_AFTER);
+  const canSkip = () => playing.time >= SKIP_AFTER;
 
   function caption(text) {
     words.textContent === text || (words.textContent = text);
