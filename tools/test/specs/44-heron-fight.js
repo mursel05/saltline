@@ -831,8 +831,9 @@ async function standing(page, notes) {
 
 async function leaves(page, notes) {
   const r = await page.evaluate(async () => {
-    const { enemies, game, physics } = __G;
+    const { enemies, game, physics, explosives } = __G;
     enemies.clear();
+    explosives.reset();
     const clean = F.left();
     const busy = () => {
       const boss = F.fight();
@@ -849,6 +850,7 @@ async function leaves(page, notes) {
     const late = () => {
       F.forget();
       F.run(3);
+      explosives.reset();
       return { sounds: F.sounds.filter((s) => /heron|gate_alarm/.test(s.name)).length, ...F.left() };
     };
     busy();
