@@ -621,6 +621,9 @@ function pT(n) {
     let unseen = Y?.enemy?.role && (Y.noise || Y.body);
     ((g.alertT = 10), C.state === "playing" && !SLStealth.quiet && !unseen && contact(Y && Y.enemy));
   }),
+    n.events.on("stealth:alarm", () => {
+      if (C.state === "playing") for (let enemy of n.enemies.list) enemy.alive && enemy.role && enemy.mode === "engage" && contact(enemy);
+    }),
     n.events.on("player:hit", () => {
       g.alertT = Math.max(g.alertT, 8);
     }),

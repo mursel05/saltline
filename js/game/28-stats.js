@@ -217,7 +217,7 @@ const SLStats = (() => {
     const sid = ev.melee ? "m" + now : ev.grenade ? "g" + now : from ? hitKey : null;
     sid !== t.last && ((t.last = sid), t.k++);
     if (ev.killed) {
-      const type = pending.get(ev.enemy) || ev.enemy.type || ev.enemy.kind || "enemy";
+      const type = ev.enemy.role || pending.get(ev.enemy) || ev.enemy.type || ev.enemy.kind || "enemy";
       pending.delete(ev.enemy);
       tracked.delete(ev.enemy);
       credit(t, type, ev.dist);
@@ -392,8 +392,8 @@ const SLStats = (() => {
     const s = summarize(runs);
     const wins = runs.filter((r) => r.result === "complete").length;
     const lost = runs.filter((r) => r.result === "died" || r.result === "failed").length;
-    const stevedores = Object.values(s.guns).some((g) => g.stk.stevedore);
-    const span = stevedores ? 3 : 2;
+    const riflemen = Object.values(s.guns).some((g) => g.stk.rifleman);
+    const span = riflemen ? 3 : 2;
     const gunRows = Object.entries(s.guns)
       .sort((a, b) => b[1].kills - a[1].kills || b[1].shots - a[1].shots)
       .map(([id, g]) => {
@@ -401,7 +401,7 @@ const SLStats = (() => {
           const m = median(g.stk[t]);
           return m == null ? "—" : String(r1(m));
         };
-        return `<tr><th>${esc(gunName(id))}</th><td>${g.shots}</td><td>${pct(g.hits, g.shots)}</td><td>${g.weak}</td><td>${g.kills}</td><td>${g.held >= 30 ? r1((g.timedKills * 60) / g.held) : "—"}</td><td>${stk("gull")}</td><td>${stk("hound")}</td>${stevedores ? `<td>${stk("stevedore")}</td>` : ""}</tr>`;
+        return `<tr><th>${esc(gunName(id))}</th><td>${g.shots}</td><td>${pct(g.hits, g.shots)}</td><td>${g.weak}</td><td>${g.kills}</td><td>${g.held >= 30 ? r1((g.timedKills * 60) / g.held) : "—"}</td><td>${stk("gull")}</td><td>${stk("hound")}</td>${riflemen ? `<td>${stk("rifleman")}</td>` : ""}</tr>`;
       })
       .join("");
     const m = s.melee;
@@ -439,10 +439,10 @@ const SLStats = (() => {
       </dl>
       <h3>Weapons</h3>
       <div class="sl-stats-scroll"><table class="sl-stats-t">
-        <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Kills per minute with the gun in hand">Per min</th><th title="Median hits per Gull kill">Gull</th><th title="Median hits per Hound kill">Hound</th>${stevedores ? `<th title="Median hits per Stevedore kill">Stevedore</th>` : ""}</tr></thead>
+        <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Kills per minute with the gun in hand">Per min</th><th title="Median hits per Gull kill">Gull</th><th title="Median hits per Hound kill">Hound</th>${riflemen ? `<th title="Median hits per Rifleman kill">Rifleman</th>` : ""}</tr></thead>
         <tbody>${gunRows}${meleeRow}${fragRow}${smokeRow}</tbody>
       </table></div>
-      <p class="sl-stats-note">Per min: kills per minute with the gun in hand. Gull${stevedores ? ", Hound and Stevedore" : " and Hound"}: median hits to kill one.</p>
+      <p class="sl-stats-note">Per min: kills per minute with the gun in hand. Gull${riflemen ? ", Hound and Rifleman" : " and Hound"}: median hits to kill one.</p>
       <div class="sl-stats-cols">
         <div><h3>Damage taken</h3><ul class="sl-stats-bars">${dmgRows || "<li><span>none</span></li>"}</ul></div>
         <div><h3>What ended runs</h3><ul class="sl-stats-list">${deathRows || "<li><span>Nothing yet</span></li>"}</ul></div>

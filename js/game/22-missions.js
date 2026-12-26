@@ -132,7 +132,7 @@ var SLMissions = (() => {
         update(dt) {
           if (!fighting) return;
           if (n.enemies.list.some((e) => e.alive && e.type === "stevedore")) return void (wait = 3);
-          (wait -= dt) <= 0 && SLStevedores.muster(spec.fight);
+          (wait -= dt) <= 0 && ((wait = 3), SLStevedores.muster(spec.fight));
         },
         markers: () => [],
         dispose() {},
