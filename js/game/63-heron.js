@@ -67,7 +67,7 @@ const SLHeron = (() => {
     const scale = ((spec.hp || FULL) / FULL) * b.hpMul;
     const jointHp = Math.round(SPEC.joint * scale);
     b.title = "HERON";
-    b.subtitle = "Harbormaster gantry crane";
+    b.subtitle = "Walking gantry crane";
     b.intro = spec.radio || "Control: that crane is walking. Shoot the two red joints on its neck, and hide behind a container when you hear the horn.";
     b.maxHp = b.hp = jointHp * 2 + Math.round(SPEC.core * scale);
     b.hitR2 = 9;

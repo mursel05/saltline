@@ -123,6 +123,7 @@ async function entry(page, notes) {
     SLCampaign.state.op = id;
     document.querySelector(`.sl-opc[data-op="${id}"]`).click();
     out.tasks = document.querySelector(".sl-d-tasks").textContent;
+    out.threats = [...document.querySelectorAll(".sl-d-threats li")].map((li) => li.textContent);
     const pins = [...document.querySelectorAll(".sl-map-pin")].map((p) => p.getAttribute("transform").match(/-?[\d.]+/g).map(Number));
     out.pins = pins;
     out.detail = document.querySelector(".sl-op-detail").textContent;
@@ -147,7 +148,8 @@ async function entry(page, notes) {
     return out;
   }, ID);
   assert.equal(card.opens, true, "a save with 17 cleared does not open operation 18");
-  assert.match(card.tasks, /Heron/);
+  assert.match(card.tasks, /Destroy the Heron walking gantry crane/);
+  assert.deepEqual(card.threats.slice(0, 2), ["Gulls, Hounds and Stevedores", "Boss: Heron"], "the threats on the card");
   assert.doesNotMatch(card.detail, /Mastiff|fuses|ship/i, "the card talks about another boss or the ship");
   assert.deepEqual(card.pins, [[38, 12], [-60.4, 5]], "the pins of the operation");
   assert.doesNotMatch(card.after17, /campaign complete/i);
@@ -164,7 +166,7 @@ async function bossFirst(page, notes) {
     T.place(22, 0, 21.5);
     for (let i = 0; i < 200 && !SLBosses.list[0]; i++) (T.god(), L.quiet(), T.sim(1));
     const boss = SLBosses.list[0];
-    const out = { kind: boss.kind, tint: render.post.tint, before: level.climb.object.visible };
+    const out = { kind: boss.kind, subtitle: boss.subtitle, tint: render.post.tint, before: level.climb.object.visible };
     for (let i = 0; i < 1200 && !boss.hitParts().some((p) => p.open); i++) T.sim(1);
     const seen = [];
     for (let i = 0; i < 3000 && SLMissions.taskType === "boss"; i++) {
@@ -184,6 +186,7 @@ async function bossFirst(page, notes) {
     return out;
   });
   assert.equal(r.kind, "heron");
+  assert.equal(r.subtitle, "Walking gantry crane");
   assert.deepEqual(r.tint, DARK.tint);
   assert.equal(r.before, false);
   assert.ok(r.thrown > 40, "the container does not tear loose");
