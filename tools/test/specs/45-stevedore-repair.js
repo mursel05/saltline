@@ -499,8 +499,69 @@ async function keepsBehindTheOthers(opened, notes, seed) {
   assert.ok(share >= 0.6, `seed ${seed}: another robot is in front ${Math.round(share * 100)}% of the time`);
   assert.deepEqual([got.shot, got.turns], [0, 0]);
   const [from, to, seen] = got.alone;
-  assert.ok(to >= from + 4 || !seen, `seed ${seed}: alone it stays, ${from.toFixed(1)} to ${to.toFixed(1)} m, seen ${seen}`);
+  assert.ok(to >= from + 4, `seed ${seed}: alone it does not get away, ${from.toFixed(1)} to ${to.toFixed(1)} m, seen ${seen}`);
   notes.push(`seed ${seed}: behind another ${Math.round(share * 100)}% of the time, alone from ${from.toFixed(0)} to ${to.toFixed(0)} m${seen ? "" : " and out of sight"}`);
+}
+
+async function neverHidesNearer(opened, notes) {
+  const got = await opened.page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const real = G.physics.lineOfSight;
+    const spots = G.level.coverPoints;
+    const out = {};
+    for (const [name, x, z, lure] of [["near", -13, -3, -9], ["far", -20, 4, 0]]) {
+      S.field();
+      const m = S.mech(x, z);
+      G.level.coverPoints = [S.ground(x, lure)];
+      G.physics.lineOfSight = (a, b) => b !== m.probe;
+      S.engage(m);
+      m.pos.copy(S.ground(x, z));
+      m.path = null;
+      m.hasRefuge = m.fleeing = false;
+      m.refugeAt = m.fleeAt = 0;
+      const from = S.far(m.pos, P.pos);
+      const engaged = m.mode === "engage";
+      const open = G.physics.nav.isWalkable(x, lure) && G.physics.nav.clearLine(m.pos, G.level.coverPoints[0]);
+      let closest = from;
+      S.run(8, () => {
+        P.health = P.maxHealth;
+        closest = Math.min(closest, S.far(m.pos, P.pos));
+      });
+      out[name] = { engaged, open, from, closest, lure: S.far(G.level.coverPoints[0], P.pos) };
+      G.physics.lineOfSight = real;
+      G.level.coverPoints = spots;
+    }
+    return out;
+  });
+  for (const [name, { engaged, open, from, closest, lure }] of Object.entries(got)) {
+    assert.ok(open, `${name}: the cover cannot be walked to`);
+    assert.ok(engaged, `${name}: it never saw the player`);
+    assert.ok(lure < from - 2, `${name}: the only cover is not nearer to the player`);
+    assert.ok(closest >= from - 0.5, `${name}: it goes to a spot nearer to the player, ${from.toFixed(1)} to ${closest.toFixed(1)} m`);
+  }
+  notes.push("it never goes to cover nearer to the player");
+}
+
+async function mechanicsDoNotCoverEachOther(opened, notes) {
+  const got = await opened.page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    S.field();
+    const pair = [S.mech(-13, -10), S.mech(-11, -8)];
+    S.engage(pair[0]);
+    S.engage(pair[1]);
+    const from = pair.map((m) => S.far(m.pos, P.pos));
+    let guarded = 0;
+    S.run(12, () => {
+      P.health = P.maxHealth;
+      guarded += pair.filter((m) => m.guard).length;
+    });
+    return { from, to: pair.map((m) => S.far(m.pos, P.pos)), guarded };
+  });
+  assert.equal(got.guarded, 0, "a Mechanic takes the other one as cover");
+  got.to.forEach((to, i) => assert.ok(to >= got.from[i] + 4, `of two alone, one stays at ${to.toFixed(1)} m from ${got.from[i].toFixed(1)}`));
+  notes.push("two Mechanics alone both get away");
 }
 
 async function isHeard(browser) {
@@ -538,6 +599,8 @@ module.exports = {
       await putsItBackUp(seeded, []);
       await startsAgainWhenStopped(seeded, []);
       await keepsBehindTheOthers(seeded, notes, eseed);
+      await neverHidesNearer(seeded, []);
+      await mechanicsDoNotCoverEachOther(seeded, []);
       await close(seeded);
     }
     await waitsForTheAlarm(browser, notes);
