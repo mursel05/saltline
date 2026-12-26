@@ -16,6 +16,7 @@ var SLMissions = (() => {
   const ARM_SECONDS = 1.8;
   const LIGHT_SECONDS = 1.5;
   const SHELTER = { speed: 3.4, there: 0.25, blocked: 1.3 };
+  const AHEAD = { times: 2, cos: 0.75, near: 12, far: 45, top: 2 };
   const BLAST = { every: 3, near: 10, far: 17, spread: 0.6, size: 1.2, barrel: 4.6, tries: 12, apart: 8 };
   const LINGER = 0.65;
   const ESCAPE_TEXTS = { goal: "Light the fuses in the control room", hold: "Light the fuses", lit: "Fuses lit", bar: "Ship going down" };
@@ -689,10 +690,20 @@ var SLMissions = (() => {
     return null;
   }
 
-  function fixedBlast(list) {
+  function inView(at) {
+    const { pos, eye, yaw } = player();
+    const [dx, dz] = [at.x - pos.x, at.z - pos.z];
+    const away = Math.hypot(dx, dz);
+    const ahead = -Math.sin(yaw) * dx - Math.cos(yaw) * dz;
+    return away > AHEAD.near && away < AHEAD.far && ahead > AHEAD.cos * away && n.physics.lineOfSight(eye.clone(), V3(at.x, at.y + AHEAD.top, at.z));
+  }
+
+  function fixedBlast(list, seen) {
     const { pos } = player();
     const open = list.map(([x, z]) => V3(x, ground(x, z, 30) + 0.3, z)).filter((at) => dist2(at, pos) > BLAST.apart && clearOfBarrels(at));
-    return open.length ? open[Math.floor(Math.random() * open.length)] : null;
+    const ahead = seen < AHEAD.times ? open.filter(inView) : [];
+    const from = ahead.length ? ahead : open;
+    return from.length ? from[Math.floor(Math.random() * from.length)] : null;
   }
 
   function escapeTask(spec) {
@@ -716,12 +727,14 @@ var SLMissions = (() => {
     let left = null;
     let bar = null;
     let blastT = 1;
+    let seen = 0;
     const count = () => `${Math.max(0, Math.ceil(left))}s`;
     function light() {
       left = seconds;
       mark.visible = !1;
       bar = makeBar("escape");
       n.level.power?.(!1);
+      if (isConsole) detonator.getObjectByName("screens").visible = !1;
       n.input.touch || api.warn(`${texts.lit} — ${seconds} seconds`, 3);
       SLCues.hush();
       if (!spec.litRadio) return;
@@ -739,7 +752,8 @@ var SLMissions = (() => {
     }
     function explode() {
       if (blasts === !1) return;
-      const spot = blasts ? fixedBlast(blasts.at) : blastSpot();
+      const spot = blasts ? fixedBlast(blasts.at, seen) : blastSpot();
+      if (spot && blasts && inView(spot)) seen++;
       spot && n.fx.explosion(spot, BLAST.size);
     }
     return {

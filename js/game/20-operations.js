@@ -531,7 +531,7 @@ var SLOperations = (() => {
       ],
       atmos: { rain: 0, exposure: 0.62, saturation: 0.8, sun: 0.25, tint: [0.72, 0.84, 1.15] },
       mods: { maxAliveAdd: -2, pursuitAdd: -1 },
-      par: [450, 630],
+      par: [240, 360],
       scene: "last-signal",
       debrief: "The signal is dead",
       radio: {

@@ -102,7 +102,7 @@ async function entry(page, notes) {
     return { ...rest, tasks, at: SLOperations.OPS.findIndex((o) => o.id === id) };
   }, ID);
   assert.equal(op.at, 17);
-  assert.deepEqual([op.name, op.clock, op.area, op.chapter, op.par], ["Last Signal", "21:15", "island", "Act V \u00B7 Fulmar Island", [450, 630]]);
+  assert.deepEqual([op.name, op.clock, op.area, op.chapter, op.par], ["Last Signal", "21:15", "island", "Act V \u00B7 Fulmar Island", [240, 360]]);
   assert.deepEqual(op.atmos, DARK);
   assert.deepEqual([op.tasks[0].type, op.tasks[0].kind, op.tasks[0].pos], ["boss", "heron", [38, 12]]);
   const escape = op.tasks[1];
@@ -197,7 +197,12 @@ async function holds(page, notes) {
   const r = await page.evaluate(async () => {
     await L.toEscape();
     const { player } = __G;
-    const out = { before: L.power(), prompts: {} };
+    const screens = () => {
+      let lit = 0;
+      __G.scene.getObjectByName("console").traverseVisible((o) => o.isMesh && !Array.isArray(o.material) && (o.material.isMeshBasicMaterial ? o.material.color.r : o.material.emissive.r * o.material.emissiveIntensity) > 1 && lit++);
+      return lit;
+    };
+    const out = { before: L.power(), prompts: {}, screens: [screens()] };
     const at = (name, x, y, z) => {
       T.place(x, y, z);
       SLMissions.update(0.001);
@@ -214,6 +219,7 @@ async function holds(page, notes) {
     L.hold(3.6);
     out.short = L.state();
     out.shortPower = L.power();
+    out.screens.push(screens());
     L.pass(3);
     L.hold(3.6);
     out.again = L.state();
@@ -223,6 +229,7 @@ async function holds(page, notes) {
     L.hold(4.2);
     out.lit = L.state();
     out.after = L.power();
+    out.screens.push(screens());
     out.lines = L.said.slice();
     await L.toEscape();
     const clip = K6("voice_harbormaster_0", 0);
@@ -244,12 +251,14 @@ async function holds(page, notes) {
     out.starts = [0, 1].map((i) => +(L.starts[`voice_harbormaster_${i}`] - lit).toFixed(2));
     await __G.game.start({ skipIntro: true, mode: "mission" });
     out.next = L.power();
+    out.screens.push(screens());
     return out;
   });
   assert.ok(r.prompts.inside, "nothing to hold in the control house");
   assert.deepEqual({ ...r.prompts, inside: null }, { inside: null, below: null, west: null, south: null, north: null, east: null }, "the console can be used from outside");
   assert.equal(r.short.bar, null, "it is shut down before 4 s");
   assert.deepEqual(r.shortPower, r.before);
+  assert.deepEqual(r.screens, [3, 3, 0, 3], "lit screens before, after a short hold, after the shutdown and in the next run");
   assert.equal(r.again.bar, null, "two short holds shut it down");
   const spoken = (list) => list.filter((text) => LINES.some((line) => text.includes(line)));
   assert.equal(spoken(r.said).length, 1, `the Harbormaster says ${JSON.stringify(r.said)}`);
@@ -329,6 +338,36 @@ async function countdown(page, notes) {
   notes.push(`it fails after 45 s with its own text, the jetty wins, ${r.blasts.length} explosions in 30 s around the generator house and the hall`);
 }
 
+async function markers(page, notes) {
+  const r = await page.evaluate(async () => {
+    await L.toEscape();
+    const { player, hud } = __G;
+    const rect = (el) => el.getBoundingClientRect();
+    const out = { covered: [], shown: 0, inside: 0 };
+    for (const [x, y, z] of [[24, 0, 20], [35, 0, -14], [40, 0, 0]])
+      for (let yaw = 0; yaw < 6.28; yaw += 0.2)
+        for (const pitch of [-0.6, 0, 0.6]) {
+          T.place(x, y, z);
+          player.yaw = yaw;
+          player.pitch = pitch;
+          T.sim(1);
+          hud.update(0.05);
+          const box = rect(document.querySelector(".h-obj-t"));
+          for (const part of document.querySelectorAll(".h-wm i, .h-wm b, .h-wm span")) {
+            const at = rect(part);
+            if (!at.width) continue;
+            out.shown++;
+            if (at.top >= 0 && at.bottom <= innerHeight) out.inside++;
+            if (at.left < box.right && at.right > box.left && at.top < box.bottom && at.bottom > box.top) out.covered.push([x, z, +yaw.toFixed(1), pitch]);
+          }
+        }
+    return out;
+  });
+  assert.ok(r.shown > 200, `${r.shown} parts of markers`);
+  assert.deepEqual(r.covered, [], "a marker covers the objective");
+  notes.push("no marker covers the objective, whichever way the player looks");
+}
+
 async function leaving(page, notes) {
   const press = (screen, act) => page.evaluate(([screen, act]) => document.querySelector(`.m-screen[data-s="${screen}"] [data-act="${act}"]`).click(), [screen, act]);
   const r = await page.evaluate(async () => {
@@ -405,9 +444,19 @@ async function wayBack(page, notes) {
       player.invulnerable = false;
       let steps = 0;
       hurt = 0;
+      L.blasts.length = 0;
+      const seen = [];
+      const watch = __G.events.on("explosion", ({ pos }) => {
+        const [dx, dz] = [pos.x - player.pos.x, pos.z - player.pos.z];
+        const away = Math.hypot(dx, dz);
+        const ahead = (-Math.sin(player.yaw) * dx - Math.cos(player.yaw) * dz) / away;
+        const top = pos.clone().setY(pos.y + 1.7);
+        seen.push({ away: +away.toFixed(1), ahead: +ahead.toFixed(2), clear: physics.lineOfSight(player.eye.clone(), top) });
+      });
       const { update } = player;
       player.update = function (dt) {
         steps++;
+        if (player.pos.x > -40) SLMissions.update(dt);
         return update.call(this, dt);
       };
       const walked = T.stride(points, { sprint: true, secs: 8, reach: 0.5 });
@@ -417,10 +466,14 @@ async function wayBack(page, notes) {
       const path = physics.nav.findPath(from, new __G.THREE.Vector3(x, 0, z)).map((p) => [p.x, p.z]);
       const rest = T.stride([...path, [x + 1, z]], { sprint: true, secs: 12, reach: 0.6 });
       player.update = update;
-      return { missed: [...walked, ...rest].findIndex((p) => !p.there), secs: steps / 60, lost, at: player.pos.toArray(), steps: walked.length };
+      watch();
+      return { seen, missed: [...walked, ...rest].findIndex((p) => !p.there), secs: steps / 60, lost, at: player.pos.toArray(), steps: walked.length };
     };
     const door = [[24.6, -32], [23.6, -29]];
-    const climb = await run([...door, [20.4, -22.5], [20.6, -17.5], [27.6, -17.5], [29.4, -19.2], [33, -17.2], [35, -15.4]]);
+    const over = [...door, [20.4, -22.5], [20.6, -17.5], [27.6, -17.5], [29.4, -19.2], [33, -17.2], [35, -15.4]];
+    const climb = await run(over);
+    const views = [climb.seen];
+    for (let i = 0; i < 3; i++) views.push((await run(over)).seen);
     const jump = await run([...door, [28.6, -22.4], [29.2, -14]]);
     await L.toEscape();
     const { player } = __G;
@@ -432,11 +485,14 @@ async function wayBack(page, notes) {
     };
     T.stride([[29.2, -14]], { secs: 3, jump: weak });
     T.sim(2);
-    return { climb, jump, dead: { alive: player.alive, ...L.state() } };
+    return { views, climb, jump, dead: { alive: player.alive, ...L.state() } };
   });
   assert.equal(r.climb.missed, -1, `the way over the container is blocked: ${JSON.stringify(r.climb)}`);
   assert.ok(r.climb.secs <= 38, `the way over the container takes ${r.climb.secs.toFixed(1)} s`);
   assert.equal(r.climb.lost, 0, "the way over the container hurts");
+  const inView = r.views.map((seen) => seen.filter((b) => b.clear && b.ahead > 0.7 && b.away < 50).length);
+  assert.ok(inView.every((count) => count >= 1), `explosions in view on the way to the boat: ${JSON.stringify(r.views)}`);
+  assert.ok(r.views.flat().every((b) => b.away > 8), "an explosion too close to the player");
   assert.ok(r.jump.lost >= 40 && r.jump.lost <= 50, `the jump costs ${r.jump.lost}`);
   assert.equal(r.jump.missed, -1, `after the jump: ${JSON.stringify(r.jump)}`);
   assert.equal(r.dead.alive, false);
@@ -905,7 +961,7 @@ async function endingShaders(browser, notes) {
   notes.push("no shader and no file loads during the ending on Low");
 }
 
-const parts = [entry, bossFirst, holds, countdown, leaving, wayBack, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
+const parts = [entry, bossFirst, holds, countdown, markers, leaving, wayBack, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
 
 module.exports = {
   name: "last-signal",
