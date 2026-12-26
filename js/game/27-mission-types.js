@@ -202,6 +202,7 @@ var SLMissionTypes = (() => {
 
   function hunt(spec) {
     const name = spec.name || "Alpha";
+    const goal = spec.goal || `Hunt the pack ${name.toLowerCase()}s`;
     const hpMul = spec.hpMul || 2.6;
     const PING = spec.ping || 9;
     const pending = spec.targets.map(([x, z], i) => ({ i, x, z }));
@@ -234,7 +235,7 @@ var SLMissionTypes = (() => {
     };
     return {
       spec,
-      text: () => (total === 1 ? `Hunt the ${name.toLowerCase()}` : `Hunt the pack ${name.toLowerCase()}s (${killed}/${total})`),
+      text: () => (total === 1 ? `Hunt the ${name.toLowerCase()}` : `${goal} (${killed}/${total})`),
       start() {
         spawnPending();
         api().radio(spec.radio || `Three ${name.toLowerCase()}s are running the packs. Their positions ping every few seconds. Put them down.`, 4.6);
@@ -257,7 +258,7 @@ var SLMissionTypes = (() => {
             api().objectiveDone("hunt", killed, total);
             if (killed < total) {
               api().wave(killed - 1);
-              api().radio(SLStealth.quiet ? `${name} down, and the pack has not noticed.` : killed === 1 ? `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
+              api().radio(SLStealth.quiet ? `${name} down, and the pack has not noticed.` : killed === 1 ? spec.firstLine || `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
             } else api().radio(spec.allLine || `Last ${name.toLowerCase()} is scrap. The packs have gone deaf.`, 3.4);
             continue;
           }
@@ -959,21 +960,24 @@ var SLMissionTypes = (() => {
     const m = muleModel();
     const from = V3(spec.from[0], 0, spec.from[1]);
     const to = V3(spec.to[0], 0, spec.to[1]);
+    const via = (spec.via || []).map(([x, z]) => V3(x, 0, z));
     let route = null;
     try {
-      route = n.physics.nav.findPath(from, to);
+      route = n.physics.nav.findPath(via.at(-1) || from, to);
     } catch {}
-    const pts = [from.clone(), ...(route && route.length ? route : [to.clone()])];
+    const pts = [from.clone(), ...via, ...(route && route.length ? route : [to.clone()])];
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
     const L = cum[cum.length - 1] || 1;
     const last = pts[pts.length - 1];
     const prev = pts[pts.length - 2] || from;
     const dir = Math.atan2(last.x - prev.x, last.z - prev.z);
-    const core = coreModel();
-    place(core.group, last.x + Math.sin(dir) * 2.6, last.z + Math.cos(dir) * 2.6, dir + Math.PI);
-    solid(core.group, core.boxes);
-    const corePos = V3(core.group.position.x, core.group.position.y + 1.2, core.group.position.z);
+    const core = spec.core ? n.level.core : coreModel();
+    if (!spec.core) {
+      place(core.group, last.x + Math.sin(dir) * 2.6, last.z + Math.cos(dir) * 2.6, dir + Math.PI);
+      solid(core.group, core.boxes);
+    }
+    const corePos = spec.core ? core.pos.clone() : V3(core.group.position.x, core.group.position.y + 1.2, core.group.position.z);
     place(m.group, from.x, from.z, Math.atan2(pts[1].x - from.x, pts[1].z - from.z));
     const pos = m.group.position;
     const waves = spec.waveAt || [0.22, 0.48, 0.74];
@@ -1029,7 +1033,8 @@ var SLMissionTypes = (() => {
       for (const e of n.enemies.list)
         e.alive && !e.isBoss && e.pos.distanceTo(corePos) < 16 && e.damage(1e4, e.pos.clone(), V3(0, 1, 0), "body");
       core.off();
-      core.lamp.visible = !1;
+      core.lamp && (core.lamp.visible = !1);
+      spec.calm && api().calm(spec.calm);
       st.bar && (st.bar.remove(), (st.bar = null));
       api().objectiveDone("payload", 1, 1);
       api().radio(spec.doneLine || "EMP away. The core is fried.", 3.4);

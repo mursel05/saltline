@@ -439,7 +439,7 @@ const SLFulmarWorks = (() => {
   function core(t) {
     const { x, z, w, h } = blocksOf("core")[0];
     const radius = w / 2;
-    const glow = t.G.mats.emissive(6273988, 1.6);
+    const glow = own(t, 6273988, 1.6, "core");
     t.cyl("steel_dark", radius, 0.6, x, 0.3, z, { seg: 20 });
     t.cyl(glow, radius * 0.6, h - 1.2, x, h / 2, z, { seg: 20, cast: false });
     for (let y = 1; y < h - 0.6; y += 0.7) t.cyl("steel_worn", radius * 0.75, 0.12, x, y, z, { seg: 20 });
@@ -583,8 +583,8 @@ const SLFulmarWorks = (() => {
     };
   }
 
-  function mastSwitch() {
-    const turn = switchOf("mast-light");
+  function shareOf(name) {
+    const turn = switchOf(name);
     let share = 1;
     return {
       set(next) {
@@ -610,7 +610,8 @@ const SLFulmarWorks = (() => {
       box: volume(hallRoom, hallRoom.h + HALL_RIDGE),
       shelters: [...roomsOf("hut"), ...roomsOf("generator")].map((room) => volume(room, room.h)),
       lights,
-      mast: mastSwitch(),
+      mast: shareOf("mast-light"),
+      core: shareOf("core"),
       power: switchOf("hall-lamps", lights),
       materials: switched,
     };

@@ -10,8 +10,6 @@ var SLOperations = (() => {
     { id: "relay_s3", area: "ship", letter: "3", label: "Relay 3 \u2014 Bridge", zone: "crew", x: -23, y: 5.8, z: -9.3, rot: 0, indoor: !0 },
   ];
 
-  const JETTY_FIGHT = { type: "elim", pos: [-40, 5], radius: 9, enemies: { hound: 2, gull: 2 }, label: "jetty", enterMsg: "They hold the jetty" };
-
   const OPS = [
     {
       id: "first-light",
@@ -444,9 +442,20 @@ var SLOperations = (() => {
       clock: "14:20",
       premise: "Noor says the port\u2019s machines were designed and built on this island, and the next models are already walking. Two prototype alphas are loose on the test range, and sniper drones watch it from above. Hunt both down before they go to the assembly line.",
       card: "Hunt two prototypes under the drones",
-      tasks: [JETTY_FIGHT],
+      tasks: [
+        {
+          type: "hunt",
+          targets: [[-22, -24], [-2, -19]],
+          name: "Prototype",
+          goal: "Hunt the prototypes",
+          escorts: ["stevedore", "hound"],
+          roam: 9,
+          firstLine: "One prototype down. The other one is still on the range.",
+          allLine: "That was the second one. The range is quiet.",
+        },
+      ],
       atmos: { rain: 0, exposure: 1.7, saturation: 1.05, sun: 1.4, tint: [0.97, 1.02, 1.12] },
-      mods: { variants: { sniper: 3 } },
+      mods: { variants: { sniper: 2 }, variantMax: { sniper: 2 }, patrol: { hound: -1, stevedore: 1 }, waveAdd: { hound: -1, stevedore: 1 }, roles: { mechanic: 5, foreman: 0 } },
       par: [260, 380],
       debrief: "Prototypes scrapped",
       radio: {
@@ -463,9 +472,23 @@ var SLOperations = (() => {
       clock: "18:40",
       premise: "The assembly hall is still running. Two docks inside print Riflemen, machines in work clothes that carry guns. Wreck both, then walk the Mule and its EMP charge from the village to the core in the hall.",
       card: "Wreck two docks, then escort the Mule to the core",
-      tasks: [JETTY_FIGHT],
+      tasks: [
+        { type: "nests", kind: "stevedore", sites: [[8, -5, 0], [20, 3, Math.PI]], every: 9, maxOut: 2, firstLine: "One dock is scrap. The other one is still printing." },
+        {
+          type: "payload",
+          from: [-19, 3],
+          via: [[-14.75, -2], [-14, -2.2], [-8.6, -2.2]],
+          to: [22.5, 0.7],
+          core: [25.5, -1],
+          guards: [{ type: "stevedore", role: "foreman", pos: [1.2, -1], near: 16 }],
+          calm: Infinity,
+          radio: "Both docks are scrap. The Mule is in the village with the EMP on its back. Walk it in through the west door. Something heavy is moving in there.",
+          doneLine: "EMP away.",
+          failText: "The Mule was destroyed before it reached the core",
+        },
+      ],
       atmos: { rain: 0, exposure: 0.85, saturation: 1.12, sun: 1, tint: [1.32, 0.86, 0.56] },
-      mods: { variants: { sniper: 4 } },
+      mods: { variants: { sniper: 4 }, patrol: { hound: -1, stevedore: 1 }, waveAdd: { hound: -1, stevedore: 1 }, roles: { mechanic: 4, foreman: 0 } },
       par: [360, 520],
       debrief: "The line has stopped",
       radio: {
@@ -615,6 +638,7 @@ var SLOperations = (() => {
     if (!lvl) return;
     lvl.climb?.set(current === walkOp && climbAsked);
     lvl.power?.(!0);
+    lvl.core?.on();
     const all = lvl.relaysAll || lvl.objectives || [];
     expired = !1;
     thunderT = 6;

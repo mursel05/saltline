@@ -125,6 +125,11 @@ const SLVariants = (() => {
     return (op && op.mods && op.mods.variants) || {};
   }
 
+  function free(kind) {
+    const most = SLOperations.current?.mods?.variantMax?.[kind];
+    return !most || n.game.run.mode === "holdout" || n.enemies.list.filter((e) => e.alive && e.variant === kind).length < most;
+  }
+
   function assign(type, opts = {}) {
     if (!n || opts.variant !== undefined || opts.passive) return opts;
     const table = rules();
@@ -143,7 +148,9 @@ const SLVariants = (() => {
     for (const [k, every] of Object.entries(table)) {
       if (!SPEC[k] || SPEC[k].base !== type) continue;
       counters[k] = (counters[k] || 0) + 1;
-      !pick && counters[k] >= every && ((counters[k] = 0), (pick = k));
+      if (pick || counters[k] < every) continue;
+      counters[k] = 0;
+      free(k) && (pick = k);
     }
     return pick ? { ...opts, variant: pick } : opts;
   }

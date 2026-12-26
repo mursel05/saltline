@@ -129,53 +129,6 @@ async function fourLights(page) {
   assert.deepEqual(await page.evaluate(() => __G.render.post.tint), [1, 1, 1], "the title screen keeps the evening light");
 }
 
-async function playsThrough(browser) {
-  const { page, errors } = await openGame(browser, { viewport, storage: saved([...EARLIER, "landfall", "three-short"]) });
-  for (const id of ACT_V.slice(2)) {
-    const run = await page.evaluate(async (id) => {
-      const G = __G;
-      const { START } = SLFulmar;
-      document.querySelector('[data-sl="campaign"]').click();
-      document.querySelector(`.sl-opc[data-op="${id}"]`).click();
-      await T.start(id, { quiet: true });
-      const seen = new Set(G.renderer.info.programs.map((p) => p.cacheKey));
-      const guards = G.enemies.list.filter((e) => e.alive && !e.passive);
-      const out = {
-        id: SLOperations.current.id,
-        types: [...new Set(guards.map((e) => e.type))].sort(),
-        nearest: Math.min(...guards.map((e) => Math.hypot(e.pos.x - START.x, e.pos.z - START.z))),
-        inSea: guards.filter((e) => e.type === "hound" && !SLFulmar.groundAt(e.pos.x, e.pos.z)).length,
-      };
-      T.sim(10);
-      for (const until = window.__frames + 3; window.__frames < until; ) await new Promise((r) => setTimeout(r, 50));
-      for (let i = 0; i < 20 && SLMissions.active; i++) {
-        T.god();
-        for (const e of G.enemies.list) e.alive && e.damage(1e5, e.pos.clone(), new G.THREE.Vector3(0, 0, 1), "body");
-        T.sim(4);
-      }
-      out.late = G.renderer.info.programs.filter((p) => !seen.has(p.cacheKey)).map((p) => p.name || p.type);
-      G.enemies.clear();
-      const { x, z } = G.level.extraction.pos;
-      T.place(x + 1, 0, z);
-      T.god();
-      T.sim(10);
-      return { ...out, state: G.game.state, unlocked: document.querySelector(".sl-unlocks").textContent };
-    }, id);
-    assert.equal(run.id, id, "the operation is locked");
-    assert.deepEqual(run.types, ["gull", "hound"], `${id}: machines at the start`);
-    assert.ok(run.nearest >= 10, `${id}: a machine stands ${run.nearest.toFixed(1)} m from the start`);
-    assert.equal(run.inSea, 0, `${id}: a Hound stands in the sea`);
-    assert.deepEqual(run.late, [], `${id}: shaders compiled during play`);
-    assert.equal(run.state, "complete", `${id} does not end at the boat`);
-    const next = ACT_V[ACT_V.indexOf(id) + 1];
-    next && assert.match(run.unlocked, /^Unlocked: Op 1\d .+ · (GL-4|HP-1|AC-2)/, `${id} unlocks "${run.unlocked}"`);
-    await page.evaluate(() => document.querySelector('.m-screen[data-s="complete"] [data-act="totitle"]').click());
-    await page.waitForFunction(() => T.screen() === "title", null, { timeout: 60000 });
-  }
-  assert.deepEqual(errors, []);
-  await page.close();
-}
-
 const compareTints = async () => {
   const G = __G;
   await T.start("first-light");
@@ -876,6 +829,197 @@ async function threeShort(page) {
   assert.match(r.unlocked, /^Unlocked: Op 16 .+ · HP-1/);
 }
 
+async function provingGround(page) {
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const { player, enemies } = G;
+    const { START } = SLFulmar;
+    const out = {};
+    const snipers = () => R.alive().filter((e) => e.variant === "sniper").length;
+    await T.start("proving-ground", { quiet: true });
+    out.heads = R.alive().filter((e) => e.elite).map((e) => [e.home.x, e.home.z, e.hp]);
+    player.damage(1e4, null, "hound");
+    out.dead = G.game.state;
+    R.sim(2);
+
+    R.record();
+    await T.start("proving-ground", { quiet: true });
+    const seen = new Set(R.programs());
+    out.text = SLMissions.text;
+    out.guards = out.heads.map(([x, z]) => R.alive().filter((e) => !e.elite && e.type !== "gull" && Math.hypot(e.home.x - x, e.home.z - z) < 6).map((e) => e.type).sort());
+    out.nearest = Math.min(...R.alive().map((e) => Math.hypot(e.pos.x - START.x, e.pos.z - START.z)));
+    out.wet = R.alive().filter((e) => e.type !== "gull" && !SLFulmar.groundAt(e.pos.x, e.pos.z)).length;
+    out.snipers = [];
+    for (let round = 0; round < 3; round++) {
+      for (const e of R.alive()) e.type === "gull" && e.damage(1e5, e.pos.clone(), R.V(0, 0, 1), "body");
+      R.sim(4);
+      for (let i = 0; i < 6; i++) enemies.spawn("gull", R.V(-12 + i * 2, 14, -20), SLVariants.assign("gull", { state: "patrol" }));
+      out.snipers.push(snipers());
+    }
+    T.god();
+    SLStealth.settle();
+    R.record();
+    const last = R.alive().find((e) => e.elite);
+    const said = [];
+    const { radio } = G.hud;
+    G.hud.radio = function (text, ...rest) {
+      said.push(text);
+      return radio.call(this, text, ...rest);
+    };
+    for (let i = 0; i < 60 && SLMissions.active; i++) {
+      R.sim(1, T.god);
+      out.most = Math.max(out.most || 0, snipers());
+      if (i === 2) for (const e of R.alive()) e !== last && e.damage(1e5, e.pos.clone(), R.V(0, 0, 1), "head");
+      if (i > 20 && i % 6 === 5) R.kill();
+    }
+    await R.frames(3);
+    out.late = R.programs().filter((key) => !seen.has(key)).length;
+    G.hud.radio = radio;
+    out.said = said;
+    out.kinds = [...new Set(R.spawned.map((e) => e.role || e.type))].sort();
+    out.robots = R.most;
+    return Object.assign(out, await R.toBoat());
+  });
+  assert.equal(r.heads.length, 2, "two prototypes");
+  for (const [i, [x, z]] of [[-22, -24], [-2, -19]].entries()) assert.ok(r.heads.some(([hx, hz, hp]) => Math.hypot(hx - x, hz - z) < 3.5 && hp > 200), `prototype ${i}: ${JSON.stringify(r.heads)}`);
+  assert.equal(r.dead, "dead");
+  assert.equal(r.text, "Hunt the prototypes (0/2)");
+  for (const types of r.guards) assert.ok(types.includes("hound") && types.includes("stevedore"), `the escorts: ${JSON.stringify(r.guards)}`);
+  assert.ok(r.nearest >= 10 && r.wet === 0, `${r.nearest.toFixed(1)} m from the start, ${r.wet} in the sea`);
+  assert.deepEqual(r.snipers, [2, 2, 2], "sniper drones at once among six drones");
+  assert.ok(r.most <= 2, `${r.most} sniper drones at once`);
+  assert.ok(r.kinds.includes("rifleman") && !r.kinds.includes("foreman"), `who comes: ${r.kinds}`);
+  assert.ok(r.robots <= 8, `${r.robots} Stevedores`);
+  assert.ok(r.said.includes("One prototype down. The other one is still on the range."), `radio: ${r.said.join(" | ")}`);
+  assert.equal(r.late, 0, "shaders compiled during Proving Ground");
+  assert.equal(r.state, "complete");
+  assert.match(r.unlocked, /^Unlocked: Op 17 .+ · AC-2/);
+}
+
+async function assemblyLine(page) {
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const { player, combat, physics } = G;
+    const out = {};
+    const inHall = ([x, z]) => x > 1 && x < 29 && z > -10 && z < 8;
+    const wreck = () => {
+      for (const s of SLMissions.current.sites) {
+        const eye = R.V(s.door[0], 1.5, s.door[1]);
+        const dir = s.pos.clone().sub(eye).normalize();
+        for (let i = 0; i < 80 && s.alive; i++) combat.playerShot(eye, dir, { damage: 60 });
+      }
+      R.kill();
+      R.sim(0.2);
+    };
+    const start = async () => {
+      R.record();
+      await T.start("assembly-line", { quiet: true });
+      T.god();
+    };
+    await start();
+    player.invulnerable = false;
+    player.damage(1e4, null, "stevedore");
+    out.dead = G.game.state;
+    R.sim(2);
+
+    await start();
+    wreck();
+    out.second = SLMissions.taskType;
+    SLMissions.current.mule.st.hp = 1;
+    G.events.emit("explosion", { pos: SLMissions.current.mule.pos.clone(), size: 1 });
+    R.sim(1);
+    out.lost = { state: G.game.state, reason: R.reason() };
+
+    await start();
+    const seen = new Set(R.programs());
+    out.text = SLMissions.text;
+    out.docks = SLMissions.current.sites.map((s) => [[s.pos.x, s.pos.z], s.door, physics.nav.isWalkable(...s.door)]);
+    out.inHall = out.docks.every(([at, door]) => inHall(at) && inHall(door));
+    T.place(15, 0, 4.5);
+    R.sim(20, T.god);
+    G.game.reinforce({ stevedore: 6 });
+    R.sim(20, T.god);
+    out.printed = SLMissions.current.sites.map((s) => s.out.length);
+    out.full = R.most;
+    wreck();
+    out.first = { task: SLMissions.taskType, foremen: R.spawned.filter((e) => e.role === "foreman").length, standing: R.alive().length };
+
+    const { pos, st, length } = SLMissions.current.mule;
+    const body = G.scene.getObjectByProperty("position", pos);
+    out.length = length;
+    out.glow = G.level.core.share;
+    const walls = new Set();
+    let stood = 0;
+    for (let i = 0; i < 1600 && st.arrivedT < 0 && G.game.state === "playing"; i++) {
+      const { y } = body.rotation;
+      const [sin, cos] = [Math.sin(y), Math.cos(y)];
+      T.place(pos.x - 2.2 * sin, pos.y, pos.z - 2.2 * cos);
+      T.sim(1, 0.05);
+      T.god();
+      R.most = Math.max(R.most, R.robots().filter((e) => e.alive || e.fallen).length);
+      st.hp = 420;
+      const boss = R.alive().find((e) => e.role === "foreman");
+      if (boss && out.guard === undefined) out.guard = { at: [boss.pos.x, boss.pos.z], mule: Math.hypot(pos.x - boss.pos.x, pos.z - boss.pos.z), others: 0 };
+      if (st.state === "contested" && ++stood > 20) {
+        R.kill();
+        stood = 0;
+      }
+      for (const a of [-0.83, -0.4, 0, 0.4, 0.83])
+        for (const b of [-1.25, -0.6, 0, 0.6, 1.25]) {
+          const [x, z] = [pos.x + a * cos + b * sin, pos.z - a * sin + b * cos];
+          const box = physics.boxes.find((o) => o.min.y < 1.2 && o.max.y > 0.35 && x > o.min.x && x < o.max.x && z > o.min.z && z < o.max.z);
+          box && walls.add([box.min.x, box.max.x, box.min.z, box.max.z].map((v) => v.toFixed(1)).join(" "));
+        }
+    }
+    out.walls = [...walls];
+    out.end = [pos.x, pos.z];
+    out.arrived = st.arrivedT >= 0;
+    R.sim(2, T.god);
+    out.dark = G.level.core.share;
+    out.foremen = R.spawned.filter((e) => e.role === "foreman").length;
+    out.most = R.most;
+    out.active = SLMissions.active;
+    R.record();
+    R.kill();
+    T.place(pos.x - 4, 0, 4);
+    R.sim(45, T.god);
+    out.after = R.spawned.length;
+    await R.frames(3);
+    out.late = R.programs().filter((key) => !seen.has(key)).length;
+    Object.assign(out, await R.toBoat());
+    await T.start("landfall", { quiet: true });
+    out.again = G.level.core.share;
+    return out;
+  });
+  assert.equal(r.dead, "dead");
+  assert.equal(r.second, "payload");
+  assert.equal(r.lost.state, "dead", "a destroyed Mule does not end the operation");
+  assert.match(r.lost.reason, /Mule/);
+  assert.equal(r.text, "Destroy the assembly docks (0/2)");
+  assert.ok(r.docks.length === 2 && r.inHall && r.docks.every(([, , free]) => free), `the docks: ${JSON.stringify(r.docks)}`);
+  assert.ok(r.printed.every((n) => n > 0 && n <= 2), `the docks printed ${r.printed}`);
+  assert.ok(r.full <= 8 && r.most <= 8 && r.full >= 5, `${r.full} Stevedores with two docks and a wave, ${r.most} at most`);
+  assert.deepEqual(r.first, { task: "payload", foremen: 0, standing: 0 }, "the Mule starts before the docks are gone");
+  assert.ok(r.arrived, `the Mule stops at ${r.end}`);
+  assert.ok(Math.hypot(r.end[0] - 25.5, r.end[1] + 1) < 4.5, `the Mule ends at ${r.end}`);
+  assert.deepEqual(r.walls, [], "the Mule drives through something");
+  assert.ok(r.foremen === 1 && Math.hypot(r.guard.at[0] - 1.2, r.guard.at[1] + 1) < 1.5 && r.guard.mule <= 16.1, `the guard: ${JSON.stringify(r.guard)}, ${r.foremen} in all`);
+  assert.deepEqual([r.glow, r.dark, r.again], [1, 0, 1], "the core before, after and in the next run");
+  assert.equal(r.after, 0, "machines come after the core has burned out");
+  assert.equal(r.late, 0, "shaders compiled during Assembly Line");
+  assert.equal(r.state, "complete");
+  assert.match(r.unlocked, /^Unlocked: Op 18/);
+}
+
+async function lastTwo(browser) {
+  const { page, errors } = await openGame(browser, { viewport, storage: saved([...EARLIER, "landfall", "three-short"]) });
+  await page.evaluate(robotHelpers);
+  await provingGround(page);
+  await assemblyLine(page);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function firstTwo(browser) {
   const { page, errors } = await openGame(browser, { viewport, storage: saved(EARLIER) });
   await page.evaluate(shelterHelpers);
@@ -893,7 +1037,7 @@ module.exports = {
     await menuAndLight(browser);
     await shelter(browser);
     await firstTwo(browser);
-    await playsThrough(browser);
+    await lastTwo(browser);
     await whiteTintChangesNothing(browser);
     return ["clearing 13 opens 14, and 14 to 16 give one gun each", "a freed person waits unharmed in a shelter during the hold, then follows in 60 calm seconds", "Landfall opens quietly behind three robots; Noor is safe from Riflemen in the generator house", "operations 14 to 17 can be played to the boat without a late shader", "a tint of 1 1 1 leaves the yard as it was, on Low and on Medium"];
   },

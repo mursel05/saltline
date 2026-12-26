@@ -106,8 +106,8 @@ const SLBriefing = (() => {
     defuse: (t) => t.bombs.map(([x, z]) => ({ x, z })),
     recon: (t) => t.targets.map(([x, z]) => ({ x, z })),
     payload: (t) => [
-      { x: t.from[0], z: t.from[1], to: t.to },
-      { x: t.to[0], z: t.to[1] },
+      { x: t.from[0], z: t.from[1], to: t.core || t.to },
+      { x: (t.core || t.to)[0], z: (t.core || t.to)[1] },
     ],
     escape: (t, { area }) => {
       const { x, z } = area === "island" ? SLFulmar.EXIT : SLShip.LADDER;

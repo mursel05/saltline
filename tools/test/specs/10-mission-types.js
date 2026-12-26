@@ -345,7 +345,7 @@ module.exports = {
 
     await begin(page, "saltline-zero");
     const mule = await page.evaluate(() => {
-      SLMissions.debugSkip();
+      SLMissions.taskType === "boss" && SLMissions.debugSkip();
       SLBosses.clear();
       __G.enemies.clear();
       const G = __G;

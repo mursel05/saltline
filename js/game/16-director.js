@@ -750,6 +750,7 @@ function pT(n) {
     (clearField(),
       n.level.climb?.set(!1),
       n.level.power?.(!0),
+      n.level.core?.on(),
       SLIsland.begin(),
       r.setGameplay && r.setGameplay(!1),
       r.exitLock(),

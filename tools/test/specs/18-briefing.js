@@ -17,8 +17,8 @@ const EXPECTED = {
   "sink-the-signal": ["1", "1", "1", "2", "3"],
   landfall: ["1", "2", "2", "2"],
   "three-short": ["1", "2"],
-  "proving-ground": ["1"],
-  "assembly-line": ["1"],
+  "proving-ground": ["1", "1"],
+  "assembly-line": ["1", "1", "2", "2"],
   "last-signal": ["1", "2"],
 };
 

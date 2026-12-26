@@ -112,10 +112,19 @@
     const climb = SLFulmarLand.container(t);
     root.add(climb.object);
     const at = (x, y, z) => new n.THREE.Vector3(x, y, z);
+    const coreBlock = SLFulmar.BLOCKS.find((b) => b.kind === "core");
     const level = {
       root,
       climb,
       mast: works.mast,
+      core: {
+        pos: at(coreBlock.x, 1.2, coreBlock.z),
+        get share() {
+          return works.core.share;
+        },
+        on: () => works.core.set(1),
+        off: () => works.core.set(0),
+      },
       power(on) {
         works.power(on);
         works.mast.set(on ? 1 : 0);
