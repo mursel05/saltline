@@ -967,66 +967,100 @@ async function lastThrow(page, notes) {
     const finish = () => F.boss.damage(1e5, F.boss.pos.clone(), F.V(0, 0, -1), "core");
     const out = {};
 
-    const boss = ending();
-    F.stand(24, 20);
-    out.killedAtOnce = finish();
-    out.hp = boss.hp;
-    out.again = finish();
-    out.aliveAtFirst = boss.alive;
-    out.parts = boss.hitParts().length;
-    F.forget();
-    const start = F.t;
-    out.ringAfter = F.until(ring);
-    out.ringAt = F.named("heron-ring").position.distanceTo(F.V(spot.x, 0, spot.z));
-    const held = F.named("heron-thrown");
-    let up = null;
-    F.until(() => {
-      if (up === null && F.onHook().visible && boss.hookAt.y > 9) up = F.t;
-      return flying();
-    });
-    out.lifted = F.t - start;
-    out.ringUp = up === null ? 0 : F.t - up;
-
-    const flown = F.t;
-    let before = null;
-    F.until(() => {
-      if (climb.object.visible) return true;
-      const thrown = F.named("heron-thrown");
-      before = { p: thrown.getWorldPosition(F.V()), q: thrown.getWorldQuaternion(new __G.THREE.Quaternion()), alive: boss.alive };
-      return false;
-    });
-    out.flight = F.t - flown;
-    out.off = before.p.distanceTo(spot);
-    out.turned = before.q.angleTo(climb.wreck.getWorldQuaternion(new __G.THREE.Quaternion()));
-    out.aliveInFlight = before.alive;
-    out.aliveAfter = boss.alive;
-    out.attacks = F.sounds.filter((s) => /heron_horn|gate_alarm/.test(s.name)).length;
-    out.hits = F.hits.length;
-    out.shown = [ring(), flying()];
-    F.run(8);
-    out.open = climb.object.visible;
-    out.left = F.left();
+    const { THREE } = __G;
+    const label = () => document.body.textContent.includes("LAST THROW");
+    const cliff = SLFulmar.HEADLAND.map(([x, z]) => new THREE.Vector2(x, z));
+    const inCliff = ({ x, y, z }) => {
+      if (y >= SLFulmar.TOP) return 0;
+      let inside = false;
+      let depth = 99;
+      cliff.forEach((a, i) => {
+        const b = cliff[(i + 1) % cliff.length];
+        if (a.y > z !== b.y > z && x < a.x + ((z - a.y) / (b.y - a.y)) * (b.x - a.x)) inside = !inside;
+        const along = Math.min(1, Math.max(0, ((x - a.x) * (b.x - a.x) + (z - a.y) * (b.y - a.y)) / a.distanceToSquared(b)));
+        depth = Math.min(depth, Math.hypot(x - a.x - along * (b.x - a.x), z - a.y - along * (b.y - a.y)));
+      });
+      return inside ? depth : 0;
+    };
+    const accident = (rail, turn, carrying) => {
+      const boss = ending();
+      boss.moveTo(rail);
+      boss.arm.turn = turn;
+      F.stand(24, 20);
+      if (carrying) F.until(() => F.onHook().visible, 15);
+      F.quiet();
+      const walls = physics.boxes.filter((box) => !boss.boxes.includes(box) && box.max.y - box.min.y < 39);
+      const one = { rail, carrying, killed: finish(), hp: boss.hp, again: finish(), alive: boss.alive, parts: boss.hitParts().length, ring: 0, label: 0, low: 99 };
+      F.forget();
+      const from = F.t;
+      const path = [];
+      let turned = 0;
+      let was = boss.arm.turn;
+      let q = null;
+      F.until(() => {
+        if (climb.object.visible) return true;
+        ring() && one.ring++;
+        label() && one.label++;
+        turned += boss.arm.turn - was;
+        was = boss.arm.turn;
+        const thrown = F.named("heron-thrown");
+        if (!thrown) return false;
+        const at = thrown.getWorldPosition(F.V());
+        q = thrown.getWorldQuaternion(new THREE.Quaternion());
+        path.push({ at, q, t: F.t, fly: flying(), held: F.onHook().visible, alive: boss.alive, turned });
+        return false;
+      }, 25);
+      one.seconds = F.t - from;
+      const last = path.at(-1);
+      const first = path.findIndex((step) => step.fly);
+      one.snag = path.find((step) => step.held).t - from;
+      one.turns = path[first].turned / Math.PI / 2;
+      one.off = last.at.distanceTo(spot);
+      one.rolled = last.q.angleTo(climb.wreck.getWorldQuaternion(new THREE.Quaternion()));
+      one.aliveInFlight = last.alive;
+      one.aliveAfter = boss.alive;
+      const speed = (i) => path[i + 1].at.clone().sub(path[i].at).divideScalar(path[i + 1].t - path[i].t);
+      const before = speed(first - 3).setY(0);
+      const after = speed(first + 1);
+      one.rise = after.y;
+      after.setY(0);
+      one.angle = THREE.MathUtils.radToDeg(before.angleTo(after));
+      one.pace = after.length() / before.length();
+      let hit = first + 2;
+      one.bend = 0;
+      for (; hit < path.length - 2; hit++) {
+        const now = speed(hit);
+        const step = path[hit + 1].t - path[hit].t;
+        const pull = (now.y - speed(hit - 1).y) / step;
+        if (Math.abs(pull + 9.81) > 1) break;
+        one.bend = Math.max(one.bend, Math.hypot(now.x - after.x, now.z - after.z));
+      }
+      one.flight = path[hit].t - path[first].t;
+      one.hitHigh = path[hit].at.y - spot.y;
+      one.through = 0;
+      one.inCliff = 0;
+      for (const step of path.slice(first, hit))
+        for (const x of [-3, -1.5, 0, 1.5, 3])
+          for (const y of [-1.25, 0, 1.25])
+            for (const z of [-1.2, 0, 1.2]) {
+              const c = F.V(x, y, z).applyQuaternion(step.q).add(step.at);
+              one.low = Math.min(one.low, c.y);
+              one.inCliff = Math.max(one.inCliff, inCliff(c));
+              for (const { min, max } of walls) one.through = Math.max(one.through, Math.min(c.x - min.x, max.x - c.x, c.y - min.y, max.y - c.y, c.z - min.z, max.z - c.z));
+            }
+      one.attacks = F.sounds.filter((s) => /heron_horn|gate_alarm|telegraph/.test(s.name)).length;
+      one.hits = F.hits.length;
+      one.shown = [ring(), flying()];
+      F.run(8);
+      one.open = climb.object.visible;
+      one.left = F.left();
+      return one;
+    };
+    out.accidents = [[0, 0, false], [-5, 2, false], [5, 4, false], [-5, 3, true], [0, 1, true], [5, 5, true]].map((from) => accident(...from));
+    out.keepsClear = climb.boxes.every((one) => !F.boss.boxes.some((other) => ["x", "y", "z"].every((k) => one.min[k] < other.max[k] && one.max[k] > other.min[k])));
     climb.set(false);
     enemies.clear();
     out.clean = F.left();
-
-    out.digs = [-5, 0, 5].map((rail) => {
-      climb.set(false);
-      const last = ending();
-      last.moveTo(rail);
-      F.stand(24, 20);
-      finish();
-      let since = null;
-      F.until(() => {
-        if (since === null && F.onHook().visible && last.hookAt.y > 9) since = F.t;
-        return flying();
-      });
-      const from = +F.named("heron-thrown").getWorldPosition(F.V()).y.toFixed(1);
-      const one = { rail, from, up: since === null ? 0 : +(F.t - since).toFixed(2) };
-      F.until(() => climb.object.visible);
-      F.run(5);
-      return one;
-    });
 
     ending();
     F.stand(24, 20);
@@ -1049,8 +1083,8 @@ async function lastThrow(page, notes) {
     const far = rifleman(20, 27);
     F.stand(24, 20);
     finish();
-    F.until(flying);
-    F.run(0.9);
+    F.until(flying, 15);
+    F.run(1.2);
     F.helpers().forEach((e, i) => e !== far && e.pos.set(spot.x + (i ? 0.9 : 0), 0, spot.z + (i ? -0.4 : 0.4)));
     crushed[1].damage(1e5, crushed[1].pos.clone(), F.V(0, 0, 1), "body");
     out.lying = !!crushed[1].fallen;
@@ -1078,17 +1112,22 @@ async function lastThrow(page, notes) {
     hud.radio = radio;
     return out;
   });
-  assert.deepEqual([r.killedAtOnce, r.again, r.hp, r.aliveAtFirst, r.parts], [false, false, 0, true, 0], "it does not live until its last throw");
-  assert.ok(r.ringUp >= 1.5 && r.lifted < 6 && near(r.flight, 1.2, 0.05), `ring ${r.lifted} s, ${r.ringUp} s of it with the arm up, flight ${r.flight} s`);
-  assert.ok(r.digs.every((d) => d.from > 5 && d.up >= 1.5), `the container leaves before the arm lifts it: ${JSON.stringify(r.digs)}`);
-  assert.ok(r.ringAfter < 0.1 && r.ringAt < 0.2, `the ring is ${r.ringAt} m off after ${r.ringAfter} s`);
-  assert.ok(r.off < 0.6 && r.turned < 0.08, `one frame before the impact the container is ${r.off} m and ${r.turned} rad beside its place`);
-  assert.deepEqual([r.aliveInFlight, r.aliveAfter, r.open], [true, false, true], "it dies before the impact or the way stays closed");
-  assert.deepEqual([r.attacks, r.hits, ...r.shown], [0, 0, false, false], "it attacks or leaves something during its last throw");
-  assert.deepEqual([r.left.models, r.left.routes, r.left.enemies], [r.clean.models + 1, 0, 0], "more than the wreck stays after the last throw");
+  for (const one of r.accidents) {
+    const told = JSON.stringify(one);
+    assert.deepEqual([one.killed, one.again, one.hp, one.alive, one.parts], [false, false, 0, true, 0], `it does not live until the container lies: ${told}`);
+    assert.deepEqual([one.ring, one.label, one.attacks, one.hits, ...one.shown], [0, 0, 0, 0, false, false], `it still aims: ${told}`);
+    assert.ok(one.turns >= 1 && one.turns < 2.7 && one.snag < 1.5 && one.seconds > 4.5 && one.seconds < 8.5, `the spin: ${told}`);
+    assert.ok(one.angle < 10 && Math.abs(one.pace - 1) < 0.15 && Math.abs(one.rise) < 1, `it does not leave with the speed of the arm: ${told}`);
+    assert.ok(one.bend < 0.05 && one.flight > 1 && one.hitHigh > 1.5, `the path bends: ${told}`);
+    assert.ok(one.through < 0.2 && one.inCliff < 0.6 && one.low > 0, `it flies through something: ${told}`);
+    assert.ok(one.off < 0.1 && one.rolled < 0.03, `it jumps into its place: ${told}`);
+    assert.deepEqual([one.aliveInFlight, one.aliveAfter, one.open], [true, false, true], `it dies before the container lies or the way stays closed: ${told}`);
+    assert.deepEqual([one.left.models, one.left.routes, one.left.enemies], [r.clean.models + 1, 0, 0], `more than the wreck stays: ${told}`);
+  }
+  assert.equal(r.keepsClear, true, "the wreck lies on the climb");
   assert.ok(r.nearBy < 4 && r.waited, `it throws at a player ${r.nearBy} m from the landing place`);
   assert.ok(r.told.length === 1 && near(r.told[0], 3, 0.1), `radio after ${r.told} s`);
-  assert.ok(r.goesOn > 1 && r.goesOn < 3.2 && r.hurtWaiting === 0, `it goes on after ${r.goesOn} s, ${r.hurtWaiting} hits`);
+  assert.ok(r.goesOn > 1.5 && r.goesOn < 7 && r.hurtWaiting === 0, `it goes on after ${r.goesOn} s, ${r.hurtWaiting} hits`);
   assert.deepEqual([r.lying, r.crushed, r.farAlive], [true, [[false, false], [false, false]], true], "enemies under the container");
   assert.ok(!r.inside && r.lost === 0 && r.walked > 2, `the player under the container: ${JSON.stringify(r)}`);
   assert.deepEqual([r.plain, r.plainClosed], [[true, false], true], "lastThrow: false still throws");
@@ -1104,7 +1143,8 @@ async function lastThrow(page, notes) {
   }).then(() => page.evaluate(fulmar.climbRoute));
   assert.deepEqual([climbed.onContainer, climbed.onStairs, climbed.onTop, climbed.end], [true, true, true, 9], `no climb after the throw: ${JSON.stringify(climbed)}`);
   await page.evaluate(() => __G.level.climb.set(false));
-  notes.push(`last throw: ${r.lifted.toFixed(1)} s from the last hit, ${r.ringUp.toFixed(2)} s of it with the arm up, flight ${r.flight.toFixed(2)} s, then the climb to 9 m works; it waits for a player ${r.nearBy.toFixed(1)} m away`);
+  const span = (key, digits = 1) => [Math.min, Math.max].map((pick) => pick(...r.accidents.map((one) => one[key])).toFixed(digits)).join(" to ");
+  notes.push(`the end: ${span("seconds")} s from the last hit to the open way, ${span("turns")} turns, the container leaves ${span("angle")} degrees beside the arm's direction with ${span("pace", 2)} of its speed, flies ${span("flight")} s and goes ${span("through", 2)} m into walls; then the climb to 9 m works; it waits for a player ${r.nearBy.toFixed(1)} m away and goes on after ${r.goesOn.toFixed(1)} s`);
 }
 
 async function closes(page, notes) {
@@ -1488,7 +1528,7 @@ async function wreckStays(page, notes) {
     out.aims = aims;
 
     const head = F.named("heron-head");
-    const tip = head ? head.localToWorld(F.V(0, 0, 3.2)) : F.V(42, 0, 8);
+    const tip = head ? head.localToWorld(F.V(0, 0, 2.4)) : F.V(42, 0, 8);
     out.through = [0, 1, 2, 3].map((i) => {
       const a = (i * Math.PI) / 4;
       const [ax, az] = [Math.sin(a) * 3, Math.cos(a) * 3];

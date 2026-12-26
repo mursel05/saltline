@@ -186,11 +186,11 @@ async function bossFirst(page, notes) {
   assert.equal(r.kind, "heron");
   assert.deepEqual(r.tint, DARK.tint);
   assert.equal(r.before, false);
-  assert.ok(r.thrown > 40, "there is no last throw");
+  assert.ok(r.thrown > 40, "the container does not tear loose");
   assert.ok(r.early <= 1, "the boss task goes on after the impact");
   assert.deepEqual([r.next, r.open], ["escape", true], `after the fight: ${JSON.stringify(r)}`);
   assert.deepEqual(r.marker, ["Control house", "CH", 28, 9, -32], "the goal is not on the headland");
-  notes.push("the boss task ends with the impact of the last throw, and the way up is open");
+  notes.push("the boss task ends when the container has come to rest, and the way up is open");
 }
 
 async function holds(page, notes) {

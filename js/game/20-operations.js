@@ -525,7 +525,7 @@ var SLOperations = (() => {
             { after: 4.5, text: "There are other ports. They are louder than you think." },
           ],
           failText: "The generators took the island with them",
-          radio: "Its last throw landed against the cliff. Climb that container. The control house is at the top, under the mast.",
+          radio: "That container tore loose and wedged against the cliff. Climb it. The control house is at the top, under the mast.",
           litRadio: "Its last order went to the generators, and they are overloading. Back to the boat. Now.",
         },
       ],

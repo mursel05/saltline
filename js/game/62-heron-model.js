@@ -4,6 +4,7 @@ const SLHeronModel = (() => {
   const GAUGE = 5;
   const HIP = { y: 7.2, z: 1.9, x: 1.1 };
   const SINK = 3.3;
+  const BUCKLE = { drop: 1.1, roll: 0.2 };
   const ANKLE = 0.95;
   const SHANK = 3.5;
   const THIGH = 3.9;
@@ -278,6 +279,12 @@ const SLHeronModel = (() => {
     return p;
   }
 
+  function cableShape(length) {
+    const p = piece();
+    p.paint(STEEL, rod([0, 0, 0], [0, -length, 0], 0.035, 6));
+    return p;
+  }
+
   function floor() {
     const p = piece();
     p.paint(DARK, block(5.9, 0.08, 2.3, 0, 0.16, 0));
@@ -356,7 +363,16 @@ const SLHeronModel = (() => {
     container.add(put(floor(), box));
     const frame = put(spreader(), node(hook, "heron-spreader"));
 
-    const state = { rail: 0, yaw: 0, reach: 9, lift: 9, sink: 0, open: 0, held: false, dig: false };
+    const CABLE = { parts: 5, length: 0.55 };
+    const cable = [];
+    for (let i = 0; i < CABLE.parts; i++) {
+      const link = put(cableShape(CABLE.length), node(cable[i - 1] || hook, "heron-cable"));
+      if (i) link.position.y = -CABLE.length;
+      cable.push(link);
+    }
+    cable[0].visible = false;
+
+    const state = { rail: 0, yaw: 0, reach: 9, lift: 9, sink: 0, open: 0, held: false, dig: false, swing: 0, buckle: 0 };
     const solids = SLFulmar.BLOCKS.filter((b) => SOLID.includes(b.kind)).map((b) => ({ ...b, top: (b.y || 0) + b.h + (b.kind === "hall" ? HALL_RIDGE : 0) }));
     const rooms = SLFulmar.ROOMS.filter((r) => r.kind === "hall").map((r) => ({ ...r, top: r.h + HALL_RIDGE }));
     const near = [...rooms, ...solids.filter((b) => b.kind !== "hall")];
@@ -452,31 +468,35 @@ const SLHeronModel = (() => {
     }
 
     function place() {
-      const { rail, yaw, sink, open, held } = state;
-      const hipY = HIP.y - SINK * sink;
+      const { rail, yaw, sink, open, held, swing, buckle } = state;
+      const hipY = HIP.y - SINK * sink - BUCKLE.drop * buckle;
+      const roll = BUCKLE.roll * buckle;
       base.position.x = rail;
       hips.position.y = hipY;
+      hips.rotation.x = roll;
       turret.rotation.y = yaw;
 
-      const out = HIP.z - GAUGE;
-      const up = hipY - ANKLE;
-      const d = Math.hypot(out, up);
-      const a = (SHANK ** 2 + d * d - THIGH ** 2) / (2 * d);
-      const h = Math.sqrt(Math.max(0, SHANK ** 2 - a * a));
-      const kneeZ = GAUGE + (out * a + up * h) / d;
-      const kneeY = ANKLE + (up * a - out * h) / d;
       for (let i = 0; i < legs.length; i++) {
         const leg = legs[i];
+        const hipZ = HIP.z * Math.cos(roll);
+        const top = hipY - (i ? 1 : -1) * HIP.z * Math.sin(roll);
+        const out = hipZ - GAUGE;
+        const up = top - ANKLE;
+        const d = Math.hypot(out, up);
+        const a = (SHANK ** 2 + d * d - THIGH ** 2) / (2 * d);
+        const h = Math.sqrt(Math.max(0, SHANK ** 2 - a * a));
+        const kneeZ = GAUGE + (out * a + up * h) / d;
+        const kneeY = ANKLE + (up * a - out * h) / d;
         leg.shank.position.set(0, ANKLE, GAUGE);
         leg.shank.rotation.x = Math.atan2(kneeZ - GAUGE, kneeY - ANKLE);
         leg.thigh.position.set(0, kneeY, kneeZ);
-        leg.thigh.rotation.x = Math.atan2(HIP.z - kneeZ, hipY - kneeY);
+        leg.thigh.rotation.x = Math.atan2(hipZ - kneeZ, top - kneeY);
       }
       doors[0].rotation.y = -DOOR.open * open;
       doors[1].rotation.y = DOOR.open * open;
 
       const reach = clamp(state.reach, held ? REACH.held : REACH.min, REACH.max);
-      const lift = safeLift(reach, clamp(state.lift, held ? (state.dig ? LIFT.dig : LIFT.held) : LIFT.min, LIFT.max), hipY);
+      const lift = safeLift(reach, clamp(state.lift, held ? (state.dig ? LIFT.dig : LIFT.held) : LIFT.min, LIFT.max), hipY) + Math.cos(yaw) * reach * Math.sin(roll);
       bend(reach, lift, hipY);
       const elbowY = elbow.y - hipY;
       const wristY = wrist.y - hipY;
@@ -490,10 +510,11 @@ const SLHeronModel = (() => {
       joints[0].rotation.x = lower.rotation.x;
       joints[1].rotation.x = upper.rotation.x;
       hook.position.set(0, tipY, tipZ);
+      hook.rotation.x = -swing;
       container.visible = frame.visible = held;
     }
 
-    function pose({ rail = state.rail, turn = state.yaw, reach = state.reach, lift = state.lift, sink = state.sink, open = state.open, held = state.held, dig = state.dig }) {
+    function pose({ rail = state.rail, turn = state.yaw, reach = state.reach, lift = state.lift, sink = state.sink, open = state.open, held = state.held, dig = state.dig, swing = state.swing, buckle = state.buckle }) {
       state.rail = clamp(rail, -TRAVEL, TRAVEL);
       state.yaw = turn;
       state.reach = reach;
@@ -502,9 +523,19 @@ const SLHeronModel = (() => {
       state.open = clamp(open, 0, 1);
       state.held = !!held;
       state.dig = !!dig;
+      state.swing = swing;
+      state.buckle = clamp(buckle, 0, 1.1);
       place();
     }
     place();
+
+    function whip(time, force) {
+      cable[0].visible = force > 0;
+      cable.forEach((link, i) => {
+        link.rotation.x = Math.sin(time * 15 - i * 1.2) * force * (0.5 + i * 0.12);
+        link.rotation.z = Math.cos(time * 11 - i * 0.9) * force * 0.4;
+      });
+    }
 
     const SCORCHED = 0.3;
     const glowing = owned.filter((thing) => thing.isMaterial);
@@ -572,6 +603,7 @@ const SLHeronModel = (() => {
       open: (open) => pose({ open }),
       grab: (held) => pose({ held }),
       hasJoint: (i) => joints[i].visible,
+      whip,
       scorch,
       bulk,
       loseJoint: (i) => void (joints[i].visible = false),
