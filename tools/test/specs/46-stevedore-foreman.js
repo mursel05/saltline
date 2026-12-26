@@ -343,6 +343,69 @@ async function shrugsOffAHeadHit({ page }, notes) {
   assert.deepEqual(got.back, [220, "weak", true, 0]);
   notes.push("a head hit on the front armour shows the armour, not a weak point");
 }
+async function looksHeavy({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const V = S.V;
+    S.clear();
+    S.stand();
+    const measure = (role) => {
+      S.clear();
+      const e = S.put(6, { role });
+      T.sim(60, 1 / 60);
+      const mesh = e.body.group.children.find((child) => child.isSkinnedMesh);
+      const { position, color } = mesh.geometry.attributes;
+      const face = mesh.geometry.groups[3];
+      const index = mesh.geometry.index;
+      let strips = 0;
+      for (let i = face.start; i < face.start + face.count; i++) if (color.getX(index ? index.getX(i) : i) > 1.5) strips++;
+      const right = new V(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
+      let low = 0;
+      let high = 0;
+      const point = new V();
+      for (let i = 0; i < position.count; i++) {
+        mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).sub(e.pos);
+        low = Math.min(low, point.dot(right));
+        high = Math.max(high, point.dot(right));
+      }
+      const shoulders = e.body.bones.armL.getWorldPosition(new V()).distanceTo(e.body.bones.armR.getWorldPosition(new V()));
+      const chest = e.body.bones.chest.getWorldPosition(new V());
+      const side = [1, -1].map((s) => {
+        const from = G.player.eye.clone();
+        const at = chest.clone().addScaledVector(right, s * 0.23 * e.body.group.scale.x);
+        at.y += 0.2;
+        const hit = G.enemies.raycast(from, at.sub(from).normalize(), 40);
+        return hit && hit.enemy === e ? hit.part : null;
+      });
+      return { e, strips, width: high - low, shoulders, side };
+    };
+    const rifleman = measure("rifleman");
+    delete rifleman.e;
+    const foreman = measure("foreman");
+    const { e } = foreman;
+    delete foreman.e;
+    const glow = () => e.body.face.material.userData.glow.value;
+    const lit = [glow()];
+    e.hp = 5000;
+    e.damage(10, e.pos.clone().setY(e.pos.y + 1.4), S.way(e, 180), "battery");
+    lit.push(glow());
+    T.sim(60, 1 / 60);
+    lit.push(glow());
+    e.damage(1e5, e.pos.clone().setY(e.pos.y + 1.4), S.way(e, 180), "battery");
+    lit.push(glow());
+    S.clear();
+    lit.push(S.put(6, { role: "foreman" }).body.face.material.userData.glow.value);
+    return { rifleman, foreman, lit };
+  });
+  const { rifleman, foreman, lit } = got;
+  assert.ok(foreman.shoulders / rifleman.shoulders >= 1.35, `shoulders ${foreman.shoulders.toFixed(2)} against ${rifleman.shoulders.toFixed(2)} m`);
+  assert.ok(foreman.width / rifleman.width >= 1.3 && foreman.width <= 1.2, `${foreman.width.toFixed(2)} m wide against ${rifleman.width.toFixed(2)}`);
+  assert.ok(foreman.strips > 0 && rifleman.strips === 0, `strip vertices ${foreman.strips} and ${rifleman.strips}`);
+  assert.ok(foreman.side.includes("body") && foreman.side.every(Boolean), `the sides of its chest: ${foreman.side}`);
+  const [rest, hit, after, dead, again] = lit;
+  assert.ok(rest === 1 && hit > 2 && after === 1 && dead === 0 && again === 1, `strips glow ${lit}`);
+  notes.push(`${foreman.width.toFixed(2)} m wide against ${rifleman.width.toFixed(2)}, strips brighten when hit`);
+}
 async function walksAtThePlayer({ page }, notes, seed = "") {
   const got = await page.evaluate(() => {
     const G = __G;
@@ -543,7 +606,7 @@ module.exports = {
   async run(browser) {
     const notes = [];
     const opened = await open(browser);
-    for (const test of [hasItsNumbers, armoursByDirection, shrugsOffAHeadHit, takesThreeHitsFromAMelee, keepsItsLimbsAndStaysDown, stopsWhenStunnedOnly, showsWhatItTakes, hitsHarderWhenItIsHarder])
+    for (const test of [hasItsNumbers, looksHeavy, armoursByDirection, shrugsOffAHeadHit, takesThreeHitsFromAMelee, keepsItsLimbsAndStaysDown, stopsWhenStunnedOnly, showsWhatItTakes, hitsHarderWhenItIsHarder])
       await test(opened, notes);
     await close(opened);
     for (const eseed of SEEDS) {

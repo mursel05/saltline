@@ -40,6 +40,7 @@ const SLStevedoreModel = (() => {
     blue: [0.12, 0.42, 1.5],
     white: [1.9, 1.9, 1.85],
     amber: [2, 0.8, 0.03],
+    charge: [1.7, 0.3, 0.004],
     metal: [1, 1, 1],
     bright: [2.2, 2.2, 2.3],
   };
@@ -49,7 +50,7 @@ const SLStevedoreModel = (() => {
   const ROLES = {
     rifleman: { scale: 1, vest: "lime", helmet: "yellow", twoHands: true, gun: rifle },
     mechanic: { scale: 1, vest: "orange", helmet: "blue", twoHands: false, gun: wrench, extra: toolBelt },
-    foreman: { scale: 2.05 / 1.85, vest: "lime", helmet: "white", twoHands: true, gun: heavyGun, extra: battery },
+    foreman: { scale: 2.05 / 1.85, vest: "orange", helmet: "white", twoHands: true, gun: heavyGun, extra: battery, wide: 1.3, deep: 1.15, shoulder: 0.265, armoured: true },
   };
 
   const MOODS = {
@@ -148,7 +149,7 @@ const SLStevedoreModel = (() => {
 
   const VEST = [[0.163, -0.04], [0.166, 0.03], [0.182, 0.15], [0.201, 0.28], [0.197, 0.37], [0.15, 0.442], [0.09, 0.468]];
 
-  function strap(middle, wide) {
+  function strap(middle, wide, deep) {
     const heights = [0.17, 0.24, 0.31, 0.37, 0.405, 0.435, 0.455];
     const radius = (y) => {
       const i = VEST.findIndex(([, top]) => top >= y);
@@ -159,7 +160,7 @@ const SLStevedoreModel = (() => {
       [-1, 1].map((edge) => {
         const x = middle + edge * 0.02;
         const r = radius(y) + 0.007;
-        return V(x * wide, y + 0.004, front * 0.68 * wide * Math.sqrt(Math.max(0.0002, r * r - x * x)));
+        return V(x * wide, y + 0.004, front * 0.68 * deep * Math.sqrt(Math.max(0.0002, r * r - x * x)));
       });
     const rows = [...heights.map((y) => row(y, 1)), ...heights.reverse().map((y) => row(y, -1))];
     const out = [];
@@ -173,27 +174,37 @@ const SLStevedoreModel = (() => {
     return geometry;
   }
 
-  function torso(add, vest, wide) {
-    const flat = [wide, 1, 0.68 * wide];
+  function torso(add, { vest, wide = 1, deep = 1, armoured }) {
+    const flat = [wide, 1, 0.68 * deep];
     add("hips", turned([[0.001, -0.12], [0.11, -0.1], [0.158, -0.03], [0.155, 0.05], [0.146, 0.1]]), "cloth", [0, 0, 0], [0, 0, 0], [1, 1, 0.72]);
     add("hips", tube(0.156, 0.16, 0.04, 16), "black", [0, 0.055, 0], [0, 0, 0], [1, 1, 0.74]);
     add("hips", box(0.05, 0.04, 0.012, 0.004), "steel", [0, 0.055, 0.118]);
     add("chest", turned([[0.135, -0.07], [0.142, 0], [0.165, 0.14], [0.185, 0.28], [0.182, 0.37], [0.14, 0.43], [0.065, 0.47], [0.05, 0.49]]), "cloth", [0, 0, 0], [0, 0, 0], flat);
     add("chest", turned(VEST), vest, [0, 0, 0], [0, 0, 0], flat);
     for (const [r, y] of [[0.176, 0.05], [0.19, 0.16]]) add("chest", tube(r + 0.006, r, 0.045, 16), "tape", [0, y, 0], [0, 0, 0], flat);
-    for (const s of [-1, 1]) add("chest", strap(s * 0.1, wide), "tape");
-    add("chest", box(0.1, 0.4, 0.03, 0.008), "dark", [0, 0.18, 0.126 * wide], [-0.05, 0, 0]);
-    for (let i = 0; i < 6; i++) add("chest", box(0.084, 0.016, 0.02, 0.004), "steel", [0, 0.03 + i * 0.055, 0.137 * wide], [-0.05, 0, 0]);
-    add("chest", put(tube(0.026, 0.026, 0.02, 10), [0, 0, 0], ALONG_Z), "steel", [0, 0.37, 0.12 * wide]);
+    for (const s of [-1, 1]) add("chest", strap(s * 0.1, wide, deep), "tape");
+    if (armoured) return chestPlate(add);
+    add("chest", box(0.1, 0.4, 0.03, 0.008), "dark", [0, 0.18, 0.126], [-0.05, 0, 0]);
+    for (let i = 0; i < 6; i++) add("chest", box(0.084, 0.016, 0.02, 0.004), "steel", [0, 0.03 + i * 0.055, 0.137], [-0.05, 0, 0]);
+    add("chest", put(tube(0.026, 0.026, 0.02, 10), [0, 0, 0], ALONG_Z), "steel", [0, 0.37, 0.12]);
     add("chest", tube(0.068, 0.092, 0.075, 14), "cloth", [0, 0.482, -0.006]);
   }
 
-  function arm(add, side) {
+  function chestPlate(add) {
+    add("chest", box(0.27, 0.19, 0.07, 0.02), "steel", [0, 0.28, 0.158]);
+    add("chest", box(0.22, 0.014, 0.008, 0), "black", [0, 0.27, 0.196]);
+    add("chest", box(0.17, 0.07, 0.045, 0), "steel", [0, 0.11, 0.15]);
+    for (const s of [-1, 1]) for (const y of [0.22, 0.34]) add("chest", box(0.028, 0.028, 0.012, 0), "black", [s * 0.105, y, 0.196]);
+    add("chest", tube(0.112, 0.145, 0.1, 14), "steel", [0, 0.485, -0.012]);
+  }
+
+  function arm(add, side, { shoulder = SHOULDER.x, armoured }) {
     const [upper, fore] = [`arm${side}`, `fore${side}`];
     const s = side === "L" ? 1 : -1;
-    add("chest", box(0.12, 0.03, 0.15, 0.01), "white", [s * 0.208, 0.468, 0], [0, 0, -s * 0.3]);
+    const [pad, plate] = armoured ? [[0.15, 0.055, 0.2], [0.042, 0.18, 0.17]] : [[0.12, 0.03, 0.15], [0.026, 0.15, 0.14]];
+    add("chest", box(...pad, 0.01), "white", [s * (0.208 + shoulder - SHOULDER.x), 0.468, 0], [0, 0, -s * 0.3]);
     add(upper, put(tube(0.05, 0.05, 0.09, 8), [0, 0, 0], ALONG_X), "steel", [s * 0.012, 0, 0]);
-    add(upper, box(0.026, 0.15, 0.14, 0.01), "white", [s * 0.072, -0.03, 0], [0, 0, s * 0.1]);
+    add(upper, box(...plate, 0.01), "white", [s * 0.072, -0.03, 0], [0, 0, s * 0.1]);
     add(upper, limb(0.05, 0.15), "cloth", [s * 0.004, -0.12, 0]);
     add(upper, tube(0.053, 0.055, 0.03, 10), "tape", [s * 0.004, -0.15, 0]);
     add(upper, tube(0.026, 0.026, 0.07, 8), "steel", [0, -0.255, 0]);
@@ -238,8 +249,8 @@ const SLStevedoreModel = (() => {
       add("chest", box(0.03, 0.44, 0.15, 0.008), "steel", [s * 0.165, 0.19, -0.24]);
       add("chest", tube(0.026, 0.026, 0.05, 10), "steel", [s * 0.09, 0.42, -0.24]);
       add("chest", new ut.TorusGeometry(0.075, 0.014, 5, 10, PI), "black", [s * 0.13, 0.42, -0.16], [0, PI / 2, 0]);
-      add("chest", box(0.15, 0.045, 0.19, 0.014), "white", [s * 0.215, 0.49, 0], [0, 0, -s * 0.3]);
-      for (const y of [0.1, 0.28]) glow.push(["chest", put(box(0.1, 0.022, 0.006, 0.002), [s * 0.075, y, -0.307])]);
+      add("chest", box(0.15, 0.045, 0.19, 0.014), "white", [s * 0.27, 0.49, 0], [0, 0, -s * 0.3]);
+      for (const y of [0.1, 0.28]) glow.push(["chest", put(box(0.11, 0.034, 0.006, 0.002), [s * 0.075, y, -0.318]), PAINT.charge]);
     }
   }
 
@@ -300,14 +311,14 @@ const SLStevedoreModel = (() => {
       rig.add(cloth ? "cloth" : "body", bone, put(geometry, ...where), cloth ? PAINT[paint].map((v, i) => v * CLOTH.brighter[i]) : PAINT[paint]);
     };
     const glow = [["head", head(add, role.helmet)]];
-    torso(add, role.vest, name === "foreman" ? 1.1 : 1);
+    torso(add, role);
     for (const side of ["L", "R"]) {
-      arm(add, side);
+      arm(add, side, role);
       leg(add, side);
     }
     role.extra && role.extra(add, glow);
     const gun = role.gun((geometry, paint, ...where) => rig.add("gun", "gun", put(geometry, ...where), PAINT[paint]));
-    for (const [bone, geometry] of glow) rig.add("face", bone, geometry, [1, 1, 1], false);
+    for (const [bone, geometry, color = [1, 1, 1]] of glow) rig.add("face", bone, geometry, color, false);
     const model = { ...rig.build(SLOTS), gun };
     models.set(name, model);
     return model;
@@ -327,6 +338,7 @@ const SLStevedoreModel = (() => {
       ["leg", `foot${side}`, [0, -0.02, 0.03], null, 0.12],
     ]),
   ];
+  const BROAD_CHEST = ["body", "chest", [0.08, 0.33, 0], [-0.08, 0.33, 0], 0.2];
   const BATTERY = ["battery", "chest", [0, 0.27, -0.24], [0, 0.11, -0.24], 0.17];
 
   const LYING = {
@@ -510,8 +522,21 @@ const SLStevedoreModel = (() => {
     };
   }
 
-  function build(mats, { ground = (x, z, top) => __G.physics.groundHeight(x, z, top) } = {}) {
+  function facePaint(mats) {
     const paint = mats.emissive(0xffffff, 1).clone();
+    const glow = { value: 1 };
+    paint.vertexColors = true;
+    paint.userData.glow = glow;
+    paint.onBeforeCompile = (shader) => {
+      shader.uniforms.slGlow = glow;
+      shader.fragmentShader = `uniform float slGlow;\n${shader.fragmentShader.replace("#include <color_fragment>", "if (vColor.r > 1.5) diffuseColor.rgb = vColor.rgb * slGlow;\nelse diffuseColor.rgb *= vColor.rgb;")}`;
+    };
+    paint.customProgramCacheKey = () => "sl-stevedore-face";
+    return paint;
+  }
+
+  function build(mats, { ground = (x, z, top) => __G.physics.groundHeight(x, z, top) } = {}) {
+    const paint = facePaint(mats);
     const materials = {
       body: mats.get("armor_white", { triplanar: true, vertexColors: true }),
       cloth: mats.get("glove_fabric", { triplanar: true, vertexColors: true }),
@@ -559,8 +584,10 @@ const SLStevedoreModel = (() => {
       gun = model.gun;
       mesh.geometry = model.geometry;
       group.scale.setScalar(role.scale);
+      bones.armL.position.x = role.shoulder || SHOULDER.x;
+      bones.armR.position.x = -bones.armL.position.x;
       muzzle.position.fromArray(gun.tip);
-      const list = name === "foreman" ? [...ZONES, BATTERY] : ZONES;
+      const list = name === "foreman" ? [...ZONES.filter(([, bone]) => bone !== "chest"), BROAD_CHEST, BATTERY] : ZONES;
       zones = list.map(([part, bone, a, b, radius]) => ({
         bone: bones[bone],
         from: [V(...a), b && V(...b)],
@@ -643,7 +670,7 @@ const SLStevedoreModel = (() => {
       pointAlong(gunAim.q, aim ? aim.yaw : 0, aim ? aim.pitch : 0);
       inChest(gunAim.p, -0.115, 0.44, 0.07).add(spare.set(0, -gun.tip[1], gun.stock).applyQuaternion(gunAim.q));
       pointAlong(gunRest.q, 0.85, -0.62).premultiply(at.chest.q);
-      inChest(gunRest.p, -0.13, 0.1, 0.22);
+      inChest(gunRest.p, -0.13, 0.1, role.armoured ? 0.27 : 0.22);
       const k = smooth(pose.raise);
       at.gun.p.lerpVectors(gunRest.p, gunAim.p, k);
       at.gun.q.slerpQuaternions(gunRest.q, gunAim.q, k);
@@ -655,7 +682,7 @@ const SLStevedoreModel = (() => {
       const s = side === "L" ? 1 : -1;
       const opposite = walk.feet[s > 0 ? 1 : 0];
       const swing = limp ? 0 : clamp(group.worldToLocal(sole.copy(opposite.p)).z, -0.4, 0.4) * 0.75 * moving;
-      inChest(joint, s * SHOULDER.x, SHOULDER.y, 0);
+      inChest(joint, s * (role.shoulder || SHOULDER.x), SHOULDER.y, 0);
       hands[side].set(joint.x + s * 0.06, joint.y - (limp ? 0.612 : 0.56 - Math.abs(swing) * 0.25), joint.z + (limp ? 0 : 0.07) + swing);
     }
 
@@ -680,7 +707,7 @@ const SLStevedoreModel = (() => {
 
     function solve() {
       for (const { side, s, upper, fore, thigh, shin, sole: foot, foot: index } of SIDES) {
-        fixed("chest", upper, s * SHOULDER.x, SHOULDER.y, 0);
+        fixed("chest", upper, s * (role.shoulder || SHOULDER.x), SHOULDER.y, 0);
         pole.set(s * 0.55, -0.75, -0.55);
         solveLimb(at[upper].p, hands[side], UPPER, HAND, pole, -1, at[upper].q, at[fore].q);
 
@@ -789,6 +816,7 @@ const SLStevedoreModel = (() => {
       bones.gun.scale.setScalar(1);
       group.updateMatrixWorld(true);
       face.set("patrol");
+      face.glow(1);
     }
 
     const face = {
@@ -796,6 +824,9 @@ const SLStevedoreModel = (() => {
       set(mood) {
         const [color, power] = MOODS[mood];
         paint.color.setHex(color).multiplyScalar(power);
+      },
+      glow(strength) {
+        paint.userData.glow.value = strength;
       },
     };
 

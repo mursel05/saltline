@@ -111,6 +111,7 @@ const SLStevedores = (() => {
     facing: 0.5,
     clankEvery: 0.1,
     jolt: 0.18,
+    stripFlare: 2.8,
   };
   const REST = { speed: 0, turn: 0, aim: null, crouch: 0, lean: 0, down: 0, armOff: false, legOff: false, act: null };
 
@@ -1222,6 +1223,7 @@ const SLStevedores = (() => {
       if (n.time.t < e.clankAt) return;
       e.clankAt = n.time.t + SPEC.clankEvery;
       e.jolt = SPEC.jolt;
+      e.body.face.glow(SPEC.stripFlare);
       if (e.es !== "warn") e.lens.color.setRGB(e.lensC[0] * 3 + 5, e.lensC[1] * 3 + 3.5, e.lensC[2] * 3 + 2.5);
       e.probe.copy(point);
       e.end.copy(dir).negate().normalize();
@@ -1232,7 +1234,9 @@ const SLStevedores = (() => {
 
     function flare(dt) {
       e.jolt -= dt;
-      if (e.jolt > 0 || e.es === "warn") return;
+      if (e.jolt > 0) return;
+      e.body.face.glow(1);
+      if (e.es === "warn") return;
       glare(e, e.es === "burst" ? 2.5 : 1);
     }
 
@@ -1270,6 +1274,7 @@ const SLStevedores = (() => {
 
     function die(beyondRepair) {
       e.alive = false;
+      e.body.face.glow(0);
       e.beyondRepair = beyondRepair || e.repaired || !!e.numbers.unrepairable;
       e.fallen = e.beyondRepair ? null : e.grave;
       e.grave.left = SPEC.fallen;

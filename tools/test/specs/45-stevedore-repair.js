@@ -342,68 +342,76 @@ async function waitsForTheAlarm(browser, notes) {
   await page.close();
 }
 
+async function countElimKills() {
+  const G = __G;
+  S.findSpot();
+  const op = SLOperations.OPS.find((o) => o.id === "first-light");
+  const tasks = op.tasks;
+  await T.start("first-light", { quiet: true });
+  T.sim(5, 1 / 60);
+  T.god();
+  S.findSpot();
+  op.tasks = [{ type: "elim", pos: [S.spot.x, S.spot.z], radius: 8, reveal: 0, enemies: { stevedore: 2 } }];
+  await T.start("first-light", { quiet: true });
+  T.sim(5, 1 / 60);
+  T.god();
+  S.stand();
+  SLStealth.settle();
+  S.log.length = 0;
+  const [a, b] = G.enemies.list.filter((e) => e.type === "stevedore");
+  for (const e of G.enemies.list) if (e !== a && e !== b) e.passive = true;
+  a.pos.copy(S.at(3));
+  b.pos.copy(S.at(6));
+  a.passive = b.passive = true;
+  const m = S.mech(S.spot.x + 2, S.spot.z + 2);
+  const awake = () => void ((m.mode = "investigate"), (m.modeT = 10));
+  awake();
+  const read = () => [((SLMissions.text || "").match(/\d\/\d/) || ["done"])[0], SLMissions.markers().filter((x) => x.id.startsWith("elim")).length];
+  const seen = new Set();
+  const watch = (seconds, until) =>
+    S.run(seconds, () => {
+      awake();
+      seen.add(read().join(" "));
+      return until && until();
+    });
+  S.run(0.3);
+  const out = { start: read() };
+  S.hit(a);
+  watch(12, () => a.alive);
+  watch(1.5);
+  out.repaired = a.alive;
+  out.steady = [...seen];
+  S.hit(a);
+  S.run(0.2);
+  out.again = read();
+  seen.clear();
+  S.hit(b);
+  S.run(12, () => (awake(), m.es === "repair"));
+  watch(2);
+  out.during = [[...seen], SLMissions.current.isDone(), !!b.fallen];
+  S.hit(m);
+  S.run(0.2);
+  out.noMechanic = [read(), b.fallen, b.beyondRepair];
+  op.tasks = tasks;
+  return out;
+}
 async function countsInElim(browser, notes) {
-  const { page, errors } = await openGame(browser, { params: { step: "1", unlockall: "1" }, viewport });
+  const { page, errors } = await openGame(browser, { params: { step: "1", unlockall: "1", eseed: "11" }, viewport });
   await page.evaluate(installIsland);
   await page.evaluate(installFight);
   await page.evaluate(installRepair);
-  const got = await page.evaluate(async () => {
-    const G = __G;
-    S.findSpot();
-    const op = SLOperations.OPS.find((o) => o.id === "first-light");
-    const tasks = op.tasks;
-    await T.start("first-light", { quiet: true });
-    T.sim(5, 1 / 60);
-    T.god();
-    S.findSpot();
-    op.tasks = [{ type: "elim", pos: [S.spot.x, S.spot.z], radius: 8, reveal: 0, enemies: { stevedore: 2 } }];
-    await T.start("first-light", { quiet: true });
-    T.sim(5, 1 / 60);
-    T.god();
-    S.stand();
-    SLStealth.settle();
-    S.log.length = 0;
-    const [a, b] = G.enemies.list.filter((e) => e.type === "stevedore");
-    for (const e of G.enemies.list) if (e !== a && e !== b) e.passive = true;
-    const m = S.mech(S.spot.x + 2, S.spot.z + 2);
-    m.mode = "investigate";
-    const read = () => [((SLMissions.text || "").match(/\d\/\d/) || ["done"])[0], SLMissions.markers().filter((x) => x.id.startsWith("elim")).length];
-    const seen = new Set();
-    const watch = (seconds, until) =>
-      S.run(seconds, () => {
-        seen.add(read().join(" "));
-        return until && until();
-      });
-    S.run(0.3);
-    const out = { start: read() };
-    S.hit(a);
-    watch(12, () => a.alive);
-    watch(1.5);
-    out.repaired = [a.alive, [...seen]];
-    S.hit(a);
-    S.run(0.2);
-    out.again = read();
-    seen.clear();
-    S.hit(b);
-    S.kneeling(m);
-    watch(2);
-    out.during = [[...seen], SLMissions.current.isDone(), !!b.fallen];
-    S.hit(m);
-    S.run(0.2);
-    out.noMechanic = [read(), b.fallen, b.beyondRepair];
-    op.tasks = tasks;
-    return out;
-  });
-  assert.deepEqual(got.start, ["0/2", 2]);
-  assert.deepEqual(got.repaired, [true, ["0/2 2"]], "the counter or the markers flickered");
-  assert.deepEqual(got.again, ["1/2", 1]);
-  assert.deepEqual(got.during, [["1/2 1"], false, true]);
-  assert.deepEqual(got.noMechanic, [["done", 0], null, true]);
+  const got = await page.evaluate(countElimKills);
+  const said = JSON.stringify(got);
+  assert.deepEqual(got.start, ["0/2", 2], said);
+  assert.equal(got.repaired, true, `not repaired in time: ${said}`);
+  assert.deepEqual(got.steady, ["0/2 2"], `the counter or the markers flickered: ${said}`);
+  assert.deepEqual(got.again, ["1/2", 1], said);
+  assert.deepEqual(got.during, [["1/2 1"], false, true], said);
+  assert.deepEqual(got.noMechanic, [["done", 0], null, true], said);
   assert.deepEqual(errors, []);
   notes.push("elim counts a repaired and killed robot once, and at once when no Mechanic is left");
   await page.close();
 }
-
 async function leavesNothingBehind(opened) {
   const got = await opened.page.evaluate(async () => {
     const G = __G;
