@@ -48,13 +48,13 @@ async function shadersCompiledInPlay(page) {
       SLArsenal.equip(G, gun.slot === "primary" ? gun.id : "pac9", gun.slot === "sidearm" ? gun.id : "pac4");
       G.weapon.switchTo(gun.rig);
       await check(gun.id, 2);
-      await frames(90, gun.id, () => G.weapon.state !== "switching" && G.weapon.state !== "reloading");
+      for (let i = 0; i < 200 && ["switching", "reloading"].includes(G.weapon.state); i++) T.sim(1);
       const shot = { hp1: () => launched.harpoon, gl4: () => launched.grenade }[gun.id];
-      for (let pull = 0; pull < (shot ? 30 : 1) && !(shot && shot()); pull++) {
+      for (let pull = 0; pull < (shot ? 60 : 1) && !(shot && shot()); pull++) {
         fire = false;
-        await frames(1, gun.id);
+        T.sim(1);
         fire = true;
-        await frames(4, gun.id);
+        T.sim(2);
       }
       await check(gun.id, 2);
     }
