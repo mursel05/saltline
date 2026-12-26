@@ -10,6 +10,176 @@ async function begin(page, id, clear = true) {
   }, clear);
 }
 
+async function printsHounds(page) {
+  for (const id of ["kennel-master", "bad-cargo"]) {
+    await begin(page, id);
+    const r = await page.evaluate(() => {
+      const heard = V.listen();
+      const task = SLMissions.current;
+      const [dock] = task.sites;
+      T.tp(dock.door[0], dock.door[1]);
+      T.tick(Math.ceil(dock.spawnT / 0.1) + 2);
+      const [{ e }] = dock.out;
+      return { heard: heard.stop(), type: e.type, away: Math.hypot(e.pos.x - dock.door[0], e.pos.z - dock.door[1]), text: SLMissions.text };
+    });
+    assert.equal(r.type, "hound", id);
+    assert.ok(r.heard.includes("A dock printed a Hound"), `${id}: ${r.heard}`);
+    assert.match(r.text, /^Destroy the kennel docks/);
+    assert.ok(r.away < 1.5, `${id}: the Hound appears ${r.away} m from the door`);
+  }
+}
+
+async function printsRiflemen(page) {
+  await page.evaluate(() => V.play([{ type: "nests", kind: "stevedore", sites: [[9, -8, 0], [21, -8, 0]], every: 2, maxOut: 1 }]));
+  const r = await page.evaluate(() => {
+    const G = __G;
+    const task = SLMissions.current;
+    const listen = V.listen();
+    task.start();
+    const out = { heard: listen.stop(), text: SLMissions.text, walks: [], most: [0, 0] };
+    T.place(15, 0, 5);
+    T.god();
+    const walks = new Map();
+    for (let i = 0; i < 240; i++) {
+      T.sim(1);
+      T.god();
+      task.sites.forEach((s, k) => {
+        out.most[k] = Math.max(out.most[k], s.out.length);
+        for (const { e } of s.out) {
+          walks.has(e) || walks.set(e, { k, role: e.role, type: e.type, ahead: Math.cos(e.yaw), first: null, wide: 0, far: 0 });
+          const w = walks.get(e);
+          const [side, front] = [Math.abs(e.pos.x - s.pos.x), e.pos.z - s.pos.z];
+          w.first ??= [side, front];
+          if (front < 1.1 && w.far < 1.1) w.wide = Math.max(w.wide, side);
+          w.far = Math.max(w.far, front);
+        }
+      });
+    }
+    out.walks = [...walks.values()];
+    out.alive = G.enemies.list.filter((e) => e.alive && e.type === "stevedore").length;
+    out.said = listen.stop();
+    const [first] = task.sites;
+    const [{ e, id }] = first.out;
+    const mechanic = G.enemies.spawn("stevedore", new G.THREE.Vector3(-30, 0, 5), { role: "mechanic", passive: false });
+    mechanic._update = ((update) => ((mechanic.thaw = () => (mechanic._update = update)), () => {}))(mechanic._update);
+    e.damage(1e5, e.pos.clone(), new G.THREE.Vector3(0, 0, 1), "body");
+    out.fallen = !!e.fallen;
+    T.tick(30);
+    out.whileFallen = first.out.length === 1 && first.out[0].id === id;
+    mechanic.thaw();
+    G.enemies.clear();
+    T.tick(30);
+    out.afterwards = first.out.length;
+    SLOperations.byId["assembly-line"].tasks = V.tasks;
+    return out;
+  });
+  assert.match(r.text, /^Destroy the assembly docks \(0\/2\)/);
+  assert.ok(r.heard.some((text) => /printing Stevedores/.test(text)) && !r.heard.some((text) => /Hound/.test(text)), `Control says ${r.heard}`);
+  assert.ok(r.said.includes("A dock printed a Rifleman") && !r.said.includes("A dock printed a Hound"), `the HUD says ${r.said}`);
+  assert.equal(r.walks.length, 2, "two docks do not print one robot each");
+  for (const w of r.walks) {
+    assert.deepEqual([w.type, w.role], ["stevedore", "rifleman"]);
+    assert.ok(w.first[0] < 0.4 && w.first[1] < 1.1 && w.ahead > 0.95, `it does not start in the dock: ${JSON.stringify(w)}`);
+    assert.ok(w.wide < 0.75 && w.far > 1.6, `it does not step out through the door: ${JSON.stringify(w)}`);
+  }
+  assert.deepEqual(r.most, [1, 1], "maxOut does not count per dock");
+  assert.ok(r.fallen && r.whileFallen, "a dock prints another robot while the first can still be repaired");
+  assert.equal(r.afterwards, 1, "a dock stops printing");
+}
+
+async function guardsWait(page) {
+  const ROUTE = { type: "payload", from: [-19, 3], to: [21, 2], waveAt: [], guards: [{ type: "stevedore", role: "foreman", pos: [1.2, -1], near: 16 }] };
+  await page.evaluate((route) => V.play([route]), ROUTE);
+  const r = await page.evaluate(async (route) => {
+    const G = __G;
+    const run = () => {
+      const { pos, st, length } = SLMissions.current.mule;
+      const group = G.scene.getObjectByProperty("position", pos);
+      const seen = [];
+      const off = [];
+      G.events.on("enemy:spawn", ({ enemy }) => seen.push(enemy));
+      const out = { length, early: 0, stopped: 0, hits: [] };
+      const width = 0.83;
+      const reach = 1.25;
+      let killed = false;
+      for (let i = 0; i < 900 && st.arrivedT < 0; i++) {
+        T.place(pos.x - 2 * Math.sin(group.rotation.y), pos.y, pos.z - 2 * Math.cos(group.rotation.y));
+        T.god();
+        T.tick(1);
+        const away = Math.hypot(pos.x - 1.2, pos.z + 1);
+        if (seen.length && out.at === undefined) {
+          const [e] = seen;
+          out.at = away;
+          out.kind = [e.type, e.role, e.alive];
+          const [dx, dz] = [pos.x - e.pos.x, pos.z - e.pos.z];
+          out.facing = (Math.sin(e.yaw) * dx + Math.cos(e.yaw) * dz) / Math.hypot(dx, dz);
+          out.place = Math.hypot(e.pos.x - 1.2, e.pos.z + 1);
+        }
+        if (st.state === "contested" && !killed && ++out.stopped === 30) {
+          out.stood = away;
+          const s = st.s;
+          T.tick(10);
+          out.crept = st.s - s;
+          seen[0].damage(1e5, seen[0].pos.clone(), new G.THREE.Vector3(0, 0, 1), "head");
+          killed = true;
+        }
+        const { y } = group.rotation;
+        const [sin, cos] = [Math.sin(y), Math.cos(y)];
+        for (const a of [-1, -0.5, 0, 0.5, 1])
+          for (const b of [-1, -0.5, 0, 0.5, 1]) {
+            const x = pos.x + a * width * cos + b * reach * sin;
+            const z = pos.z - a * width * sin + b * reach * cos;
+            const wall = G.physics.boxes.find((o) => o.min.y < 1.2 && o.max.y > 0.35 && x > o.min.x && x < o.max.x && z > o.min.z && z < o.max.z);
+            wall && x > -6 && x < 19 && out.hits.push([x, z].map((v) => +v.toFixed(2)));
+          }
+      }
+      out.count = seen.length;
+      out.arrived = st.arrivedT >= 0;
+      return out;
+    };
+    const first = run();
+    await V.play([route]);
+    const again = run();
+    SLOperations.byId["assembly-line"].tasks = V.tasks;
+    return { first, again };
+  }, ROUTE);
+  for (const one of [r.first, r.again]) {
+    assert.deepEqual([one.count, one.kind], [1, ["stevedore", "foreman", true]], `the guard: ${JSON.stringify(one)}`);
+    assert.ok(one.at <= 16 && one.at > 15 && one.place < 0.6 && one.facing > 0.95, `the guard does not wait for the Mule: ${JSON.stringify(one)}`);
+    assert.ok(one.stood > 5 && one.stood < 6.2 && one.crept === 0, `the guard does not block the Mule: ${JSON.stringify(one)}`);
+    assert.ok(one.arrived, "the Mule does not go on after the guard is dead");
+    assert.deepEqual(one.hits.slice(0, 4), [], "the Mule touches a wall on its way through the west door");
+  }
+}
+
+function islandHelpers() {
+  const { hud } = __G;
+  const V = {
+    heard: [],
+    tasks: SLOperations.byId["assembly-line"].tasks,
+    listen() {
+      V.heard.length = 0;
+      return { stop: () => V.heard.splice(0) };
+    },
+    async play(tasks) {
+      SLOperations.byId["assembly-line"].tasks = tasks;
+      V.heard.length = 0;
+      await T.start("assembly-line");
+      T.god();
+      __G.game.run.queue.length = 0;
+      __G.enemies.clear();
+    },
+  };
+  for (const name of ["message", "radio"]) {
+    const say = hud[name];
+    hud[name] = function (text, ...rest) {
+      V.heard.push(text);
+      return say.call(this, text, ...rest);
+    };
+  }
+  window.V = V;
+}
+
 module.exports = {
   name: "mission-types",
   async run(browser) {
@@ -174,6 +344,12 @@ module.exports = {
     assert.equal(muleDead.state, "dead", `destroyed mule did not fail the mission: ${mule.why}, then ${muleDead.state}; page errors: ${errors.join(" | ") || "none"}`);
     assert.match(muleDead.reason, /Mule/);
     notes.push(`payload: route ${mule.length.toFixed(0)} m, stops when contested, fails when destroyed`);
+
+    await page.evaluate(islandHelpers);
+    await printsHounds(page);
+    await printsRiflemen(page);
+    await guardsWait(page);
+    notes.push("docks print Riflemen who step out of the door; a guard waits for the Mule once per run");
 
     assert.deepEqual(errors, []);
     await page.close();

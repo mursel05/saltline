@@ -274,7 +274,7 @@ var SLMissionTypes = (() => {
     };
   }
 
-  function dockModel() {
+  function dockModel(sign) {
     const g = new T.Group();
     const dark = P.mat("steel_dark", 0x3d4146);
     const gun = P.mat("gunmetal", 0x2a2d31);
@@ -310,7 +310,7 @@ var SLMissionTypes = (() => {
         pylon,
       );
       for (let i = 0; i < 3; i++) P.mesh(new T.TorusGeometry(0.2, 0.045, 8, 20), coil, pylon, -sx * 0.19, 0.55 + i * 0.42, 0.05, 0, Math.PI / 2, 0);
-      P.label("K9 DOCK", 0.55, pylon, sx * 0.18, 1.25, 0, sx * (Math.PI / 2), "black");
+      P.label(sign, 0.55, pylon, sx * 0.18, 1.25, 0, sx * (Math.PI / 2), "black");
       P.bolts(pylon, bare, sx * 0.175, 0.25, [-0.2, 0.2]);
     }
     const gantry = new T.Group();
@@ -394,13 +394,23 @@ var SLMissionTypes = (() => {
     };
   }
 
+  const PRINTS = {
+    hound: { plural: "Hounds", dock: "kennel docks", unit: "KENNEL DOCK", sign: "K9 DOCK" },
+    stevedore: { plural: "Stevedores", dock: "assembly docks", unit: "ASSEMBLY DOCK", sign: "S7 DOCK" },
+  };
+  const ROLE_NAMES = { rifleman: "Rifleman", mechanic: "Mechanic", foreman: "Foreman" };
+  const nameOf = (e) => ROLE_NAMES[e.role] || "Hound";
+  const STEP_OUT = 1.2;
+
   function nests(spec) {
+    const kind = spec.kind || "hound";
+    const prints = PRINTS[kind];
     const HP = spec.hp || 380;
     const EVERY = spec.every || 13;
     const MAX_OUT = spec.maxOut || 2;
     const WAKE = spec.wake || 48;
     const sites = spec.sites.map(([x, z, rot], i) => {
-      const m = dockModel();
+      const m = dockModel(prints.sign);
       place(m.group, x, z, rot || 0);
       const front = V3(Math.sin(rot || 0), 0, Math.cos(rot || 0));
       const s = {
@@ -408,6 +418,7 @@ var SLMissionTypes = (() => {
         m,
         hp: HP,
         alive: !0,
+        rot: rot || 0,
         pos: V3(x, m.group.position.y + 1.1, z),
         door: [x + front.x * 2.2, z + front.z * 2.2],
         spawnT: 3 + i * 2.5,
@@ -449,6 +460,13 @@ var SLMissionTypes = (() => {
       const free = n.physics.nav.nearest(...s.door);
       return free ? [free.x, free.z] : s.door;
     }
+    function print(s, target) {
+      const [x, z] = spec.blockPaths ? besideDock(s) : s.door;
+      if (kind !== "stevedore" || spec.blockPaths) return spawnAt(kind, x, z, { state: "alert", target });
+      const e = spawnAt(kind, s.pos.x, s.pos.z, { state: "alert", target, yaw: s.rot });
+      return e && Object.assign(e, { path: [V3(x, e.pos.y, z)], planT: STEP_OUT });
+    }
+    const counts = (t) => live(t) || SLStevedores.mayReturn(t.e, t.id);
     function clearWay(s) {
       s.m.flatten();
       const [, ...standing] = s.boxes;
@@ -459,9 +477,9 @@ var SLMissionTypes = (() => {
     }
     return {
       spec,
-      text: () => `Destroy the ${spec.label || "kennel docks"} (${wrecked}/${total})`,
+      text: () => `Destroy the ${spec.label || prints.dock} (${wrecked}/${total})`,
       start() {
-        api().radio(spec.radio || "Those docks are printing Hounds. Shoot them to scrap or blow them. Explosives do the most damage.", 4.6);
+        api().radio(spec.radio || `Those docks are printing ${prints.plural}. Shoot them to scrap or blow them. Explosives do the most damage.`, 4.6);
       },
       update(dt) {
         const p = k.player();
@@ -473,27 +491,26 @@ var SLMissionTypes = (() => {
           s.m.pulse[1](Math.max(0.3, f * 1.2));
           s.flash -= dt;
           s.m.lamp.visible = Math.sin(t * 6 + s.i) > 0;
-          s.out = s.out.filter(live);
+          s.out = s.out.filter(counts);
           if (!p || k.dist2(p.pos, s.pos) > WAKE) continue;
           s.spawnT -= dt;
           if (s.spawnT > 0) continue;
           s.spawnT = EVERY;
           if (s.out.length >= MAX_OUT) continue;
-          const [x, z] = spec.blockPaths ? besideDock(s) : s.door;
-          const e = spawnAt(spec.kind || "hound", x, z, { state: "alert", target: p.pos });
+          const e = print(s, p.pos);
           if (!e) continue;
           s.out.push(tag(e));
           s.flash = 0.4;
           play("container_bang", s.pos, 0.7, 1.3);
           if (!printedSaid) {
             printedSaid = !0;
-            api().message("A dock printed a Hound", 2.2);
+            api().message(`A dock printed a ${nameOf(e)}`, 2.2);
           }
         }
         if (barT > 0) {
           barT -= dt;
           bar || (bar = k.makeBar("boss"));
-          bar && bar.set((spec.unit || "KENNEL DOCK") + (barSite.alive ? "" : " — DESTROYED"), barSite.hp / HP);
+          bar && bar.set((spec.unit || prints.unit) + (barSite.alive ? "" : " — DESTROYED"), barSite.hp / HP);
         } else if (bar) {
           bar.remove();
           bar = null;
@@ -960,6 +977,7 @@ var SLMissionTypes = (() => {
     const pos = m.group.position;
     const waves = spec.waveAt || [0.22, 0.48, 0.74];
     const st = { s: 0, hp: HP, state: "waiting", wi: 0, dmgT: 0.5, repairCd: 0, bar: null, arrivedT: -1, flash: null, said: {} };
+    const guards = (spec.guards || []).map((g) => ({ ...g, near: g.near || 14, came: !1 }));
     const pct = () => Math.min(100, Math.round((st.s / L) * 100));
     function at(s, out) {
       let i = 1;
@@ -974,6 +992,14 @@ var SLMissionTypes = (() => {
     }
     function say(key, fn) {
       st.said[key] || ((st.said[key] = !0), fn());
+    }
+    function callGuards() {
+      for (const g of guards) {
+        const [x, z] = g.pos;
+        const [dx, dz] = [pos.x - x, pos.z - z];
+        if (g.came || Math.hypot(dx, dz) > g.near) continue;
+        g.came = !!spawnAt(g.type, x, z, { role: g.role, state: "alert", target: pos, yaw: Math.atan2(dx, dz) });
+      }
     }
     function repair() {
       st.hp = Math.min(HP, st.hp + HP * 0.35);
@@ -1037,6 +1063,7 @@ var SLMissionTypes = (() => {
         if (k.failed()) return;
         const p = k.player();
         const near = p && p.alive && k.dist2(p.pos, pos) < (st.state === "moving" ? R + 1.5 : R) && Math.abs(p.pos.y - pos.y) < 3;
+        callGuards();
         const contested = hostilesNear(pos, 6);
         st.state = contested ? "contested" : near ? "moving" : "waiting";
         st.repairCd -= dt;
