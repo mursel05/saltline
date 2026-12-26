@@ -523,7 +523,8 @@ async function sinkTheSignal(page) {
   assert.deepEqual([lit.bar, lit.markers, lit.charges], [true, ["Ladder"], 3]);
   assert.deepEqual(r.heard, ["Down the ladder. Now."], "the call to run is not heard when the fuses are lit");
   assert.equal(run.missed, -1, "the way to the ladder is blocked");
-  assert.ok(run.secs > 5 && run.secs < 20, `the run takes ${run.secs} s`);
+  assert.equal(r.seconds, 20);
+  assert.ok(run.secs > 5 && run.secs < r.seconds - 4, `the run takes ${run.secs} of ${r.seconds} s`);
   assert.ok(half.lean > 0 && end.lean > half.lean);
   assert.ok(end.lean <= 7 && half.roll < 0 && end.roll < half.roll, "the view does not lean to starboard");
   assert.equal(still.roll, 0);
