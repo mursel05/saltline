@@ -564,6 +564,54 @@ async function clearing(page) {
   assert.deepEqual(await left(), [0, 0], "a restart keeps bolts");
 }
 
+async function beach(browser, notes) {
+  const { page, errors } = await openGame(browser, { params: { walk: "island" } });
+  await page.evaluate(helpers);
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const { V } = H;
+    await G.game.start({ skipIntro: !0, mode: "mission" });
+    T.god();
+    SLArsenal.equip(G, "hp1", "pac4");
+    G.weapon.equip("rifle");
+    T.sim(90, 1 / 60);
+    const { reach, ISLE, shoreHeight, SEA_Y } = SLFulmar;
+    const down = new G.THREE.Raycaster();
+    const drawnAt = (x, z) => {
+      down.set(V(x, 20, z), V(0, -1, 0));
+      const hit = down.intersectObject(G.level.root, !0).find((h) => h.object.material.name.startsWith("island_"));
+      return hit ? hit.point.y : -Infinity;
+    };
+    const spot = (degrees, radius) => {
+      const a = (degrees * Math.PI) / 180;
+      const r = radius / reach(Math.cos(a), Math.sin(a));
+      return [Math.cos(a) * r, Math.sin(a) * r];
+    };
+    const fallAt = ([x, z]) => {
+      SLSpecialFire.clear();
+      const post = G.physics.addBox([x - 1, -2, z], [x + 1, 3, z + 0.1], { surface: "metal" });
+      const bolt = H.shoot(V(x, 1.5, z - 1), V(0, 0, 1));
+      H.coast(0.1);
+      const stuck = bolt.state;
+      G.physics.removeBox(post);
+      H.coast(2);
+      return { stuck, state: bolt.state, listed: SLHarpoon.bolts.includes(bolt), y: bolt.pos.y, drawn: drawnAt(bolt.pos.x, bolt.pos.z) };
+    };
+    const radius = [0.88, 0.9, 0.92, 0.94].find((v) => {
+      const [x, z] = spot(100, v);
+      return v > ISLE.walk && shoreHeight(x, z) < -0.3 && shoreHeight(x, z) > SEA_Y + 0.3;
+    });
+    return { radius, sand: fallAt(spot(100, radius)), sea: fallAt(spot(100, 1.3)) };
+  });
+  assert.ok(r.radius, "no sloping beach to test on");
+  assert.deepEqual([r.sand.stuck, r.sand.state, r.sand.listed], ["stuck", "lying", !0], JSON.stringify(r.sand));
+  assert.ok(Math.abs(r.sand.y - r.sand.drawn - 0.03) < 0.1, `on the beach it lies at ${r.sand.y}, the sand is drawn at ${r.sand.drawn}`);
+  assert.equal(r.sea.listed, !1, `a bolt over the sea is not lost ${JSON.stringify(r.sea)}`);
+  assert.deepEqual(errors, []);
+  await page.close();
+  notes.push(`a bolt that falls on the beach lies on the sand at ${r.sand.y.toFixed(2)} m, and over the sea it is lost`);
+}
+
 module.exports = {
   name: "harpoon",
   async run(browser) {
@@ -573,6 +621,7 @@ module.exports = {
     for (const part of [gunAndAmmo, fullReload, tipAfterClear, lowAmmo, flight, redirect, shieldAndBosses, walls, mines, swapAndStats, clearing]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
+    await beach(browser, notes);
     return notes;
   },
 };

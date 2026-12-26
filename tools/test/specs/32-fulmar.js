@@ -583,6 +583,57 @@ async function keepsThePlayerAshore(browser) {
   return `${tris} triangles, ${boxes} boxes`;
 }
 
+const unreachedPosts = () => {
+  const G = __G;
+  const nav = G.physics.nav;
+  const from = new G.THREE.Vector3(SLFulmar.SPOTS.jetty[0], 0, SLFulmar.SPOTS.jetty[1]);
+  const posts = [
+    ...G.level.coverPoints.map((pos) => ["cover", pos]),
+    ...G.level.enemySpawns.filter((s) => s.type === "ground").map((s) => [`${s.zone} spawn`, s.pos]),
+  ];
+  const failed = posts
+    .filter(([, to]) => {
+      const path = nav.isWalkable(to.x, to.z) && nav.findPath(from, to);
+      return !path || !path.length || Math.hypot(path[path.length - 1].x - to.x, path[path.length - 1].z - to.z) > 0.01;
+    })
+    .map(([kind, to]) => `${kind} at ${to.x.toFixed(2)} ${to.z.toFixed(2)}`);
+  return { tried: posts.length, failed };
+};
+
+const failedSearches = () => {
+  const G = __G;
+  const V = G.THREE.Vector3;
+  const nav = G.physics.nav;
+  const from = new V(SLFulmar.SPOTS.jetty[0], 0, SLFulmar.SPOTS.jetty[1]);
+  const { blocked, w, h, minX, minZ, cell } = nav._grid();
+  const start = Math.floor((from.z - minZ) / cell) * w + Math.floor((from.x - minX) / cell);
+  const reached = new Uint8Array(w * h);
+  const open = [start];
+  reached[start] = 1;
+  while (open.length) {
+    const at = open.pop();
+    for (const next of [at - 1, at + 1, at - w, at + w])
+      if (next >= 0 && next < w * h && !reached[next] && !blocked[next]) {
+        reached[next] = 1;
+        open.push(next);
+      }
+  }
+  const pocket = blocked.findIndex((b, i) => !b && !reached[i]);
+  const middle = [0, 1].map((k) => SLFulmar.HEADLAND.reduce((sum, p) => sum + p[k], 0) / SLFulmar.HEADLAND.length);
+  const targets = { headland: new V(middle[0], 0, middle[1]) };
+  if (pocket >= 0) targets.pocket = new V(minX + ((pocket % w) + 0.5) * cell, 0, minZ + (Math.floor(pocket / w) + 0.5) * cell);
+  const timed = Object.entries(targets).map(([name, to]) => {
+    let path = null;
+    const times = Array.from({ length: 20 }, () => {
+      const before = performance.now();
+      path = nav.findPath(from, to);
+      return performance.now() - before;
+    }).sort((a, b) => a - b);
+    return { name, at: [+to.x.toFixed(1), +to.z.toFixed(1)], found: !!path, median: (times[9] + times[10]) / 2, worst: times[19] };
+  });
+  return { cells: w * h, open: reached.reduce((a, b) => a + b, 0), timed };
+};
+
 async function hasPlaces(browser) {
   const { page, errors } = await openGame(browser, { params: { walk: "island" }, viewport });
   await page.evaluate(async () => {
@@ -603,8 +654,15 @@ async function hasPlaces(browser) {
   assert.deepEqual(await page.evaluate(inTheOpenPassage), [], "drawn things by the generator house can be walked through");
   const tour = await page.evaluate(houndTour, ["jetty", "village", "hall", "works"]);
   assert.deepEqual(tour, { reached: 3, dropped: [] }, "a hound cannot walk the island");
+  const posts = await page.evaluate(unreachedPosts);
+  assert.ok(posts.tried >= 50, `only ${posts.tried} posts`);
+  assert.deepEqual(posts.failed, [], "no path from the jetty to these");
+  const search = await page.evaluate(failedSearches);
+  assert.equal(search.timed[0].found, false, "the middle of the headland was reached");
   assert.deepEqual(errors, []);
   await page.close();
+  const times = search.timed.map((t) => `${t.name} ${t.at.join(" ")}: median ${t.median.toFixed(2)} ms, worst ${t.worst.toFixed(2)} ms`);
+  return `paths from the jetty to all ${posts.tried} posts; failed searches over ${search.open} open cells of ${search.cells}: ${times.join("; ")}`;
 }
 
 const climbRoute = () => {
@@ -990,13 +1048,13 @@ module.exports = {
   name: "fulmar",
   async run(browser) {
     await walksTheIsland(browser);
-    await hasPlaces(browser);
+    const places = await hasPlaces(browser);
     const notes = await keepsThePlayerAshore(browser);
     const climbed = await climbsToTheMast(browser);
     await ignoresAnUnknownPlace(browser);
     await namesTheCardAfterTheArea(browser);
     await walksWhenHoldoutWasSaved(browser);
     await toursWithoutCuttingThrough(browser);
-    return [notes, climbed];
+    return [places, notes, climbed];
   },
 };

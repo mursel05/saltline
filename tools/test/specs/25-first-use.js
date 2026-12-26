@@ -1,12 +1,10 @@
 const assert = require("assert");
 const { openGame } = require("../harness");
 
-async function shadersCompiledInPlay(page) {
-  return page.evaluate(async () => {
+function installShaderWatch() {
+  window.watchShaders = () => {
     const G = __G;
-    const P = G.player;
     const seen = new Set(G.renderer.info.programs.map((p) => p.cacheKey));
-    const loaded = seen.size;
     const late = [];
     const frames = async (n, moment) => {
       const giveUp = performance.now() + 90000;
@@ -26,6 +24,62 @@ async function shadersCompiledInPlay(page) {
         late.push(`${moment}: ${p.name || p.type || p.cacheKey.slice(0, 5)}`);
       }
     };
+    return { check, seen, late };
+  };
+}
+
+async function stevedoresOnTheIsland(page) {
+  return page.evaluate(async () => {
+    const G = __G;
+    const P = G.player;
+    await G.game.start({ skipIntro: true, mode: "mission" });
+    T.god();
+    const { check, late } = window.watchShaders();
+    await check("island start", 2);
+
+    const spots = [["rifleman", -49, 4.2], ["mechanic", -46, 5.8], ["foreman", -44, 4.6]];
+    const all = spots.map(([role, x, z]) => G.enemies.spawn("stevedore", new G.THREE.Vector3(x, 1, z), { role }));
+    const aim = (e) => {
+      const eye = P.eye;
+      const flat = Math.hypot(e.pos.x - eye.x, e.pos.z - eye.z);
+      P.yaw = Math.atan2(eye.x - e.pos.x, eye.z - e.pos.z);
+      P.pitch = Math.atan2(e.pos.y + 1.1 - eye.y, flat);
+    };
+    aim(all[1]);
+    await check("stevedores in view", 3);
+    G.camera.updateMatrixWorld(true);
+    const inView = all.filter((e) => {
+      const at = e.pos.clone().setY(e.pos.y + 1).project(G.camera);
+      return Math.abs(at.x) < 1 && Math.abs(at.y) < 1 && at.z < 1;
+    }).length;
+
+    const read = G.input.update;
+    let fire = false;
+    G.input.update = function (...a) {
+      read.apply(this, a);
+      this.fire = fire;
+    };
+    const [rifleman, , foreman] = all;
+    const whole = foreman.hp;
+    aim(foreman);
+    fire = true;
+    await check("stevedore shot", 3, 2);
+    fire = false;
+    const shot = foreman.hp < whole;
+    rifleman.damage(1e4, rifleman.pos.clone(), new G.THREE.Vector3(1, 0, 0), "body");
+    aim(rifleman);
+    await check("stevedore killed", 4, 4);
+    G.input.update = read;
+    return { inView, shot, killed: !rifleman.alive, late: late.join("; ") };
+  });
+}
+
+async function shadersCompiledInPlay(page) {
+  return page.evaluate(async () => {
+    const G = __G;
+    const P = G.player;
+    const { check, seen, late } = window.watchShaders();
+    const loaded = seen.size;
     const ahead = (d, y) => P.pos.clone().set(P.pos.x - Math.sin(P.yaw) * d, y, P.pos.z - Math.cos(P.yaw) * d);
 
     await T.start("first-light");
@@ -132,6 +186,7 @@ module.exports = {
     ];
     for (const { device, q, depthFirst, ...options } of devices) {
       const { page, errors } = await openGame(browser, { params: { unlockall: "1", q }, ...options });
+      await page.evaluate(installShaderWatch);
       const r = await shadersCompiledInPlay(page);
       assert.equal(r.depthFirst, depthFirst, `${device}: depth pass`);
       assert.deepEqual(r.launched, { harpoon: true, grenade: true }, `${device}: a gun never fired ${JSON.stringify(r.launched)}`);
@@ -141,6 +196,14 @@ module.exports = {
       assert.deepEqual(errors, []);
       notes.push(`${device}: ${r.loaded} shaders ready after loading, none compiled in a fight while the island appears or in a scene`);
       await page.close();
+
+      const island = await openGame(browser, { params: { walk: "island", q }, ...options });
+      await island.page.evaluate(installShaderWatch);
+      const seen = await stevedoresOnTheIsland(island.page);
+      assert.deepEqual(seen, { inView: 3, shot: true, killed: true, late: "" }, `${device}: Stevedores on the island`);
+      assert.deepEqual(island.errors, []);
+      notes.push(`${device}: no shader compiled while Stevedores are seen, shot and killed on the island`);
+      await island.page.close();
     }
 
     const still = await openGame(browser, { params: { unlockall: "1", q: "medium", step: "1", dt: "0", dynres: "0" }, viewport: { width: 640, height: 360 } });
