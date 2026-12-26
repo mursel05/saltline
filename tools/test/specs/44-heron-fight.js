@@ -905,7 +905,7 @@ async function leaves(page, notes) {
   assert.deepEqual(restarted, r.clean, "a restart leaves something behind");
   assert.equal(r.ring, false, "ring or container stay after its death");
   assert.equal(r.hurt, 0, "it hurts after its death");
-  assert.deepEqual({ ...r.dead, enemies: 0 }, r.clean, "its death leaves something behind");
+  assert.deepEqual([r.dead.models, r.dead.routes, r.dead.bars], [r.clean.models + 1, r.clean.routes, r.clean.bars], "its death leaves more than the wreck");
   assert.equal(new Set(r.memory.slice(1)).size, 1, `geometry stays behind: ${r.memory}`);
   await page.evaluate(() => {
     T.finishIntro();
@@ -915,7 +915,7 @@ async function leaves(page, notes) {
   await page.waitForFunction(() => T.screen() === "title", null, { timeout: 20000 });
   const quit = await page.evaluate(() => F.left());
   assert.deepEqual([quit.models, quit.enemies, quit.bars, quit.routes], [0, 0, 0, 0], "quitting leaves something behind");
-  notes.push("death, restart and quitting leave no ring, container, sound, helper, model or collision");
+  notes.push("after its death only the wreck is left; restart and quitting leave no ring, container, sound, helper, model or collision");
 }
 
 async function frames(page, notes) {
@@ -1006,7 +1006,6 @@ async function lastThrow(page, notes) {
     F.run(8);
     out.open = climb.object.visible;
     out.left = F.left();
-    out.leftBoxes = out.left.boxes - climb.boxes.length;
     climb.set(false);
     enemies.clear();
     out.clean = F.left();
@@ -1086,7 +1085,7 @@ async function lastThrow(page, notes) {
   assert.ok(r.off < 0.6 && r.turned < 0.08, `one frame before the impact the container is ${r.off} m and ${r.turned} rad beside its place`);
   assert.deepEqual([r.aliveInFlight, r.aliveAfter, r.open], [true, false, true], "it dies before the impact or the way stays closed");
   assert.deepEqual([r.attacks, r.hits, ...r.shown], [0, 0, false, false], "it attacks or leaves something during its last throw");
-  assert.deepEqual([r.leftBoxes, r.left.models, r.left.routes, r.left.enemies], [r.clean.boxes, r.clean.models, 0, 0], "something stays after the last throw");
+  assert.deepEqual([r.left.models, r.left.routes, r.left.enemies], [r.clean.models + 1, 0, 0], "more than the wreck stays after the last throw");
   assert.ok(r.nearBy < 4 && r.waited, `it throws at a player ${r.nearBy} m from the landing place`);
   assert.ok(r.told.length === 1 && near(r.told[0], 3, 0.1), `radio after ${r.told} s`);
   assert.ok(r.goesOn > 1 && r.goesOn < 3.2 && r.hurtWaiting === 0, `it goes on after ${r.goesOn} s, ${r.hurtWaiting} hits`);
@@ -1427,6 +1426,186 @@ async function crushes(page, notes) {
   notes.push("the last container crushes Hounds and every kind of Stevedore for good");
 }
 
+async function wreckStays(page, notes) {
+  const r = await page.evaluate(async () => {
+    const { THREE, enemies, physics, player, fx, level } = __G;
+    const { climb } = level;
+    enemies.clear();
+    climb.set(false);
+    __G.explosives.reset();
+    const out = { clean: F.left() };
+    const old = new Set(physics.boxes);
+    const mine = () => physics.boxes.filter((b) => !old.has(b));
+    const fall = (rail, turn, { x = 24, z = 20, secs = 6 } = {}) => {
+      const boss = F.fight();
+      F.open();
+      F.stand(x, z);
+      boss.damage(1e5, boss.pos.clone(), F.V(0, 0, -1), "core");
+      boss.arm.turn = turn;
+      boss.moveTo(rail);
+      F.forget();
+      F.run(secs);
+      return boss;
+    };
+
+    const boss = fall(0, 2.4);
+    out.dead = F.left();
+    out.shown = !!F.named("heron") && F.named("heron").visible;
+    const lit = [];
+    out.shown && F.named("heron").traverseVisible((o) => o.isMesh && [].concat(o.material).forEach((m) => {
+      const glow = m.isMeshBasicMaterial ? m.color : m.emissive;
+      if (glow && glow.r + glow.g + glow.b > 0.01) lit.push(o.parent.name || o.name);
+    }));
+    out.lit = lit;
+    const { smoke } = fx;
+    let puffs = 0;
+    fx.smoke = (...rest) => (puffs++, smoke(...rest));
+    F.run(5, () => void SLBosses.update(1 / 60));
+    fx.smoke = smoke;
+    out.puffs = puffs;
+
+    const meshes = [];
+    out.shown && F.named("heron").traverseVisible((o) => o.isMesh && meshes.push(o));
+    const ray = new THREE.Raycaster();
+    const aims = { seen: 0, stopped: 0, targets: 0, holes: [] };
+    for (let turn = 0; turn < 24; turn++)
+      for (const from of [1.6, 6])
+        for (const [dx, dy, dz] of [[0, 0.8, 0], [0, 4.5, 0], [0, 6, 0], [3, 2, -3], [4, 1.2, -4], [-2, 5, 2], [0, 1, 5], [0, 2, -5]]) {
+          const a = (turn * Math.PI) / 12;
+          const eye = F.V(38 + Math.sin(a) * 9, from, 12 + Math.cos(a) * 9);
+          const dir = F.V(38 + dx, dy, 12 + dz).sub(eye).normalize();
+          enemies.raycast(eye, dir, 60) && aims.targets++;
+          ray.set(eye, dir);
+          ray.far = 16;
+          const seen = ray.intersectObjects(meshes, false)[0];
+          if (!seen) continue;
+          const hit = physics.raycast(eye, dir, 60);
+          if (hit && hit.dist < seen.distance - 0.6) continue;
+          aims.seen++;
+          if (hit && hit.dist < seen.distance + 0.9) aims.stopped++;
+          else aims.holes.push([seen.object.parent.name, ...seen.point.toArray().map((v) => +v.toFixed(1))].join(" "));
+        }
+    out.aims = aims;
+
+    const head = F.named("heron-head");
+    const tip = head ? head.localToWorld(F.V(0, 0, 3.2)) : F.V(42, 0, 8);
+    out.through = [0, 1, 2, 3].map((i) => {
+      const a = (i * Math.PI) / 4;
+      const [ax, az] = [Math.sin(a) * 3, Math.cos(a) * 3];
+      F.stand(tip.x - ax, tip.z - az);
+      const [end] = T.stride([[tip.x + ax, tip.z + az]], { secs: 2, reach: 0.4 });
+      return end.there && Math.abs(end.z - (tip.z + az)) < 0.5;
+    });
+    for (const [x, z] of [[38, 12], [38, 7.6], [tip.x + 1.2, tip.z]]) {
+      F.stand(x, z);
+      F.run(2);
+    }
+    out.hurt = F.hits.length;
+
+    const grid = () => {
+      const { blocked, w, minX, minZ, cell } = physics.nav._grid();
+      return { blocked: blocked.slice(), at: (i) => [minX + ((i % w) + 0.5) * cell, minZ + (Math.floor(i / w) + 0.5) * cell] };
+    };
+    const places = { jetty: [-46, 5], doors: [27, -1], foot: [35.2, -14.6], stack: [38, -3], south: [38, 21], west: [27, 12], east: [44.5, 12], generator: [10, 24] };
+    const route = (a, b) => {
+      const path = physics.nav.findPath(F.V(...[a[0], 0, a[1]]), F.V(b[0], 0, b[1]));
+      const last = path && path[path.length - 1];
+      if (!last || Math.hypot(last.x - b[0], last.z - b[1]) > 1.5) return null;
+      return path.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - path[i - 1].x, p.z - path[i - 1].z) : Math.hypot(p.x - a[0], p.z - a[1])), 0);
+    };
+    const names = Object.keys(places);
+    const pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b]));
+    enemies.clear();
+    climb.set(true);
+    const free = grid();
+    const before = pairs.map(([a, b]) => route(places[a], places[b]));
+    out.unknown = pairs.filter((_, i) => before[i] === null);
+    out.ways = [];
+    out.sealed = [];
+    out.blocks = [];
+    for (const rail of [-5, 0, 5])
+      for (let i = 0; i < 6; i++) {
+        const turn = (i * Math.PI) / 3 + 0.3;
+        fall(rail, turn, { secs: 4.5 });
+        const now = grid();
+        const near = mine().filter((b) => b.min.y < 2.2);
+        let blocks = 0;
+        for (let k = 0; k < now.blocked.length; k++) {
+          if (!now.blocked[k] || free.blocked[k]) continue;
+          blocks++;
+          const [x, z] = now.at(k);
+          if (!near.some(({ min, max }) => x > min.x - 1.1 && x < max.x + 1.1 && z > min.z - 1.1 && z < max.z + 1.1)) out.sealed.push([rail, i, +x.toFixed(1), +z.toFixed(1)]);
+        }
+        out.blocks.push(blocks);
+        pairs.forEach(([a, b], k) => {
+          const long = route(places[a], places[b]);
+          if (long === null || long > before[k] + 12) out.ways.push([rail, i, a, b, Math.round(before[k]), long && +long.toFixed(0)]);
+        });
+        F.stand(27, 12);
+        const path = physics.nav.findPath(player.pos.clone(), F.V(35.2, 0, -14.6)).map((p) => [p.x, p.z]);
+        if (T.stride(path, { sprint: true, secs: 6, reach: 0.5 }).some((p) => !p.there)) out.ways.push([rail, i, "walk to the container"]);
+      }
+    out.boxes = mine().length - climb.boxes.length;
+
+    out.under = [0.3, 2.4, 4.5].map((turn) => {
+      const [x, z] = [38 + Math.sin(turn) * 5, 12 + Math.cos(turn) * 5];
+      fall(0, turn, { x, z });
+      const { min, max } = { min: player.pos.clone().addScalar(-0.3), max: player.pos.clone().add(F.V(0.3, 1.7, 0.3)) };
+      return [mine().some((b) => b.min.x < max.x && b.max.x > min.x && b.min.y < max.y && b.max.y > min.y + 0.35 && b.min.z < max.z && b.max.z > min.z), player.alive, F.hits.length];
+    });
+
+    out.again = { boxes: 0 };
+    climb.set(false);
+    fall(0, 1);
+    F.fight();
+    out.next = { heron: 0, ...F.left() };
+    __G.scene.traverse((o) => o.name === "heron" && out.next.heron++);
+    enemies.clear();
+    out.cleared = F.left();
+    F.fight();
+    out.fresh = F.left();
+    enemies.clear();
+
+    const settle = async () => {
+      window.__step = 2;
+      while (window.__step > 0) await new Promise((done) => setTimeout(done, 20));
+    };
+    const memory = [];
+    for (let i = 0; i < 4; i++) {
+      fall(0, 1);
+      await settle();
+      enemies.clear();
+      await settle();
+      memory.push(__G.renderer.info.memory.geometries);
+    }
+    out.memory = memory;
+    fall(0, 1);
+    await __G.game.start({ skipIntro: true, mode: "mission" });
+    enemies.clear();
+    out.restarted = F.left();
+    return out;
+  });
+  assert.equal(r.shown, true, "the wreck is gone");
+  assert.deepEqual([r.dead.enemies, r.dead.bars, r.dead.models], [0, 0, 1], `what is left of it: ${JSON.stringify(r.dead)}`);
+  assert.deepEqual(r.lit, [], "a part of the wreck still glows");
+  assert.ok(r.puffs >= 5 && r.puffs <= 40, `${r.puffs} puffs of smoke in 5 s`);
+  assert.equal(r.aims.targets, 0, "the wreck can be hit as an enemy");
+  assert.ok(r.aims.seen > 100 && r.aims.stopped / r.aims.seen > 0.93, `${r.aims.stopped} of ${r.aims.seen} shots stop at the wreck: ${r.aims.holes.slice(0, 30).join("; ")}`);
+  assert.deepEqual(r.through, [false, false, false, false], "the player walks through its head");
+  assert.equal(r.hurt, 0, "the wreck hurts");
+  assert.deepEqual(r.unknown, [], "places without a way before the fight");
+  assert.deepEqual(r.sealed.slice(0, 12), [], `the wreck closes ground beside it: ${r.sealed.length}`);
+  assert.deepEqual(r.ways, [], "the wreck closes a way");
+  assert.ok(r.blocks.every((count) => count > 10), `enemies walk through the wreck: ${r.blocks}`);
+  assert.deepEqual(r.under, [[false, true, 0], [false, true, 0], [false, true, 0]], "a player under the falling neck: stuck, alive, hits");
+  assert.equal(r.next.heron, 1, "the old wreck stays beside the next Heron");
+  assert.deepEqual(r.next, { heron: 1, ...r.fresh }, "the old wreck leaves something beside the next Heron");
+  assert.deepEqual(r.cleared, r.clean, "clearing leaves something of the wreck");
+  assert.deepEqual(r.restarted, r.clean, "a restart leaves something of the wreck");
+  assert.equal(new Set(r.memory.slice(1)).size, 1, `geometry of the wreck stays behind: ${r.memory}`);
+  notes.push(`the wreck stays dark and smoking, ${r.aims.stopped} of ${r.aims.seen} shots stop at it, ${r.boxes} boxes; no way closes in 18 places; gone on restart and before the next Heron`);
+}
+
 module.exports = {
   name: "heron-fight",
   async run(browser) {
@@ -1440,7 +1619,7 @@ module.exports = {
     });
     await page.evaluate(parts.helpers);
     await page.evaluate(helpers);
-    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, distance, interrupted, stuckThings, thrown, floor, plates, lowCover, mark, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, crushes, leaves, closes]) await part(page, notes);
+    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, distance, interrupted, stuckThings, thrown, floor, plates, lowCover, mark, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, crushes, wreckStays, leaves, closes]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

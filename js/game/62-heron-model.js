@@ -506,6 +506,52 @@ const SLHeronModel = (() => {
     }
     place();
 
+    const SCORCHED = 0.3;
+    const glowing = owned.filter((thing) => thing.isMaterial);
+
+    function scorch() {
+      for (const material of glowing) {
+        material.color.setScalar(0);
+        material.emissive && material.emissive.setScalar(0);
+      }
+      const done = new Set();
+      group.traverse((o) => {
+        const color = o.isMesh && owned.includes(o.geometry) && o.geometry.attributes.color;
+        if (!color || done.has(color)) return;
+        done.add(color);
+        for (let i = 0; i < color.array.length; i++) color.array[i] *= SCORCHED;
+        color.needsUpdate = true;
+      });
+    }
+
+    function bulk() {
+      const out = [];
+      const row = (part, from, to, wide, tall = wide) => {
+        const [a, b] = [V(...from), V(...to)];
+        const count = Math.max(1, Math.ceil(a.distanceTo(b) / (wide * 1.8)));
+        for (let i = 0; i <= count; i++) out.push({ at: part.localToWorld(a.clone().lerp(b, i / count)), wide, tall });
+      };
+      group.updateMatrixWorld(true);
+      row(turret, [0, 1.6, -4.6], [0, 1.7, -3.4], 0.5);
+      row(turret, [0, 2, -3], [0, 2, -1.6], 0.85);
+      for (const side of [-0.65, 0.65]) row(turret, [side, 2.35, -0.6], [side, 2.35, 3], 0.7, 1.35);
+      for (const side of [-1.15, 1.15]) row(turret, [side, 2.1, 0.6], [side, 1.9, -3.4], 0.45, 0.95);
+      for (const leaf of doors) {
+        row(leaf, [0, 2.02, 0], [0, 2.02, 1.6], 0.3, 1);
+        row(leaf, [0, 2.02, 1.8], [-Math.sign(leaf.position.x) * 1.5, 2.02, 2.6], 0.3, 1);
+      }
+      for (const { shank, thigh } of legs)
+        for (const x of [-HIP.x, HIP.x]) {
+          row(shank, [x, 0.2, 0], [x, SHANK, 0], 0.36);
+          row(thigh, [x, 0.2, 0], [x, THIGH, 0], 0.42);
+        }
+      row(lower, [0, 0, 0.4], [0, 0, NECK.lower - 0.4], 0.45);
+      row(upper, [0, 0, 0], [0, 0, NECK.upper], 0.38);
+      row(head, [0, 0.2, 0.2], [0, 0.2, 2.4], 0.42);
+      row(head, [0, 0.05, 2.8], [0, 0, Math.hypot(BEAK.out, BEAK.down) - 0.2], 0.2);
+      return out;
+    }
+
     let disposed = false;
     return {
       group,
@@ -526,6 +572,8 @@ const SLHeronModel = (() => {
       open: (open) => pose({ open }),
       grab: (held) => pose({ held }),
       hasJoint: (i) => joints[i].visible,
+      scorch,
+      bulk,
       loseJoint: (i) => void (joints[i].visible = false),
       dispose() {
         if (disposed) return;
