@@ -268,3 +268,4 @@ module.exports = {
     return notes;
   },
 };
+module.exports.installShaderWatch = installShaderWatch;

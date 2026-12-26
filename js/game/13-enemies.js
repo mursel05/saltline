@@ -2291,7 +2291,7 @@ async function W5(n) {
             (H.stunSafe = -9),
             (H.id = I++),
             t.push(H),
-            H._activate(C, A), (H.variant = A.variant || null), n.events.emit("enemy:spawn", { enemy: H }), H)
+            H._activate(C, A), (H.variant = A.variant || null), (H.lure = !!A.lure), n.events.emit("enemy:spawn", { enemy: H }), H)
           : null;
       },
       raycast(k, C, A = 300, skip) {

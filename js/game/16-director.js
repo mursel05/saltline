@@ -109,20 +109,45 @@ function pT(n) {
       n.events.emit("holdout:wave", { wave: Y, count: V, boss }));
   }
   const standing = () => n.enemies.list.filter((Y) => Y.alive && Y.type === "stevedore").length;
+  function send(Y) {
+    (Y.lastKnown.copy(i.pos), (Y.noSeeT = 0));
+    Y.mode !== "engage" && ((Y.mode = "investigate"), (Y.modeT = cs.strayAfter));
+  }
+  function watched(Y) {
+    n.camera.updateMatrixWorld();
+    let he = new K().copy(Y).project(n.camera);
+    return Math.abs(he.x) < 1 && Math.abs(he.y) < 1 && he.z < 1 && n.physics.lineOfSight(Y, i.eye);
+  }
   function recall() {
     for (let Y of n.enemies.list) {
-      if (!Y.alive || Y.type !== "gull" || Y.noSeeT < cs.strayAfter) continue;
-      let he = O("gull", { preferHidden: !1 });
-      (Y.pos.copy(he), Y.home.copy(he), Y.vel.set(0, 0, 0), Y.lastKnown.copy(i.pos));
-      ((Y.mode = "investigate"), (Y.modeT = cs.strayAfter), (Y.noSeeT = 0));
+      if (!Y.alive || Y.isBoss || Y.noSeeT < cs.strayAfter) continue;
+      if (Y.type === "gull" && !watched(Y.pos)) {
+        let he = O("gull");
+        (Y.pos.copy(he), Y.home.copy(he), Y.vel.set(0, 0, 0));
+      }
+      send(Y);
     }
   }
   function lure(dt) {
     let Y = SLBosses.list.find((he) => he.alive && he.kind === "heron");
-    if (!Y || g.queue.length || Math.hypot(i.pos.x - Y.pos.x, i.pos.z - Y.pos.z) <= cs.heronReach || n.enemies.list.filter((he) => he.alive && he.type === "gull").length >= cs.lureGulls)
-      return void (g.lureT = cs.lureEvery);
+    if (!Y || Math.hypot(i.pos.x - Y.pos.x, i.pos.z - Y.pos.z) <= cs.heronReach) return void (g.lureT = cs.lureEvery);
     if ((g.lureT -= dt) > 0) return;
-    ((g.lureT = cs.lureEvery), g.queue.push({ type: "gull", pos: O("gull"), at: g.time }));
+    g.lureT = cs.lureEvery;
+    let he = n.enemies.list.filter((V) => V.alive && !V.isBoss);
+    if (he.filter((V) => V.type === "gull").length < cs.lureGulls && se() < xi.maxAlive && !g.queue.some((V) => V.lure))
+      return void g.queue.push({ type: "gull", pos: O("gull"), at: g.time, lure: !0 });
+    he.filter((V) => V.mode !== "engage")
+      .sort((V, ne) => (ne.type === "gull") - (V.type === "gull"))
+      .slice(0, cs.lureGulls)
+      .forEach(send);
+  }
+  function markLast(dt) {
+    let Y = n.enemies.list.filter((V) => V.alive && !V.lure),
+      he = g.queue.some((V) => !V.lure) || Y.length > cs.lastFew ? [] : Y.filter((V) => !V.isBoss);
+    g.lastT = he.length ? g.lastT + dt : 0;
+    let V = g.lastT >= cs.markAfter ? he : [],
+      ne = V.map((ye) => ye.id).join();
+    ne !== g.markKey && ((g.markKey = ne), (g.strays = V), J());
   }
   function v() {
     ((g.waveOn = !1), (g.wavesCleared = g.wave), (g.breakT = cs.breather), (g.score += cs.waveBonus * g.wave));
@@ -142,7 +167,7 @@ function pT(n) {
       n.events.emit("objective:done", { id: "wave", index: g.wave, total: g.wave }));
   }
   function y(Y) {
-    g.waveOn && SLAreas.current === "island" && (lure(Y), g.queue.length || recall());
+    g.waveOn && SLAreas.current === "island" && (lure(Y), recall(), markLast(Y));
     g.waveOn
       ? !g.queue.length && se() === 0 && v()
       : ((g.breakT -= Y),
@@ -156,7 +181,9 @@ function pT(n) {
   n.events.on("enemy:killed", (Y) => {
     !p() ||
       C.state !== "playing" ||
-      (g.kills++, (g.score += (cs.killScore[Y && Y.enemy && Y.enemy.role] || cs.killScore[Y && Y.type] || 100) * (1 + 0.1 * (g.wave - 1))), m());
+      (g.kills++,
+        Y?.enemy?.lure || (g.score += (cs.killScore[Y?.enemy?.role] || cs.killScore[Y?.type] || 100) * (1 + 0.1 * (g.wave - 1))),
+        m());
   });
   function b() {
     let Y = 0;
@@ -200,6 +227,10 @@ function pT(n) {
       score: 0,
       kills: 0,
       lureT: 0,
+      lastT: 0,
+      markKey: "",
+      strays: [],
+      foremanWave: 0,
       wavesCleared: 0,
     },
     E = 0,
@@ -335,6 +366,10 @@ function pT(n) {
       (g.score = 0),
       (g.kills = 0),
       (g.lureT = cs.lureEvery),
+      (g.lastT = 0),
+      (g.markKey = ""),
+      (g.strays = []),
+      (g.foremanWave = 0),
       (g.wavesCleared = 0),
       h(C.difficulty),
       (g.relays = k().map((Y, he) => {
@@ -382,7 +417,7 @@ function pT(n) {
         pos: he.o.pos,
         kind: "relay",
       }));
-    (Y.push(...SLMissions.markers()),
+    (Y.push(...SLMissions.markers(), ...g.strays.map((he) => ({ id: "stray" + he.id, short: "X", label: "Hostile", pos: he.pos, kind: "target" }))),
       g.allCut &&
       n.level.extraction &&
       Y.push({ id: "extract", short: "EX", label: SLAreas.exit().label, pos: n.level.extraction.pos, kind: "extract" }),
@@ -552,7 +587,8 @@ function pT(n) {
     let ne = null;
     try {
       let ye = SLVariants.assign(Y, V || {});
-      ne = n.enemies.spawn(Y, he, Y === "stevedore" ? SLStevedores.assignRole(p() ? { ...ye, roles: cs.roles(g.wave) } : ye) : ye);
+      ne = n.enemies.spawn(Y, he, Y === "stevedore" ? SLStevedores.assignRole(p() ? { ...ye, roles: cs.roles(g.wave, g.foremanWave === g.wave) } : ye) : ye);
+      ne?.role === "foreman" && (g.foremanWave = g.wave);
     } catch (ye) {
       console.error("[game] enemies.spawn threw", ye);
     }
@@ -605,7 +641,7 @@ function pT(n) {
         continue;
       }
       if (
-        !q(ne.type, ne.pos, { state: "alert", target: i.pos }) &&
+        !q(ne.type, ne.pos, { state: "alert", target: i.pos, ...(ne.lure && { lure: !0, variant: null }) }) &&
         !n.enemies.stub &&
         (ne.tries = (ne.tries || 0) + 1) < 6
       ) {
