@@ -1332,6 +1332,7 @@ async function plates(page, notes) {
     boss.wait.throw = 0;
     F.until(() => F.named("heron-ring").visible, 15);
     F.quiet();
+    fx.clear();
     F.until(() => !F.named("heron-ring").visible, 4);
     const out = { live: 0, round: 0, widest: 0, thick: 0, colors: [] };
     const m = new THREE.Matrix4();
