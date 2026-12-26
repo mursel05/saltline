@@ -515,7 +515,7 @@ var SLOperations = (() => {
           type: "escape",
           pos: [28, -32],
           y: 9,
-          seconds: 45,
+          seconds: 35,
           hold: 4,
           prop: "console",
           texts: { goal: "Shut down the Harbormaster in the control house", hold: "Shut it down", lit: "Generators overloading", bar: "Generators overloading" },
