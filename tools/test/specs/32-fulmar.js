@@ -34,7 +34,7 @@ async function walksTheIsland(browser) {
       middle: __G.physics.groundHeight(0, 0, 5), sea: __G.physics.groundHeight(0, 38, 5),
     };
   });
-  assert.deepEqual(open, { area: "island", at: [-57, 0, 5], enemies: 0, state: "playing", listed: false, middle: 0, sea: -1.6 });
+  assert.deepEqual(open, { area: "island", at: [-57, 0, 5], enemies: 0, state: "playing", listed: true, middle: 0, sea: -1.6 });
   await quitToTitle(page);
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), SAVE), saved, "walking changed the save");
   assert.equal(await page.evaluate(() => SLStats.runs().length), 0, "walking was logged as a run");

@@ -40,7 +40,7 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `?autostart=1` | Skips the title screen |
 | `?noaudio=1` | Mutes audio |
 | `?q=low` | Sets the graphics preset |
-| `?walk=island` | Deploying starts a walk on Fulmar Island: no tasks, no enemies, nothing saved or logged. An unknown area name is ignored. No operation uses the island yet |
+| `?walk=island` | Deploying starts a walk on Fulmar Island: no tasks, no enemies, nothing saved or logged. An unknown area name is ignored. |
 | `?walk=island&climb=1` | The same, with the fallen container that leads up to the headland |
 
 `window.__G` is the game context: `game` (the director: `start({skipIntro, mode})`, `debugCut()`, `run`), `weapon`, `level`, `player`, `enemies`, `render`.
@@ -72,10 +72,10 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `16-director.js` | Mission/holdout flow, waves, relay cutting, debrief; binds `SLMissions` | `pT`, `finishObjectives`, `missionFail` |
 | `18-gun-models.js` | Procedural models for the guns unlocked in the campaign | `SLGeo`, `SLGunModels` |
 | `19-arsenal.js` | Gun table (stats, model, tint, unlock) and equip logic | `SLArsenal.GUNS`, `equip` |
-| `20-operations.js` | 13 operations (area, tasks, weather, enemy mix, par, time limit), extra relay sites D–H in the yard and 1–3 on the ship, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
+| `20-operations.js` | 17 operations (area, tasks, weather, enemy mix, par, time limit), extra relay sites D–H in the yard and 1–3 on the ship, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
 | `21-campaign.js` | Progress (localStorage `saltline.campaign.v1`) and its migration, unlocks, home screen, operation select, loadout, debrief | `SLCampaign` |
 | `22-missions.js` | Task runner and the original task types: relays, fuel, hostage, uplink/defend, charges, boss, escape | `SLMissions` |
-| `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses | `SLBosses` |
+| `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses. `register(kind, make)` adds one. A boss with `hitParts()`, a list of `{part, center, radius, open}`, is hit only there: closed parts give a spark and no damage, for every weapon (`enemies.nearestPart`) | `SLBosses` |
 | `24-pickups.js` | Ammo and health drops from kills | `SLPickups` |
 | `25-mobile.js` | Touch layout editor and presets, fullscreen on deploy, landscape lock, rotate-to-landscape pause | `SLMobile` |
 | `26-boss-models.js` | Custom Mastiff and Albatross models, hit zones, shared model helpers (`parts`) | `SLBossModels` |
@@ -107,6 +107,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `55-launcher.js` | GL-4 Depth Charge grenades: flight, one bounce, fuse and blast (through `SLThrow.blast`). A direct hit on a boss costs it the full damage | `SLLauncher.grenades`, `SPEC` |
 | `56-arc-coil.js` | AC-2 Livewire beam: target, jumps to nearby enemies, the contact time that stuns, arc meshes, hum and coil glow | `SLArcCoil.SPEC` |
 | `60-level-cells.js` | On Low, skips the parts of the level outside the view: sorts each merged mesh by 8 m cells and draws only the visible ranges | `SLLevelCells` |
+| `62-heron-model.js` | The Heron's body: rails, legs, neck, doors, core, container. `pose` sets several values at once; the arm lifts itself over buildings | `SLHeronModel.build`, `CONTAINER` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 Tuning constants in `15-menu.js`:
@@ -165,11 +166,11 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 |---|---|
 | `id`, `name`, `clock` | Identity and in-game time |
 | `tasks` | Ordered list of task specs (see below) |
-| `area` (optional) | `"ship"`; the yard when left out. The island has no operations yet |
+| `area` (optional) | `"ship"` or `"island"`; the yard when left out |
 | `premise`, `card`, `brief` | Briefing text |
 | `par` | `[fastSeconds, okSeconds]` |
 | `debrief` | Debrief title |
-| `atmos` (optional) | `{rain, exposure, saturation, sun, thunder}` |
+| `atmos` (optional) | `{rain, exposure, saturation, sun, thunder, tint}`. `tint` is `[r, g, b]`, multiplied over the finished picture; `[1, 1, 1]` when left out |
 | `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound", gullShare, maxAliveAdd, pursuitAdd, hpMul, dmgMul}` |
 | `timeLimit` (optional) | Seconds |
 | `scene` (optional) | Id of a scene in `48-scenes.js` that plays before the results |
@@ -185,8 +186,8 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 |---|---|
 | `relays` | `{type: "relays", ids: ["relay_a", ...]}` |
 | `fuel` | `{type: "fuel", cans: [[x, z], ...]}`: carry each can (sidearm only, slower) and pour it at the boat |
-| `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; enemies with line of sight and explosions hurt them |
-| `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio, loud, afterEscort}`: hold the zone. `loud: true` ends the quiet part when the hold starts, without an alarm. With `afterEscort`, the hold does not start, sends no waves and shows that text while a freed hostage is still walking to the exit |
+| `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; enemies with line of sight and explosions hurt them. With `shelter: {pos: [x, z], radius, inside: [x, z], text}` they walk to `inside` once they are within `radius` of `pos`, and nothing hurts them there. They walk about 2.4 m behind the player, so keep `radius` large enough |
+| `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio, loud, afterEscort}`: hold the zone. `loud: true` ends the quiet part when the hold starts, without an alarm. With `afterEscort`, the hold does not start, sends no waves and shows that text while a freed hostage is still walking to the exit. `awaitShelter` (a text) does the same until they are sheltered, `releases: true` lets them follow again after the hold, and `calm` is how many seconds no waves or pursuit come then, or until they are aboard |
 | `charges` | `{type: "charges", targets: [[x, z, rot], ...], fuse}`. With `arm: true` there are no generators, no fuse and no explosion: the task ends when every charge is planted, and the charges stay in view. `unit` is where they go in the texts (`"hull"`) |
 | `boss` | `{type: "boss", kind: "mastiff" \| "albatross", pos: [x, z], yaw, wake}`. With `wake`, the Mastiff stands still until the player is within that many metres or shoots it |
 | `escape` | `{type: "escape", pos: [x, z], seconds, lean, failText, radio, litRadio}`: hold at the detonator to light the fuses, then reach the exit before the countdown ends. Harmless explosions follow the player and the view leans up to `lean` degrees. `litRadio` replaces any queued radio line when the fuses are lit. An operation that ends with this task does not get the generic `radio.all` line about the quay ladder, because the player is already at the exit. A `radio.all` of its own still plays. Ship only |
