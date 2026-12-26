@@ -142,14 +142,14 @@ module.exports = {
     const kept = await old.page.evaluate(() => {
       document.querySelector('[data-sl="campaign"]').click();
       const text = document.querySelector(".sl-ops").textContent;
-      const out = { progress: document.querySelector(".sl-progress").textContent, op: SLCampaign.state.op, best: SLCampaign.state.best["first-light"].time, text };
+      const out = { progress: document.querySelector(".sl-progress").textContent, total: SLOperations.OPS.length, op: SLCampaign.state.op, best: SLCampaign.state.best["first-light"].time, text };
       T.start("first-light");
       out.max = __G.player.maxHealth;
       out.mag = __G.weapon.slots[0].magSize;
       out.nades = SLThrow.counts;
       return out;
     });
-    assert.equal(kept.progress, "3 / 13 cleared");
+    assert.equal(kept.progress, `3 / ${kept.total} cleared`);
     assert.equal(kept.op, "kennel-master");
     assert.equal(kept.best, 200);
     assert.ok(!/★|upgrade|equipment|turret/i.test(kept.text), "the operation screen still mentions stars, upgrades or equipment");

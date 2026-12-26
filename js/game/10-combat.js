@@ -369,15 +369,61 @@ function xE(n) {
   return A;
 }
 function ey(n) {
-  let e = { shots: 0, hits: 0, kills: 0 };
+  let e = { shots: 0, hits: 0, kills: 0 },
+    landed = new Set();
+  function hitEnemy(c, s, { damage: o, weak: wk, throughShield, shot } = {}) {
+    let side = SLVariants.shieldHit(c.enemy, s);
+    if (side === "block" && !throughShield) {
+      SLVariants.blocked(c.enemy, c.point, s, o, shot);
+      return {
+        blocked: !0,
+        killed: !1,
+        dealt: 0,
+        impact: { point: c.point, dist: c.dist, surface: "metal", enemy: null, dir: s, from: "player", shield: !0 },
+      };
+    }
+    shot ? landed.has(shot.id) || (landed.add(shot.id), e.hits++) : e.hits++;
+    let u = c.part === "weak" ? wk || 2.2 : side === "back" ? SLVariants.SPEC.shield.backMul : 1,
+      sn = SLStealth.sneakMul(c.enemy),
+      hpBefore = c.enemy.hp,
+      sparks = shot && shot.def && shot.def.hitSparks,
+      f = c.enemy.damage(o * u * sn, c.point, s, c.part, sparks, throughShield ? { pierce: !0 } : void 0) === !0,
+      dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
+      part = c.part === "weak" && c.enemy.blunted ? "body" : c.part,
+      h = {
+        point: c.point,
+        normal: c.normal || s.clone().negate(),
+        dist: c.dist,
+        surface: "enemy",
+        enemy: c.enemy,
+        part,
+        dir: s,
+        from: "player",
+        killed: f,
+        sparks,
+      };
+    n.events.emit("impact", h);
+    n.events.emit("player:hitEnemy", {
+      enemy: c.enemy,
+      part,
+      killed: f,
+      weak: part === "weak",
+      dist: c.dist,
+      damage: dealt,
+      shot: shot && { id: shot.id, gun: shot.gun, ads: shot.ads },
+    });
+    return { blocked: !1, killed: f, dealt, impact: h };
+  }
   return (
     n.events.on("enemy:killed", () => {
       e.kills++;
     }),
     {
       stats: e,
+      hitEnemy,
       reset() {
         e.shots = e.hits = e.kills = 0;
+        landed.clear();
       },
       playerShot(i, s, { damage: o = 28, range: r = 300, impulse: a = 1, falloff: fo = null, weak: wk = 2.2 } = {}) {
         e.shots++;
@@ -386,34 +432,7 @@ function ey(n) {
           mh = SLVariants.mineHit(i, s, c ? c.dist : l ? l.dist : r);
         if (mh) return SLVariants.shootMine(mh, s);
         c && fo && c.dist > fo[0] && (o *= Math.max(fo[2], 1 - ((1 - fo[2]) * (c.dist - fo[0])) / (fo[1] - fo[0])));
-        if (c && SLVariants.shieldHit(c.enemy, s) === "block") {
-          SLVariants.blocked(c.enemy, c.point, s, o);
-          return { point: c.point, dist: c.dist, surface: "metal", enemy: null, dir: s, from: "player", shield: !0 };
-        }
-        if (c) {
-          e.hits++;
-          let u = c.part === "weak" ? wk || 2.2 : SLVariants.shieldHit(c.enemy, s) === "back" ? SLVariants.SPEC.shield.backMul : 1,
-            sn = SLStealth.sneakMul(c.enemy),
-            hpBefore = c.enemy.hp,
-            f = c.enemy.damage(o * u * sn, c.point, s, c.part) === !0,
-            dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
-            h = {
-              point: c.point,
-              normal: c.normal || s.clone().negate(),
-              dist: c.dist,
-              surface: "enemy",
-              enemy: c.enemy,
-              part: c.part,
-              dir: s,
-              from: "player",
-              killed: f,
-            };
-          return (
-            n.events.emit("impact", h),
-            n.events.emit("player:hitEnemy", { enemy: c.enemy, part: c.part, killed: f, weak: c.part === "weak", dist: c.dist, damage: dealt }),
-            h
-          );
-        }
+        if (c) return hitEnemy(c, s, { damage: o, weak: wk }).impact;
         if (l) {
           let u = {
             point: l.point,
@@ -437,11 +456,21 @@ function ey(n) {
           bs = -1 / 0;
         for (let l of n.enemies.list) {
           if (!l.alive) continue;
+          if (l.hitParts) {
+            let p = n.enemies.nearestPart(l, i, r, s, Math.cos(ar));
+            if (!p) continue;
+            let dx = p.point.x - i.x,
+              dz = p.point.z - i.z,
+              d = Math.hypot(dx, dz),
+              sc = (d > 1e-3 ? (dx * fx + dz * fz) / d : 1) * 2 - p.dist;
+            sc > bs && ((bs = sc), (best = { e: l, d: p.dist, dx, dz, tp: p.point, part: p.part }));
+            continue;
+          }
           let rad = l.isBoss ? 1.7 : l.type === "hound" ? 0.65 : 0.45,
             dx = l.pos.x - i.x,
             dz = l.pos.z - i.z,
             d = Math.hypot(dx, dz),
-            ay = l.pos.y + (l.type === "gull" ? 0 : l.isBoss ? 1 : 0.55);
+            ay = l.pos.y + (l.type === "gull" ? 0 : l.isBoss ? 1 : (l.hitY ?? 0.55));
           if (d - rad > r || ay < i.y - 2 || ay > i.y + 0.9) continue;
           let dot = d > 1e-3 ? (dx * fx + dz * fz) / d : 1;
           if (dot < Math.cos(ar) && d > rad + 0.2) continue;
@@ -452,23 +481,24 @@ function ey(n) {
         }
         if (!best) return null;
         let l = best.e,
+          part = best.part || "body",
           dir = new K(best.dx, 0, best.dz),
           bk = !1;
-        if ((dir.lengthSq() < 1e-6 ? dir.set(fx, 0, fz) : dir.normalize(), l.type === "hound" && !l.isBoss && l.mode !== "engage" && l.fwd)) {
+        if ((dir.lengthSq() < 1e-6 ? dir.set(fx, 0, fz) : dir.normalize(), SLKinds[l.type]?.ground && !l.isBoss && l.mode !== "engage" && l.fwd)) {
           let px = -dir.x,
             pz = -dir.z;
           bk = l.fwd.x * px + l.fwd.z * pz < -0.25;
         }
         if (!bk && SLVariants.shieldHit(l, dir) === "block") return (SLVariants.blocked(l, best.tp, dir, o), { point: best.tp, dist: best.d, enemy: null, dir, melee: !0, blocked: !0 });
         let dm = bk ? Math.max(o, l.hp + 1) : o,
-          f = l.damage(dm, best.tp, dir, "body") === !0,
+          f = l.damage(dm, best.tp, dir, part, void 0, { melee: o, behind: bk }) === !0,
           h = {
             point: best.tp,
             normal: dir.clone().negate(),
             dist: best.d,
             surface: "enemy",
             enemy: l,
-            part: "body",
+            part,
             dir,
             from: "player",
             melee: !0,
@@ -476,8 +506,8 @@ function ey(n) {
           };
         return (
           n.events.emit("impact", h),
-          n.events.emit("player:hitEnemy", { enemy: l, part: "body", killed: f, weak: !1, melee: !0, takedown: bk }),
-          { ...h, takedown: bk }
+          n.events.emit("player:hitEnemy", { enemy: l, part, killed: f, weak: !1, melee: !0, takedown: bk && f }),
+          { ...h, takedown: bk && f }
         );
       },
       enemyShot(i, s, { damage: o = 6, range: r = 200, src: sr = "enemy" } = {}) {
@@ -509,14 +539,24 @@ function ey(n) {
           !1
         );
       },
-      explode(i, s = 5, o = 80, r = "player") {
+      explode(i, s = 5, o = 80, r = "player", direct = null) {
         let hits = [];
         for (let l of n.enemies.list) {
           if (!l.alive || (r === "boss" && l.isBoss)) continue;
+          if (l.hitParts) {
+            let p = n.enemies.nearestPart(l, i, s);
+            p && p.dist < s && (l.damage(o * (1 - p.dist / s), p.point, p.normal.clone().negate(), p.part), hits.push({ enemy: l, killed: !l.alive, part: p.part }));
+            continue;
+          }
+          if (l === direct) {
+            l.damage(o, l.pos, v1.copy(l.pos).sub(i).normalize(), "direct", "blast");
+            hits.push({ enemy: l, killed: !l.alive });
+            continue;
+          }
           let c = l.pos.distanceTo(i);
           c < s &&
             n.physics.lineOfSight(i, a5.copy(l.pos).setY(l.pos.y + 0.5)) &&
-            (l.damage(o * (1 - c / s), l.pos, v1.copy(l.pos).sub(i).normalize(), "body"), hits.push({ enemy: l, killed: !l.alive }));
+            (l.damage(o * (1 - c / s), l.pos, v1.copy(l.pos).sub(i).normalize(), "body", "blast"), hits.push({ enemy: l, killed: !l.alive }));
         }
         let a = n.player;
         if (a && a.alive) {
@@ -730,7 +770,7 @@ function yE(n) {
   let listeners = [
     n.events.on("impact", (v) => {
     let y = v && v.box && i.get(v.box);
-    y && d(y, v.from === "player" ? (n.weapon && n.weapon.damage) || 26 : 9, v.point, v.dir);
+    y && d(y, v.damage ?? (v.from === "player" ? (n.weapon && n.weapon.damage) || 26 : 9), v.point, v.dir);
   }),
     n.events.on("explosion", (v) => {
       if (!v || !v.pos) return;
@@ -785,6 +825,7 @@ function yE(n) {
     },
     reset() {
       for (let v of t) ((v.alive = !0), (v.hp = v.spec.hp), (v.fuse = -1), p(v, !0), f(v));
+      n.events.emit("explosive:reset", {});
     },
     debugBlast(v = 0, y = !0) {
       let b = t.filter((E) => E.alive),

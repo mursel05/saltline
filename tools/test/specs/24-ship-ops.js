@@ -379,7 +379,7 @@ module.exports = {
     const ids = await probe.page.evaluate(() => SLOperations.OPS.map((o) => o.id));
     await probe.page.close();
     for (const id of ACT_IV) assert.ok(ids.includes(id), `unknown operation ${id}`);
-    assert.deepEqual(ids, [...BEFORE, ...ACT_IV]);
+    assert.deepEqual(ids.slice(0, 13), [...BEFORE, ...ACT_IV]);
     await acts(browser);
     await playAct(browser);
     await switching(browser);

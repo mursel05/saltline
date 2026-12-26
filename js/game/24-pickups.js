@@ -5,6 +5,7 @@ var SLPickups = (() => {
   const CHANCE = {
     gull: { ammo: 0.38, health: 0.12 },
     hound: { ammo: 0.55, health: 0.25 },
+    stevedore: { ammo: 0.55, health: 0.25 },
   };
   let geo = null;
   const mats = {};
@@ -28,7 +29,7 @@ var SLPickups = (() => {
         return;
       }
       const c = CHANCE[t];
-      if (!c) return;
+      if (!c || (e.enemy && e.enemy.repaired)) return;
       const r = Math.random();
       r < c.health ? drop("health", e.pos, 0.6) : r < c.health + c.ammo && drop("ammo", e.pos, 0.6);
     });
@@ -79,8 +80,8 @@ var SLPickups = (() => {
     const s = w && w.slots && w.slots[0];
     const got = [];
     if (s && Number.isFinite(s.reserve)) {
-      const cap = Math.round((s.magSize || 30) * 8);
-      const add = Math.max(4, Math.round((s.magSize || 30) * 0.8));
+      const cap = s.carry ? s.carry.max : Math.round((s.magSize || 30) * 8);
+      const add = s.carry ? s.carry.box : Math.max(4, Math.round((s.magSize || 30) * 0.8));
       s.reserve < cap && ((s.reserve = Math.min(cap, s.reserve + add)), got.push(`+${add} ${s.name || "ammo"}`));
     }
     const nade = typeof SLThrow !== "undefined" && SLThrow.refill();

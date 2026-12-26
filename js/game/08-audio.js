@@ -1,3 +1,6 @@
+const VOICES = {
+  stevedore: { fire: "robot_fire", step: "robot_step", telegraph: "robot_warn", melee: "robot_punch", killed: "robot_fall", repair: "robot_repair", repaired: "robot_up", armor: "impact_metal", battery: "robot_repair" },
+};
 var aE = {
     metal: "impact_metal",
     concrete: "impact_concrete",
@@ -595,6 +598,8 @@ function uE(n, e, t) {
       });
     }
   }
+  const voiceOf = (type, event, shared) => VOICES[type]?.[event] || shared;
+  const heft = (enemy) => (enemy?.role === "foreman" ? 0.7 : 1);
   let Sn = new Map(),
     bi = 0;
   function oi(ie) {
@@ -604,7 +609,7 @@ function uE(n, e, t) {
       ie.alive === !1 ||
       Sn.set(ie, {
         h: null,
-        type: ie.type === "hound" ? "hound" : "gull",
+        type: SLKinds[ie.type]?.ground ? "hound" : "gull",
         lx: ie.pos ? ie.pos.x : 0,
         ly: ie.pos ? ie.pos.y : 0,
         lz: ie.pos ? ie.pos.z : 0,
@@ -745,7 +750,7 @@ function uE(n, e, t) {
       });
   };
   (Fe("weapon:fire", (ie) => {
-    o() && Le(be(ie), ie);
+    o() && ie.sound !== !1 && Le(be(ie), ie);
   }),
     Fe("weapon:dry", (ie) => ke(be(ie) === "pistol" ? "pistol_dry" : "rifle_dry", { gain: 1, jitter: 0.02 })));
   let He = {
@@ -864,37 +869,49 @@ function uE(n, e, t) {
       (Bt.death(), (ce = 1));
     }),
     Fe("enemy:spawn", (ie) => oi(ie.enemy)),
+    Fe("enemy:repair", (ie) => {
+      ke(voiceOf(ie.type, "repair", "impact_metal"), { pos: Kt(ie.pos), gain: 0.9, jitter: 0.06 });
+    }),
+    Fe("enemy:repaired", (ie) => {
+      (oi(ie.enemy), ke(voiceOf(ie.type, "repaired", "alert"), { pos: Kt(ie.pos), gain: 1, jitter: 0.03 }));
+    }),
+    Fe("enemy:armor", (ie) => {
+      ke(voiceOf(ie.type, "armor", "impact_metal"), { pos: Kt(ie.pos), gain: 1, pitch: 0.5, jitter: 0.05 });
+    }),
+    Fe("enemy:battery", (ie) => {
+      ke(voiceOf(ie.type, "battery", "impact_metal"), { pos: Kt(ie.pos), gain: 1, pitch: 0.6, jitter: 0.08 });
+    }),
     Fe("enemy:alert", (ie) => {
       me = Math.max(me, 0.6);
       let ae = e.currentTime;
       if (ae - Te < 0.12) return;
       Te = ae;
       let pe = ie.enemy || {};
-      ke("alert", { pos: Kt(pe.pos) || Kt(ie.pos), variant: pe.type === "hound" ? 1 : 0, gain: 0.9 });
+      ke("alert", { pos: Kt(pe.pos) || Kt(ie.pos), variant: SLKinds[pe.type]?.ground ? 1 : 0, gain: 0.9 });
     }),
     Fe("enemy:fire", (ie) => {
       let ae = ie.type || (ie.enemy && ie.enemy.type),
         pe = Kt(ie.pos) || (ie.enemy && Kt(ie.enemy.pos));
-      (ke(ae === "hound" ? "hound_fire" : "gull_fire", { pos: pe, gain: 1, jitter: 0.04 }),
+      (ke(voiceOf(ae, "fire", SLKinds[ae]?.ground ? "hound_fire" : "gull_fire"), { pos: pe, gain: 1, pitch: heft(ie.enemy), jitter: 0.04 }),
         (me = Math.min(1, Math.max(me, 0.6) + 0.05)));
     }),
     Fe("enemy:step", (ie) => {
       if (ie.crash) {
-        (ke("hound_step", { pos: Kt(ie.pos), gain: 1, pitch: 0.72 }),
+        (ke(voiceOf(ie.type, "step", "hound_step"), { pos: Kt(ie.pos), gain: 1, pitch: 0.72 }),
           ke("impact_metal", { pos: Kt(ie.pos), gain: 0.8, pitch: 0.55 }));
         return;
       }
       ie.type !== "gull" &&
-        ke("hound_step", { pos: Kt(ie.pos), gain: ti(0.6 + (+ie.speed || 2) * 0.1, 0.6, 1), jitter: 0.06 });
+        ke(voiceOf(ie.type, "step", "hound_step"), { pos: Kt(ie.pos), gain: ti(0.6 + (+ie.speed || 2) * 0.1, 0.6, 1), pitch: heft(ie.enemy), jitter: 0.06 });
     }),
     Fe("enemy:telegraph", (ie) => {
       let ae = ie.enemy || {},
         pe = ie.type || ae.type,
         Ee = ti(+ie.time || 0.55, 0.15, 1.5);
-      (ke("telegraph", {
+      (ke(voiceOf(pe, "telegraph", "telegraph"), {
         pos: Kt(ie.pos) || Kt(ae.pos),
-        variant: pe === "hound" ? 1 : 0,
-        pitch: 0.55 / Ee,
+        variant: SLKinds[pe]?.ground ? 1 : 0,
+        pitch: (VOICES[pe] ? 0.5 : 0.55) / Ee,
         gain: ie.melee ? 0.7 : 1,
         jitter: 0,
       }),
@@ -902,7 +919,7 @@ function uE(n, e, t) {
     }),
     Fe("enemy:melee", (ie) => {
       let ae = Kt(ie.pos) || (ie.enemy && Kt(ie.enemy.pos));
-      (ke("hound_step", { pos: ae, gain: 1, pitch: 0.8 }),
+      (ke(voiceOf(ie.enemy && ie.enemy.type, "melee", "hound_step"), { pos: ae, gain: 1, pitch: 0.8 }),
         ke("impact_metal", { pos: ae, gain: 0.9, pitch: 0.7 }),
         ke("hurt", { gain: 0.6 }));
     }),
@@ -910,7 +927,7 @@ function uE(n, e, t) {
       let ae = ie.enemy,
         pe = ie.type || (ae && ae.type),
         Ee = Kt(ie.pos) || (ae && Kt(ae.pos));
-      (ae && xn(ae), ke(pe === "hound" ? "hound_die" : "gull_die", { pos: Ee, gain: 1, jitter: 0.05 }));
+      (ae && xn(ae), ke(voiceOf(pe, "killed", SLKinds[pe]?.ground ? "hound_die" : "gull_die"), { pos: Ee, gain: 1, jitter: 0.05 }));
     }),
     Fe("explosion", (ie) => {
       let ae = ti(+ie.size || 1, 0.3, 3),
