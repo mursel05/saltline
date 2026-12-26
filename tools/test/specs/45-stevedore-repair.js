@@ -287,17 +287,15 @@ async function neverDoublesARole(opened) {
     const out = {};
     S.field();
     const f = S.rifle(-13, -8, { role: "foreman" });
-    const m = S.mech(-13, 2, { passive: true });
+    S.mech(-13, 2, { passive: true });
+    out.alive = SLStevedores.assignRole({}).role;
     S.hit(f);
-    out.held = SLStevedores.assignRole({}).role;
-    out.stillFallen = !!f.fallen;
-    S.hit(m, 1e4, "weak");
-    out.replaced = SLStevedores.assignRole({}).role;
-    out.gone = [f.fallen, f.beyondRepair, S.wreck(f)];
+    out.gone = [f.alive, f.fallen, f.beyondRepair, S.wreck(f)];
+    out.next = SLStevedores.assignRole({}).role;
     op.mods = mods;
     return out;
   });
-  assert.deepEqual(got, { held: "rifleman", stillFallen: true, replaced: "foreman", gone: [null, true, true] });
+  assert.deepEqual(got, { alive: "rifleman", gone: [false, null, true, true], next: "foreman" });
 }
 
 async function waitsForTheAlarm(browser, notes) {

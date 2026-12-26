@@ -387,7 +387,7 @@ function ey(n) {
       sn = SLStealth.sneakMul(c.enemy),
       hpBefore = c.enemy.hp,
       sparks = shot && shot.def && shot.def.hitSparks,
-      f = c.enemy.damage(o * u * sn, c.point, s, c.part, sparks) === !0,
+      f = c.enemy.damage(o * u * sn, c.point, s, c.part, sparks, throughShield ? { pierce: !0 } : void 0) === !0,
       dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
       h = {
         point: c.point,
@@ -490,7 +490,7 @@ function ey(n) {
         }
         if (!bk && SLVariants.shieldHit(l, dir) === "block") return (SLVariants.blocked(l, best.tp, dir, o), { point: best.tp, dist: best.d, enemy: null, dir, melee: !0, blocked: !0 });
         let dm = bk ? Math.max(o, l.hp + 1) : o,
-          f = l.damage(dm, best.tp, dir, part) === !0,
+          f = l.damage(dm, best.tp, dir, part, void 0, { melee: o, behind: bk }) === !0,
           h = {
             point: best.tp,
             normal: dir.clone().negate(),
@@ -505,8 +505,8 @@ function ey(n) {
           };
         return (
           n.events.emit("impact", h),
-          n.events.emit("player:hitEnemy", { enemy: l, part, killed: f, weak: !1, melee: !0, takedown: bk }),
-          { ...h, takedown: bk }
+          n.events.emit("player:hitEnemy", { enemy: l, part, killed: f, weak: !1, melee: !0, takedown: bk && f }),
+          { ...h, takedown: bk && f }
         );
       },
       enemyShot(i, s, { damage: o = 6, range: r = 200, src: sr = "enemy" } = {}) {

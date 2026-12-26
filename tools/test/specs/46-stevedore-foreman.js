@@ -1,0 +1,442 @@
+const assert = require("assert/strict");
+const { openGame } = require("../harness");
+const { island, installIsland, installFight } = require("./43-stevedore-fight");
+
+const SEEDS = ["11", "202", "3003"];
+
+function installForeman() {
+  const G = __G;
+  const P = G.player;
+  const V = S.V;
+  for (const name of ["enemy:armor", "enemy:battery", "enemy:killed", "enemy:repair", "enemy:hit"])
+    G.events.on(name, (ev) => S.log.push({ name, t: G.time.t, id: ev.enemy.id, part: ev.part }));
+  S.of = (name, e) => S.log.filter((l) => l.name === name && (!e || l.id === e.id));
+  S.big = (x, z, more = {}) => S.rifle(x, z, { role: "foreman", ...more });
+  S.way = (e, degrees) => {
+    const a = e.yaw + (degrees * Math.PI) / 180;
+    return new V(-Math.sin(a), 0, -Math.cos(a));
+  };
+  S.lost = (e, hit) => {
+    e.hp = 5000;
+    hit();
+    return +(5000 - e.hp).toFixed(2);
+  };
+  S.from = (e, degrees, amount = 100, part = "body", cause) => S.lost(e, () => e.damage(amount, e.pos.clone().setY(e.pos.y + 1.2), S.way(e, degrees), part, cause));
+  S.off = (e) => {
+    const a = Math.atan2(P.pos.x - e.pos.x, P.pos.z - e.pos.z) - e.yaw;
+    return (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180) / Math.PI;
+  };
+  S.gap = (e) => Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z);
+  S.alive = () => void (P.health = P.maxHealth);
+}
+
+async function open(browser, params) {
+  const opened = await island(browser, params);
+  await opened.page.evaluate(installFight);
+  await opened.page.evaluate(installForeman);
+  return opened;
+}
+
+async function close({ page, errors }) {
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function hasItsNumbers({ page }) {
+  const got = await page.evaluate(() => __G.enemies.TUNE.stevedore.foreman);
+  const wanted = { hp: 320, shotDamage: 6, burst: 14, burstGap: 0.09, telegraph: 0.7, cooldown: [2.2, 3.2], walkSpeed: 1.6, turnRate: 1.4, range: [4, 26], front: 0.3, battery: 3 };
+  for (const [key, value] of Object.entries(wanted)) assert.deepEqual(got[key], value, key);
+}
+
+async function armoursByDirection({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const V = S.V;
+    S.clear();
+    S.stand();
+    const e = S.put(6, { role: "foreman" });
+    T.sim(30, 1 / 60);
+    const out = {
+      front: S.from(e, 0),
+      frontHead: S.from(e, 0, 100, "weak"),
+      frontPack: S.from(e, 0, 100, "battery"),
+      frontEdge: [S.from(e, 59), S.from(e, -59), S.from(e, 61), S.from(e, -61)],
+      side: [S.from(e, 90), S.from(e, -90), S.from(e, 90, 100, "battery")],
+      back: [S.from(e, 180, 100, "battery"), S.from(e, 180), S.from(e, 180, 100, "leg"), S.from(e, 180, 100, "arm")],
+      backEdge: [S.from(e, 121, 100, "battery"), S.from(e, -121, 100, "battery"), S.from(e, 119, 100, "battery")],
+      above: S.lost(e, () => e.damage(100, e.pos.clone(), new V(0, 1, 0), "body")),
+    };
+    const dir = S.way(e, 0);
+    const found = () => ({ enemy: e, point: e.pos.clone().setY(e.pos.y + 1.2), part: "body", dist: 6 });
+    out.bolt = S.lost(e, () => G.combat.hitEnemy(found(), dir, { damage: 260, throughShield: true }));
+    out.bullet = S.lost(e, () => G.combat.hitEnemy(found(), dir, { damage: 260 }));
+    const blast = (side) => S.lost(e, () => G.combat.explode(e.pos.clone().addScaledVector(S.way(e, 0), -1.5 * side).setY(e.pos.y + 0.3), 5, 100, "frag"));
+    out.blast = [blast(1), blast(-1)];
+    const shoot = (height) => S.lost(e, () => G.combat.playerShot(G.player.eye.clone(), e.pos.clone().setY(e.pos.y + height).sub(G.player.eye).normalize(), { damage: 26 }));
+    out.shotFront = shoot(1.35);
+    e.yaw += Math.PI;
+    T.sim(30, 1 / 60);
+    out.shotBack = shoot(1.35);
+    out.shotHead = shoot(e.body.bones.head.getWorldPosition(new V()).y - e.pos.y + 0.15);
+    out.parts = [...new Set(S.of("enemy:hit", e).map((l) => l.part))].sort();
+    return out;
+  });
+  assert.equal(got.front, 30);
+  assert.equal(got.frontHead, 30, "a head hit goes through the front armour");
+  assert.equal(got.frontPack, 30, "the pack counts from the front");
+  assert.deepEqual(got.frontEdge, [30, 30, 100, 100]);
+  assert.deepEqual(got.side, [100, 100, 100]);
+  assert.deepEqual(got.back, [300, 100, 100, 100]);
+  assert.deepEqual(got.backEdge, [300, 300, 100]);
+  assert.equal(got.above, 100);
+  assert.deepEqual([got.bolt, got.bullet], [260, 78], "through the front");
+  const [front, back] = got.blast;
+  assert.ok(back > 20 && Math.abs(front - back * 0.3) < 0.5, `a blast costs ${front} from the front and ${back} from behind`);
+  assert.equal(got.shotFront, 7.8);
+  assert.equal(got.shotBack, 78, "a bullet in the pack");
+  assert.equal(got.shotHead, 57.2, "a head hit from behind");
+  assert.ok(got.parts.includes("battery") && got.parts.includes("weak"), `${got.parts}`);
+  notes.push("front 30%, side whole, pack from behind three times, the bolt ignores the front");
+}
+
+async function takesThreeHitsFromAMelee({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const taken = [];
+    G.events.on("player:hitEnemy", (ev) => ev.melee && taken.push(!!ev.takedown));
+    const stab = (turn, more = {}) => {
+      S.clear();
+      S.stand();
+      const e = S.put(1.4, { role: "foreman", passive: false, yaw: S.spot.yaw + turn });
+      T.sim(2, 1 / 60);
+      e.mode = more.mode || "patrol";
+      more.hp && (e.hp = more.hp);
+      const hp = e.hp;
+      const flat = S.chest(e).sub(P.eye).setY(0).normalize();
+      const hit = G.combat.playerMelee(P.eye.clone(), flat, { damage: 75 });
+      return { lost: +(hp - e.hp).toFixed(2), alive: e.alive, takedown: !!hit.takedown, fallen: e.fallen };
+    };
+    const out = {
+      front: stab(0),
+      side: stab(Math.PI / 2),
+      unaware: stab(Math.PI),
+      aware: stab(Math.PI, { mode: "engage" }),
+      weak: stab(Math.PI, { hp: 200 }),
+    };
+    S.clear();
+    out.stats = taken;
+    return out;
+  });
+  assert.deepEqual([got.front.lost, got.front.alive], [22.5, true]);
+  assert.deepEqual([got.side.lost, got.side.alive], [75, true]);
+  for (const key of ["unaware", "aware"]) assert.deepEqual(got[key], { lost: 225, alive: true, takedown: false, fallen: null }, key);
+  assert.deepEqual(got.weak, { lost: 225, alive: false, takedown: true, fallen: null });
+  assert.deepEqual(got.stats, [false, false, false, false, true]);
+  notes.push("a knife from behind costs 225, not its life, also while unaware");
+}
+
+async function survivesAQuietTakedown(browser) {
+  const opened = await openGame(browser, { params: { step: "1" }, viewport: { width: 480, height: 270 } });
+  await opened.page.evaluate(installIsland);
+  await opened.page.evaluate(installFight);
+  const got = await opened.page.evaluate(async () => {
+    const G = __G;
+    const P = G.player;
+    await T.start("first-light", { quiet: true });
+    T.sim(5, 1 / 60);
+    T.god();
+    S.clear();
+    S.findSpot();
+    SLStealth.begin(true);
+    S.stand();
+    S.run(2);
+    const e = S.put(1.4, { role: "foreman", yaw: S.spot.yaw + Math.PI });
+    e.passive = false;
+    T.sim(2, 1 / 60);
+    const quiet = SLStealth.quiet;
+    const mode = e.mode;
+    const flat = S.chest(e).sub(P.eye).setY(0).normalize();
+    const hit = G.combat.playerMelee(P.eye.clone(), flat, { damage: 75 });
+    return { quiet, mode, lost: 320 - e.hp, alive: e.alive, takedown: !!(hit && hit.takedown) };
+  });
+  assert.deepEqual(got, { quiet: true, mode: "patrol", lost: 225, alive: true, takedown: false });
+  await close(opened);
+}
+
+async function keepsItsLimbsAndStaysDown({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    S.begin(-13, -20);
+    const op = SLOperations.current;
+    const mods = op.mods;
+    op.mods = { roles: { foreman: 1, mechanic: 0 } };
+    const e = S.big(-13, -8);
+    const m = S.rifle(-13, -4, { role: "mechanic" });
+    S.from(e, 90, 500, "arm");
+    S.from(e, 90, 500, "leg");
+    const out = { limbs: [!!e.armOff, !!e.legOff], whileAlive: SLStevedores.assignRole({}).role };
+    e.damage(1e4, e.pos.clone(), S.way(e, 180), "battery");
+    out.dead = [e.alive, e.fallen, e.beyondRepair, G.enemies.debug.wrecks.includes(e)];
+    out.after = SLStevedores.assignRole({}).role;
+    S.run(8);
+    out.repairs = [S.of("enemy:repair").length, e.alive, m.alive];
+    op.mods = mods;
+    return out;
+  });
+  assert.deepEqual(got.limbs, [false, false]);
+  assert.deepEqual(got.dead, [false, null, true, true]);
+  assert.deepEqual([got.whileAlive, got.after], ["rifleman", "foreman"]);
+  assert.deepEqual(got.repairs, [0, false, true]);
+  notes.push("its limbs hold and nobody repairs it");
+}
+
+async function turnsSlowly({ page }, notes, seed = "") {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const out = { rounds: [], fastest: 0 };
+    for (const side of [1, -1]) {
+      S.begin(-10, -20);
+      const e = S.big(-13, -20);
+      S.engage(e);
+      S.run(4, S.alive);
+      const start = S.off(e);
+      let angle = Math.atan2(P.pos.x - e.pos.x, P.pos.z - e.pos.z);
+      let yaw = e.yaw;
+      let took = null;
+      const began = G.time.t;
+      S.run(8, () => {
+        S.alive();
+        angle += side * (3.8 / 3) * S.dt;
+        P.pos.set(e.pos.x + Math.sin(angle) * 3, P.pos.y, e.pos.z + Math.cos(angle) * 3);
+        P.vel.set(0, 0, 0);
+        out.fastest = Math.max(out.fastest, Math.abs(Math.atan2(Math.sin(e.yaw - yaw), Math.cos(e.yaw - yaw))) / S.dt);
+        yaw = e.yaw;
+        if (S.off(e) >= 120) took = G.time.t - began;
+        return took !== null;
+      });
+      const back = G.time.t;
+      let faced = null;
+      S.run(8, () => {
+        S.alive();
+        if (S.off(e) < 60) faced = G.time.t - back;
+        return faced !== null;
+      });
+      out.rounds.push({ start, took, faced });
+    }
+    return out;
+  });
+  for (const { start, took, faced } of got.rounds) {
+    assert.ok(start < 10, `seed ${seed}: it does not face the player, ${start} degrees off`);
+    assert.ok(took !== null && took <= 4, `seed ${seed}: circling gets behind it after ${took} s`);
+    assert.ok(faced !== null && faced >= 1, `seed ${seed}: it turns back in ${faced} s`);
+  }
+  assert.ok(got.fastest <= 1.41, `seed ${seed}: it turns at ${got.fastest.toFixed(2)} rad/s`);
+  notes.push(`seed ${seed || "default"}: circling at 3 m gets behind it in ${got.rounds.map((r) => r.took?.toFixed(1)).join(" and ")} s`);
+}
+
+async function walksAtThePlayer({ page }, notes, seed = "") {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    S.begin(-13, -20);
+    const e = S.big(7, -20);
+    S.engage(e);
+    e.pos.copy(S.ground(7, -20));
+    e.path = null;
+    const out = { from: S.gap(e), fastest: 0, covered: 0, flanked: 0 };
+    S.run(40, () => {
+      S.alive();
+      out.fastest = Math.max(out.fastest, e.speed);
+      (e.hasPost || e.hasRefuge || e.es === "cover" || e.duck) && out.covered++;
+      SLStevedores.flanker === e && out.flanked++;
+    });
+    out.to = S.gap(e);
+    return out;
+  });
+  assert.ok(got.from > 15, `seed ${seed}: it starts ${got.from} m away`);
+  assert.ok(got.to <= 4.4 && got.to >= 3, `seed ${seed}: it ends ${got.to.toFixed(1)} m from the player`);
+  assert.ok(got.fastest > 1.4 && got.fastest <= 1.65, `seed ${seed}: it walks at ${got.fastest.toFixed(2)}`);
+  assert.deepEqual([got.covered, got.flanked], [0, 0]);
+  notes.push(`seed ${seed || "default"}: walks from ${got.from.toFixed(0)} to ${got.to.toFixed(1)} m, never in cover`);
+}
+
+async function firesLongBursts({ page }, notes, seed = "") {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    S.begin(-13, -20);
+    G.player.invulnerable = false;
+    const e = S.big(-4, -20);
+    S.run(30, S.alive);
+    G.player.invulnerable = true;
+    return S.log.filter((l) => (l.id === e.id && /enemy:(telegraph|fire)/.test(l.name)) || (l.name === "player:hit" && l.src === "stevedore"));
+  });
+  const bursts = [];
+  for (const l of got) {
+    if (l.name === "enemy:telegraph") bursts.push({ warned: l.t, time: l.time, shots: [] });
+    if (l.name === "enemy:fire") bursts[bursts.length - 1].shots.push(l.t);
+  }
+  const fired = bursts.filter((b) => b.shots.length);
+  assert.ok(fired.length >= 3, `seed ${seed}: ${fired.length} bursts`);
+  for (const { warned, time, shots } of fired) {
+    assert.equal(time, 0.7);
+    assert.ok(shots[0] - warned >= 0.65 && shots[0] - warned <= 0.8, `seed ${seed}: it fires ${shots[0] - warned} s after the warning`);
+    assert.ok(shots.length <= 14);
+  }
+  assert.equal(Math.max(...fired.map((b) => b.shots.length)), 14);
+  const hits = got.filter((l) => l.name === "player:hit");
+  assert.ok(hits.length && hits.every((l) => l.amount === 6), `seed ${seed}: hits ${hits.map((l) => l.amount)}`);
+  notes.push(`seed ${seed || "default"}: ${fired.length} bursts of up to 14, ${hits.length} hits of 6`);
+}
+
+async function stopsWhenStunnedOrFlanked({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const out = {};
+    const shots = (e) => S.of("enemy:fire", e).length;
+    const firing = () => {
+      S.begin(-13, -20);
+      const e = S.big(-4, -20);
+      S.run(20, () => (S.alive(), shots(e) >= 2));
+      return e;
+    };
+    let e = firing();
+    let at = shots(e);
+    const stunned = G.enemies.stun(e, 2);
+    S.run(1.8, S.alive);
+    out.stun = [at >= 2, stunned, shots(e) - at, S.firing(e)];
+    e = firing();
+    at = shots(e);
+    P.pos.set(e.pos.x - (P.pos.x - e.pos.x), P.pos.y, e.pos.z - (P.pos.z - e.pos.z));
+    S.run(1, S.alive);
+    out.behind = [at >= 2, shots(e) - at, S.firing(e)];
+    S.begin(-13, -20);
+    const others = [-22, -18, -8].map((x) => S.rifle(x, -8, { passive: true }));
+    others.forEach((o) => (o.es = "burst"));
+    e = S.big(-4, -20);
+    S.run(6, S.alive);
+    const held = S.of("enemy:telegraph", e).length;
+    others.forEach((o) => (o.es = "move"));
+    S.run(6, S.alive);
+    out.turns = [held, S.of("enemy:telegraph", e).length > 0];
+    return out;
+  });
+  assert.deepEqual(got.stun, [true, true, 0, false]);
+  assert.deepEqual(got.behind, [true, 0, false], "it keeps firing at a player behind it");
+  assert.deepEqual(got.turns, [0, true], "a fourth gun at once");
+  notes.push("a stun or getting behind it stops the burst; it waits for a free gun");
+}
+
+async function showsWhatItTakes({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    S.clear();
+    S.stand();
+    const e = S.put(6, { role: "foreman" });
+    T.sim(30, 1 / 60);
+    let sparks = 0;
+    const real = G.fx.sparks;
+    G.fx.sparks = (...args) => {
+      args[2] > 0 && sparks++;
+      return real.apply(G.fx, args);
+    };
+    const light = () => Math.max(e.lens.color.r, e.lens.color.g, e.lens.color.b);
+    const counted = (hit) => {
+      T.sim(30, 1 / 60);
+      S.log.length = 0;
+      sparks = 0;
+      hit();
+      return [S.of("enemy:armor").length, S.of("enemy:battery").length, sparks > 0];
+    };
+    const out = {
+      front: counted(() => S.from(e, 0, 10)),
+      many: counted(() => {
+        for (let i = 0; i < 10; i++) S.from(e, 0, 1);
+      }),
+      side: counted(() => S.from(e, 90, 10)),
+      bolt: counted(() => G.combat.hitEnemy({ enemy: e, point: e.pos.clone(), part: "body", dist: 6 }, S.way(e, 0), { damage: 10, throughShield: true })),
+    };
+    T.sim(30, 1 / 60);
+    const before = light();
+    out.pack = counted(() => S.from(e, 180, 10, "battery"));
+    out.flare = light() / before;
+    T.sim(30, 1 / 60);
+    out.settles = Math.abs(light() - before) < 0.01;
+    G.fx.sparks = real;
+    return out;
+  });
+  assert.deepEqual(got.front, [1, 0, true], "no sparks off the front armour");
+  assert.equal(got.many[0], 1, "one clank for hits in the same instant");
+  assert.equal(got.side[0] + got.side[1], 0);
+  assert.equal(got.bolt[0], 0);
+  assert.deepEqual(got.pack, [0, 1, true], "the battery does not react");
+  assert.ok(got.flare >= 2, `the lights flare ${got.flare} times`);
+  assert.ok(got.settles, "the lights stay flared");
+  notes.push("front hits throw sparks, a battery hit flares its lights");
+}
+
+async function cannotBeWaitedOutOfReach({ page }, notes, seed = "") {
+  const got = await page.evaluate(() => {
+    S.begin(24, -21.6, 9);
+    const e = S.big(38, -2);
+    S.run(30, S.alive);
+    let walked = 0;
+    const last = e.pos.clone();
+    S.run(15, () => {
+      S.alive();
+      walked += Math.hypot(e.pos.x - last.x, e.pos.z - last.z);
+      last.copy(e.pos);
+    });
+    return { shots: S.of("enemy:fire", e).length, walked, height: __G.player.pos.y };
+  });
+  assert.ok(got.height > 6, "the player is not up there");
+  assert.ok(got.shots >= 14, `seed ${seed}: ${got.shots} shots at a player on the headland`);
+  assert.ok(got.walked < 4, `seed ${seed}: it wanders ${got.walked.toFixed(1)} m in 15 s`);
+  notes.push(`seed ${seed || "default"}: fires at the headland from the ground, ${got.shots} shots`);
+}
+
+async function isHeard(browser) {
+  const opened = await open(browser, { noaudio: "" });
+  const got = await opened.page.evaluate(() => {
+    const asked = { impact_metal: 0, robot_repair: 0, robot_fire: 0, robot_warn: 0 };
+    for (const name of Object.keys(asked)) {
+      const sound = Ir[name];
+      Object.defineProperty(Ir, name, { get: () => (asked[name]++, sound), configurable: true });
+    }
+    S.clear();
+    S.stand();
+    const e = S.put(6, { role: "foreman" });
+    T.sim(30, 1 / 60);
+    const out = {};
+    for (const [name, degrees, part, sound] of [["front", 0, "body", "impact_metal"], ["pack", 180, "battery", "robot_repair"]]) {
+      T.sim(30, 1 / 60);
+      const before = asked[sound];
+      S.from(e, degrees, 10, part);
+      out[name] = asked[sound] - before;
+    }
+    return out;
+  });
+  assert.ok(got.front > 0, "the armour makes no sound");
+  assert.ok(got.pack > 0, "the battery makes no sound");
+  await close(opened);
+}
+
+module.exports = {
+  name: "stevedore-foreman",
+  async run(browser) {
+    const notes = [];
+    const opened = await open(browser);
+    for (const test of [hasItsNumbers, armoursByDirection, takesThreeHitsFromAMelee, keepsItsLimbsAndStaysDown, turnsSlowly, walksAtThePlayer, firesLongBursts, stopsWhenStunnedOrFlanked, showsWhatItTakes, cannotBeWaitedOutOfReach])
+      await test(opened, notes);
+    await close(opened);
+    for (const eseed of SEEDS) {
+      const seeded = await open(browser, { eseed });
+      for (const test of [turnsSlowly, walksAtThePlayer, firesLongBursts, cannotBeWaitedOutOfReach]) await test(seeded, notes, eseed);
+      await close(seeded);
+    }
+    await survivesAQuietTakedown(browser);
+    await isHeard(browser);
+    return notes;
+  },
+};

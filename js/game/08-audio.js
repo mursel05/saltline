@@ -1,5 +1,5 @@
 const VOICES = {
-  stevedore: { fire: "robot_fire", step: "robot_step", telegraph: "robot_warn", melee: "robot_punch", killed: "robot_fall", repair: "robot_repair", repaired: "robot_up" },
+  stevedore: { fire: "robot_fire", step: "robot_step", telegraph: "robot_warn", melee: "robot_punch", killed: "robot_fall", repair: "robot_repair", repaired: "robot_up", armor: "impact_metal", battery: "robot_repair" },
 };
 var aE = {
     metal: "impact_metal",
@@ -599,6 +599,7 @@ function uE(n, e, t) {
     }
   }
   const voiceOf = (type, event, shared) => VOICES[type]?.[event] || shared;
+  const heft = (enemy) => (enemy?.role === "foreman" ? 0.7 : 1);
   let Sn = new Map(),
     bi = 0;
   function oi(ie) {
@@ -874,6 +875,12 @@ function uE(n, e, t) {
     Fe("enemy:repaired", (ie) => {
       (oi(ie.enemy), ke(voiceOf(ie.type, "repaired", "alert"), { pos: Kt(ie.pos), gain: 1, jitter: 0.03 }));
     }),
+    Fe("enemy:armor", (ie) => {
+      ke(voiceOf(ie.type, "armor", "impact_metal"), { pos: Kt(ie.pos), gain: 1, pitch: 0.5, jitter: 0.05 });
+    }),
+    Fe("enemy:battery", (ie) => {
+      ke(voiceOf(ie.type, "battery", "impact_metal"), { pos: Kt(ie.pos), gain: 1, pitch: 0.6, jitter: 0.08 });
+    }),
     Fe("enemy:alert", (ie) => {
       me = Math.max(me, 0.6);
       let ae = e.currentTime;
@@ -885,7 +892,7 @@ function uE(n, e, t) {
     Fe("enemy:fire", (ie) => {
       let ae = ie.type || (ie.enemy && ie.enemy.type),
         pe = Kt(ie.pos) || (ie.enemy && Kt(ie.enemy.pos));
-      (ke(voiceOf(ae, "fire", SLKinds[ae]?.ground ? "hound_fire" : "gull_fire"), { pos: pe, gain: 1, jitter: 0.04 }),
+      (ke(voiceOf(ae, "fire", SLKinds[ae]?.ground ? "hound_fire" : "gull_fire"), { pos: pe, gain: 1, pitch: heft(ie.enemy), jitter: 0.04 }),
         (me = Math.min(1, Math.max(me, 0.6) + 0.05)));
     }),
     Fe("enemy:step", (ie) => {
@@ -895,7 +902,7 @@ function uE(n, e, t) {
         return;
       }
       ie.type !== "gull" &&
-        ke(voiceOf(ie.type, "step", "hound_step"), { pos: Kt(ie.pos), gain: ti(0.6 + (+ie.speed || 2) * 0.1, 0.6, 1), jitter: 0.06 });
+        ke(voiceOf(ie.type, "step", "hound_step"), { pos: Kt(ie.pos), gain: ti(0.6 + (+ie.speed || 2) * 0.1, 0.6, 1), pitch: heft(ie.enemy), jitter: 0.06 });
     }),
     Fe("enemy:telegraph", (ie) => {
       let ae = ie.enemy || {},
