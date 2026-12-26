@@ -1613,6 +1613,7 @@ async function wreckStays(page, notes) {
     const memory = [];
     for (let i = 0; i < 4; i++) {
       fall(0, 1);
+      SLPickups.clear();
       await settle();
       enemies.clear();
       await settle();
