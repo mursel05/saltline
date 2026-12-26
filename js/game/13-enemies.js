@@ -2215,6 +2215,7 @@ async function W5(n) {
       list: t,
       TUNE: Bi,
       stun(k, C) {
+        if (k.isBoss && k.alive && k.stun) return k.stun();
         if (k.isBoss || !k.alive || k.passive || k.stunned || f.t < k.stunSafe) return !1;
         ((k.stunned = !0), (k.stunT = C), (k.stunSparkT = 0), (k.stunRoll = k.rig.group.rotation.z));
         (f.releaseToken(k), (k.los = !1), (k.seeT = 0), (k.flare = 0), (k.cool = Math.max(k.cool, 0.6)));

@@ -116,6 +116,8 @@ var aE = {
     "halyard",
     "foghorn",
     "container_bang",
+    "heron_horn",
+    "gate_alarm",
   ];
 function Sz() {
   let n = () => {},

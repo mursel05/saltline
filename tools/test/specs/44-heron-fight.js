@@ -1,0 +1,606 @@
+const assert = require("assert/strict");
+const { openGame } = require("../harness");
+const parts = require("./42-boss-parts");
+
+const OPEN = [-0.87, 0.49];
+const BEHIND = [31.6, 23.2];
+const near = (value, wanted, by) => Math.abs(value - wanted) <= by;
+
+function helpers() {
+  const { THREE, enemies, physics, player, events, audio, game } = __G;
+  const never = 1e9;
+  const sounds = [];
+  const hits = [];
+  const play = audio.play;
+  audio.play = function (name, ...rest) {
+    sounds.push({ name, t: F.t });
+    return play.call(this, name, ...rest);
+  };
+  events.on("player:hit", (e) => hits.push({ amount: e.amount, t: F.t }));
+  const railSpeed = SLHeron.SPEC.railSpeed;
+  const F = {
+    t: 0,
+    sounds,
+    hits,
+    boss: null,
+    V: (...a) => new THREE.Vector3(...a),
+    fight({ difficulty = "hard", rails = false } = {}) {
+      enemies.clear();
+      game.difficulty = difficulty;
+      SLHeron.SPEC.railSpeed = rails ? railSpeed : 0;
+      F.stand(29.7, 16.7);
+      const boss = (F.boss = SLBosses.spawn("heron", [38, 12]));
+      F.quiet();
+      F.run(2);
+      F.forget();
+      return boss;
+    },
+    quiet: () => Object.assign(F.boss.wait, { sweep: never, throw: never, call: never }),
+    forget() {
+      sounds.length = hits.length = 0;
+    },
+    stand(x, z) {
+      T.place(x, physics.groundHeight(x, z, 1), z);
+      player.invulnerable = false;
+      __G.weapon.enabled = true;
+    },
+    away(d) {
+      const { x, z } = F.boss.pos;
+      F.stand(x - 0.87 * d, z + 0.49 * d);
+    },
+    step() {
+      T.sim(1, 1 / 60);
+      F.t += 1 / 60;
+    },
+    run(seconds, each) {
+      for (let i = 0; i < Math.round(seconds * 60); i++) {
+        F.step();
+        if (each && each() === false) return false;
+      }
+      return true;
+    },
+    until(test, most = 10) {
+      const from = F.t;
+      while (F.t - from < most) {
+        if (test()) return F.t - from;
+        F.step();
+      }
+      return null;
+    },
+    lose(...list) {
+      for (const i of list) F.boss.damage(F.boss.maxHp / 4, F.boss.pos.clone(), F.V(0, 0, -1), `joint${i}`);
+    },
+    open() {
+      F.lose(0, 1);
+      return F.until(() => F.part("core").open);
+    },
+    part: (name) => F.boss.hitParts().find((p) => p.part === name),
+    named: (name) => {
+      let found = null;
+      __G.scene.traverse((o) => o.name === name && (found = o));
+      return found;
+    },
+    at: (name) => sounds.filter((s) => s.name === name).map((s) => s.t),
+    helpers: () => enemies.list.filter((e) => e.alive && !e.isBoss),
+    left() {
+      const root = __G.scene.getObjectByName("bosses");
+      return { boxes: physics.boxes.length, routes: physics.routeBlocks.length, models: root.children.length, enemies: enemies.list.length, bars: document.querySelectorAll(".sl-bar.boss").length };
+    },
+  };
+  window.F = F;
+}
+
+async function health(page, notes) {
+  const r = await page.evaluate(() =>
+    ["hard", "standard", "brutal"].map((difficulty) => {
+      const boss = F.fight({ difficulty });
+      const start = boss.hp;
+      let dealt = 0;
+      const wear = (name) => {
+        for (let i = 0; i < 1000 && boss.alive && F.part(name); i++) {
+          boss.damage(10, boss.pos.clone(), F.V(0, 0, -1), name);
+          dealt += 10;
+        }
+      };
+      boss.damage(500, boss.pos.clone(), F.V(0, 0, -1), "core");
+      const early = start - boss.hp;
+      wear("joint0");
+      const half = boss.hp;
+      wear("joint1");
+      F.until(() => F.part("core").open);
+      wear("core");
+      return { start, max: boss.maxHp, early, half, dealt, alive: boss.alive };
+    }),
+  );
+  for (const [i, total] of [2600, 2080, 3380].entries()) {
+    assert.equal(r[i].start, total);
+    assert.equal(r[i].max, total);
+    assert.equal(r[i].early, 0, "the closed core loses health");
+    assert.equal(r[i].half, total * 0.75, "a joint is not a quarter of the health");
+    assert.ok(near(r[i].dealt, total, 25), `it takes ${r[i].dealt} damage`);
+    assert.equal(r[i].alive, false);
+  }
+  notes.push("2600, 2080 and 3380 damage kill it");
+}
+
+async function sweep(page, notes) {
+  const r = await page.evaluate(([bx, bz]) => {
+    const swing = (setup, difficulty) => {
+      const boss = F.fight({ difficulty });
+      setup(boss);
+      F.forget();
+      boss.wait.sweep = 0;
+      let turned = null;
+      let low = 99;
+      F.run(4.5, () => {
+        if (boss.state === "sweep") {
+          turned ??= F.t;
+          low = Math.min(low, boss.hookAt.y);
+        }
+      });
+      const { x, z } = __G.player.pos;
+      return { horn: F.at("heron_horn"), turned, low, hits: F.hits.slice(), at: [x, z] };
+    };
+    const out = { open: swing(() => F.away(13.5)), brutal: swing(() => F.away(9), "brutal"), cover: swing(() => F.stand(bx, bz)) };
+    out.reach = [[], [0], [0, 1]].map((lost) =>
+      [-0.4, 0.8].map((more) =>
+        swing((boss) => {
+          F.lose(...lost);
+          lost.length === 2 && F.until(() => F.part("core").open);
+          F.away([14, 10, 6][lost.length] + more);
+        }).hits.length,
+      ),
+    );
+    const walls = [];
+    let start = null;
+    for (let i = 0; i < 4; i++) {
+      const { physics, player } = __G;
+      let boxes = [];
+      const s = swing(() => {
+        F.away(9);
+        const { x, z } = player.pos;
+        boxes = [
+          physics.addBox([x - 0.7, 0, z - 1.6], [x + 0.7, 3, z - 1.3]),
+          physics.addBox([x - 0.7, 0, z + 1.3], [x + 0.7, 3, z + 1.6]),
+        ];
+        start = [x, z];
+      });
+      walls.push([s.hits.length, s.at[1] - start[1]]);
+      boxes.forEach((b) => physics.removeBox(b));
+    }
+    out.walls = walls;
+    return out;
+  }, BEHIND);
+  assert.equal(r.open.horn.length, 1, "no horn");
+  assert.ok(r.open.turned - r.open.horn[0] >= 1, `the arm moves ${(r.open.turned - r.open.horn[0]).toFixed(2)} s after the horn`);
+  assert.deepEqual(r.open.hits.map((h) => h.amount), [45], "the swing does not hurt once for 45");
+  assert.ok(r.open.low < 2, `the hook passes ${r.open.low.toFixed(1)} m high`);
+  assert.deepEqual(r.brutal.hits.map((h) => h.amount), [54]);
+  assert.deepEqual(r.cover.hits, [], "the swing hurts through a container");
+  assert.equal(r.cover.horn.length, 1, "it never swung at the container");
+  assert.deepEqual(r.reach, [[1, 0], [1, 0], [1, 0]], "the reach is not 14, 10 and 6 m");
+  for (const [count, along] of r.walls) {
+    assert.equal(count, 1);
+    assert.ok(Math.abs(along) < 1.4, `thrown through a wall: ${along}`);
+  }
+  assert.ok(Math.hypot(...r.open.at.map((v, i) => v - [38 - 0.87 * 13.5, 12 + 0.49 * 13.5][i])) > 1, "the player is not thrown back");
+  notes.push(`horn ${(r.open.turned - r.open.horn[0]).toFixed(1)} s before the swing, hook ${r.open.low.toFixed(1)} m high at 13.5 m, one hit of 45, none behind a container, reach 14/10/6`);
+}
+
+async function yard(page, notes) {
+  const r = await page.evaluate(() => {
+    const boss = F.fight();
+    const out = [];
+    for (let a = 0; a < 48; a++)
+      for (const d of [6, 9, 12]) {
+        const [x, z] = [38 + Math.sin((a * Math.PI) / 24) * d, 12 + Math.cos((a * Math.PI) / 24) * d];
+        if (!__G.physics.nav.isWalkable(x, z) || SLFulmar.ROOMS.some((b) => Math.abs(b.x - x) < b.w / 2 + 1 && Math.abs(b.z - z) < b.d / 2 + 1)) continue;
+        F.stand(x, z);
+        F.forget();
+        if (boss.covered()) continue;
+        boss.wait.sweep = 0;
+        F.run(0.1);
+        F.until(() => boss.state === "idle", 6);
+        out.push([Math.round(x), Math.round(z), F.hits.length]);
+        F.quiet();
+      }
+    return out;
+  });
+  const east = r.filter(([x]) => x > 42).length;
+  assert.ok(east > 4, `the forklift under the crane covers the east side: ${east} open spots`);
+  const missed = r.filter(([, , hits]) => !hits);
+  assert.ok(r.length > 25, `only ${r.length} open spots`);
+  assert.ok(missed.length <= r.length * 0.2, `the swing misses ${missed.length} of ${r.length} open spots: ${JSON.stringify(missed)}`);
+  notes.push(`a swing reaches ${r.length - missed.length} of ${r.length} open spots in the yard`);
+}
+
+async function thrown(page, notes) {
+  const r = await page.evaluate(() => {
+    const drop = (aside, difficulty) => {
+      const boss = F.fight({ difficulty });
+      boss.wait.throw = 0;
+      F.until(() => F.named("heron-ring")?.visible);
+      const from = F.t;
+      const ring = F.named("heron-ring");
+      const at = ring.position.clone();
+      const off = Math.hypot(at.x - __G.player.pos.x, at.z - __G.player.pos.z);
+      F.stand(at.x - aside, at.z);
+      F.forget();
+      let flew = 0;
+      F.until(() => {
+        F.named("heron-flying").visible && flew++;
+        return !ring.visible;
+      }, 4);
+      const down = F.t - from;
+      F.run(1.5);
+      return { off, down, flew, hits: F.hits.map((h) => ({ ...h, t: h.t - from })), gone: !F.named("heron-flying").visible };
+    };
+    return { middle: drop(0), edge: drop(3), outside: drop(3.4), standard: drop(0, "standard") };
+  });
+  assert.ok(r.middle.off < 0.1, "the ring is not where the player stands");
+  assert.deepEqual(r.middle.hits.map((h) => h.amount), [60]);
+  assert.ok(near(r.middle.hits[0].t, 1.6, 0.05), `${r.middle.hits[0].t} s between ring and impact`);
+  assert.deepEqual(r.edge.hits.map((h) => h.amount), [60], "no damage inside the ring");
+  assert.deepEqual(r.outside.hits, [], "damage outside the ring");
+  assert.deepEqual(r.standard.hits.map((h) => h.amount), [48]);
+  for (const one of Object.values(r)) assert.ok(one.flew > 20 && one.gone, "the container does not fly or stays in the yard");
+  notes.push(`the container lands ${r.middle.hits[0].t.toFixed(2)} s after the ring: 60 inside, nothing outside`);
+}
+
+async function core(page, notes) {
+  const r = await page.evaluate(() => {
+    const { combat } = __G;
+    const boss = F.fight();
+    const shoot = (name) => {
+      const { center } = F.part(name);
+      const { x, z } = boss.pos;
+      const out = center.clone().sub(F.V(x, center.y, z)).setY(0).normalize();
+      const eye = F.V(x, 1.62, z).addScaledVector(out, 12);
+      const before = boss.hp;
+      const hit = combat.playerShot(eye, center.clone().sub(eye).normalize(), { damage: 20 });
+      return [hit && hit.part, before - boss.hp];
+    };
+    const closed = shoot("core");
+    const time = F.open();
+    const joints = boss.hitParts().map((p) => p.part);
+    const open = [];
+    for (let i = 0; i < 6; i++) {
+      F.run(0.5);
+      open.push(shoot("core"));
+    }
+    return { closed, time, joints, open };
+  });
+  assert.deepEqual(r.closed, ["shield", 0], "the core can be hurt in phase 1");
+  assert.ok(r.time !== null && r.time <= 3, `the front opens after ${r.time} s`);
+  assert.deepEqual(r.joints, ["core"], "a lost joint can still be hit");
+  for (const one of r.open) assert.deepEqual(one, ["core", 20], "the open core cannot be hit from 12 m");
+  notes.push(`the front opens ${r.time.toFixed(1)} s after the second joint and the core is hit from 12 m`);
+}
+
+async function weapons(page, notes) {
+  const r = await page.evaluate(() => {
+    const { combat } = __G;
+    const out = {};
+    for (const part of ["joint0", "joint1", "core"]) {
+      const boss = F.fight();
+      part === "core" && F.open();
+      F.stand(29.7, 22);
+      const { center, radius } = F.part(part);
+      const side = center.clone().sub(F.V(boss.pos.x, center.y, boss.pos.z)).setY(0).normalize();
+      if (part !== "core") side.set(side.z, 0, -side.x);
+      const from = center.clone().addScaledVector(side, radius + 2.5);
+      const dir = side.clone().negate();
+      const lost = (attack) => {
+        const before = boss.hp;
+        attack();
+        return before - boss.hp;
+      };
+      out[part] = {
+        harpoon: lost(() => P.special("hp1", from, dir)),
+        launcher: lost(() => P.special("gl4", from, dir)),
+        arc: lost(() => P.special("ac2", from, dir)),
+        scope: lost(() => combat.playerShot(from.clone().addScaledVector(side, 3), dir, { damage: SLArsenal.byId.lr3.def.damage })),
+        frag: lost(() => P.blast(from.clone().addScaledVector(side, -1), "frag")),
+        rifle: lost(() => combat.playerShot(from, dir, { damage: 28 })),
+      };
+    }
+    return out;
+  });
+  for (const [part, list] of Object.entries(r)) for (const [weapon, damage] of Object.entries(list)) assert.ok(damage > 0, `${weapon} does not hurt ${part}: ${JSON.stringify(r)}`);
+  notes.push("harpoon, launcher, arc coil, scope rifle, rifle and frag hurt both joints and the open core");
+}
+
+async function calls(page, notes) {
+  const r = await page.evaluate(() => {
+    const { enemies } = __G;
+    const boss = F.fight();
+    F.stand(31, 24);
+    const spawned = [];
+    const off = __G.events.on("enemy:spawn", ({ enemy }) => spawned.push({ t: F.t, type: enemy.type, at: [enemy.pos.x, enemy.pos.z], walkable: __G.physics.nav.isWalkable(enemy.pos.x, enemy.pos.z) }));
+    const most = [];
+    for (let i = 0; i < 4; i++) {
+      boss.wait.call = 0;
+      F.run(0.1);
+      F.quiet();
+      T.god();
+      F.run(2.5);
+      most.push(F.helpers().length);
+    }
+    const alarm = F.at("gate_alarm");
+    const [first] = F.helpers();
+    first.damage(1e5, first.pos.clone(), F.V(0, 0, -1), "body");
+    const count = spawned.length;
+    boss.wait.call = 0;
+    F.run(0.1);
+    F.quiet();
+    F.run(2.5);
+    const out = { most, alarm, spawned: spawned.slice(0, count), after: F.helpers().length, more: spawned.length - count, type: SLHeron.SPEC.call.type };
+    const real = enemies.spawn;
+    enemies.spawn = (type, ...rest) => (asked.push(type), real.call(enemies, type === "stevedore" ? "gull" : type, ...rest));
+    const asked = [];
+    enemies.list.filter((e) => !e.isBoss).forEach((e) => (e.alive = false));
+    boss.wait.call = 0;
+    F.run(0.1);
+    F.quiet();
+    F.run(2.5);
+    out.asked = asked;
+    enemies.spawn = real;
+    typeof off === "function" && off();
+    return out;
+  });
+  assert.deepEqual(r.most, [2, 4, 4, 4], "the number of helpers");
+  assert.equal(r.type, "stevedore");
+  assert.ok(near(r.spawned[0].t - r.alarm[0], 2, 0.1), `helpers come ${r.spawned[0].t - r.alarm[0]} s after the alarm`);
+  for (const one of r.spawned) {
+    assert.equal(one.type, "hound");
+    assert.ok(one.walkable && Math.abs(one.at[0] - 28.5) < 2 && Math.abs(one.at[1] + 1) < 3, `a helper starts at ${one.at}`);
+  }
+  assert.equal(r.after, 4);
+  assert.equal(r.more, 1, "a call brings more than four");
+  assert.deepEqual(r.asked, ["stevedore", "stevedore"], "a known Stevedore is replaced by a Hound");
+  notes.push("two helpers come out of the east door 2 s after the alarm, never more than four");
+}
+
+async function stunned(page, notes) {
+  const r = await page.evaluate(() => {
+    const wait = (stun) => {
+      const boss = F.fight();
+      boss.wait.sweep = 0.3;
+      const took = stun && __G.enemies.stun(boss, 1.2);
+      const again = stun && __G.enemies.stun(boss, 1.2);
+      return { took, again, t: F.until(() => boss.state !== "idle") };
+    };
+    const [plain, held] = [wait(false), wait(true)];
+    const boss = F.fight();
+    F.away(9);
+    boss.wait.sweep = 0;
+    F.run(0.2);
+    __G.enemies.stun(boss, 1.2);
+    F.run(3);
+    return { plain, held, hits: F.hits.length };
+  });
+  assert.ok(near(r.held.t - r.plain.t, 0.8, 0.05), `the stun holds it for ${r.held.t - r.plain.t} s`);
+  assert.deepEqual([r.held.took, r.held.again], [true, false], "it can be stunned again and again");
+  assert.equal(r.hits, 1, "a stun stops a swing that has begun");
+  notes.push("a stun holds the next attack for 0.8 s and never stops one that has begun");
+}
+
+async function solid(page, notes) {
+  const r = await page.evaluate(() => {
+    const { physics, player } = __G;
+    __G.enemies.clear();
+    const free = physics.nav.isWalkable(38, 17);
+    const stuck = [];
+    let tried = 0;
+    let shot = null;
+    let pushed = 0;
+    for (const rail of [-5, 0, 5]) {
+      const boss = F.fight();
+      boss.moveTo(rail);
+      F.run(0.1);
+      shot ??= physics.raycast(F.V(38 + rail - 6, 1, 17), F.V(1, 0, 0), 12);
+      const ways = [-5, 0, 5].map((x) => [physics.nav.isWalkable(38 + x, 7), physics.nav.isWalkable(38 + x, 17)]).flat();
+      if (ways.some(Boolean)) stuck.push("route");
+      const spots = [];
+      for (const side of [-1, 1]) for (const x of [-2.6, -0.5, 0.5, 2.6]) for (const z of [3.6, 5, 6.2, 7.5]) spots.push([38 + rail + x, 12 + side * z]);
+      for (const [x, z] of spots) {
+        boss.sinkTo(0);
+        F.stand(x, z);
+        for (let i = 0; i <= 20; i++) {
+          boss.sinkTo(i / 20);
+          F.step();
+        }
+        F.run(0.3);
+        const { pos } = player;
+        const inside = boss.boxes.some((b) => pos.x > b.min.x + 0.05 && pos.x < b.max.x - 0.05 && pos.z > b.min.z + 0.05 && pos.z < b.max.z - 0.05 && pos.y + 1.7 > b.min.y && pos.y + 0.5 < b.max.y);
+        pushed += Math.hypot(pos.x - x, pos.z - z) > 0.1;
+        const start = pos.clone();
+        let far = 0;
+        for (let a = 0; a < 8 && far < 2.5; a++) {
+          pos.copy(start);
+          for (let i = 0; i < 90; i++) {
+            player.vel.set(Math.sin((a * Math.PI) / 4) * 4, player.vel.y - 0.3, Math.cos((a * Math.PI) / 4) * 4);
+            physics.moveCapsule(pos, player.vel, 1 / 60, 0.38, 1.8, true);
+          }
+          far = Math.max(far, Math.hypot(pos.x - start.x, pos.z - start.z));
+        }
+        tried++;
+        if (inside || far < 2.5) stuck.push([rail, x, z, inside, +far.toFixed(1)]);
+      }
+    }
+    const boss = F.fight();
+    const high = Math.max(...boss.boxes.map((b) => b.max.y));
+    boss.sinkTo(1);
+    const low = Math.max(...boss.boxes.map((b) => b.max.y));
+    __G.enemies.clear();
+    return { stuck, tried, shot: shot && shot.dist, pushed, free, after: physics.nav.isWalkable(38, 17), high, low };
+  });
+  assert.ok(r.free && r.after, "the yard is not free without the boss");
+  assert.deepEqual(r.stuck, [], "stuck in the Heron");
+  assert.ok(r.shot > 2 && r.shot < 5, `a bullet passes the leg: ${r.shot}`);
+  assert.ok(r.pushed > 0, "nobody is pushed out of a leg");
+  assert.ok(r.high - r.low > 2.5, "the collision does not sink");
+  notes.push(`the legs stop bullets, players and routes; nobody is stuck in ${r.tried} places while it sinks`);
+}
+
+async function rails(page, notes) {
+  const r = await page.evaluate(() => {
+    const boss = F.fight({ rails: true });
+    T.god();
+    const xs = [];
+    for (const [x, z] of [[29.7, 16.7], [47, 10], [38, 12], [31, 24]]) {
+      F.stand(x, z);
+      T.god();
+      F.run(8, () => void xs.push([boss.pos.x, boss.pos.z]));
+    }
+    const under = Math.abs(boss.pos.x - 38);
+    F.stand(boss.pos.x, 12);
+    T.god();
+    F.run(6);
+    return { min: Math.min(...xs.map((p) => p[0])), max: Math.max(...xs.map((p) => p[0])), z: [...new Set(xs.map((p) => p[1]))], away: Math.hypot(boss.pos.x - __G.player.pos.x, boss.pos.z - __G.player.pos.z), under };
+  });
+  assert.ok(r.min >= 33 - 1e-6 && r.max <= 43 + 1e-6 && r.max - r.min > 3, `it moves from ${r.min} to ${r.max}`);
+  assert.deepEqual(r.z, [12], "it leaves its rails");
+  assert.ok(r.away > 3.5, `somebody under it stays ${r.away.toFixed(1)} m away from the arm`);
+  notes.push(`it moves between ${r.min.toFixed(1)} and ${r.max.toFixed(1)} on its rails`);
+}
+
+async function standing(page, notes) {
+  const r = await page.evaluate(async ([bx, bz]) => {
+    const { player, enemies } = __G;
+    const wait = (x, z) => {
+      enemies.clear();
+      __G.game.difficulty = "hard";
+      SLHeron.SPEC.railSpeed = 1.4;
+      F.stand(x, z);
+      F.boss = SLBosses.spawn("heron", [38, 12]);
+      F.forget();
+      const from = F.t;
+      let low = 100;
+      F.run(30, () => ((low = Math.min(low, player.health)), player.alive));
+      return { alive: player.alive, t: F.t - from, low, hits: F.hits.map((h) => Math.round(h.amount)) };
+    };
+    const cover = wait(bx, bz);
+    const open = wait(29.7, 16.7);
+    const after = { state: __G.game.state };
+    await __G.game.start({ skipIntro: true, mode: "mission" });
+    F.run(0.2);
+    after.left = F.left();
+    return { cover, open, after };
+  }, BEHIND);
+  assert.equal(r.cover.alive, true, `standing behind a container kills: ${JSON.stringify(r.cover)}`);
+  assert.equal(r.open.alive, false, `30 s in the open do not kill: ${JSON.stringify(r.open)}`);
+  assert.deepEqual([r.after.left.models, r.after.left.enemies, r.after.left.bars], [0, 0, 0], "something stays after death and a restart");
+  notes.push(`standing in the open kills after ${r.open.t.toFixed(0)} s; behind a container the health never falls under ${Math.round(r.cover.low)}`);
+}
+
+async function leaves(page, notes) {
+  const r = await page.evaluate(async () => {
+    const { enemies, game, physics } = __G;
+    enemies.clear();
+    const clean = F.left();
+    const busy = () => {
+      const boss = F.fight();
+      boss.wait.call = 0;
+      F.run(0.1);
+      F.quiet();
+      F.run(2.2);
+      boss.wait.call = 0;
+      boss.wait.throw = 0;
+      F.until(() => F.named("heron-flying").visible);
+      return boss;
+    };
+    const out = { clean };
+    const late = () => {
+      F.forget();
+      F.run(3);
+      return { sounds: F.sounds.filter((s) => /heron|gate_alarm/.test(s.name)).length, ...F.left() };
+    };
+    busy();
+    enemies.clear();
+    out.cleared = late();
+    busy();
+    await game.start({ skipIntro: true, mode: "mission" });
+    out.restarted = late();
+    const boss = busy();
+    F.lose(0, 1);
+    F.until(() => F.part("core").open);
+    F.forget();
+    boss.wait.throw = 0;
+    F.until(() => F.named("heron-ring").visible);
+    F.helpers().forEach((e) => (e.damage(1e5, e.pos.clone(), F.V(0, 1, 0), "body"), 0));
+    boss.damage(1e5, boss.pos.clone(), F.V(0, 0, -1), "core");
+    F.forget();
+    out.ring = F.named("heron-ring").visible || F.named("heron-flying").visible;
+    F.run(12);
+    out.dead = F.left();
+    out.hurt = F.hits.length;
+    const memory = [];
+    for (let i = 0; i < 3; i++) {
+      F.fight();
+      window.__step = 2;
+      while (window.__step > 0) await new Promise((r) => setTimeout(r, 20));
+      enemies.clear();
+      window.__step = 2;
+      while (window.__step > 0) await new Promise((r) => setTimeout(r, 20));
+      memory.push(__G.renderer.info.memory.geometries);
+    }
+    out.memory = memory;
+    busy();
+    return out;
+  });
+  const { sounds: a, ...cleared } = r.cleared;
+  const { sounds: b, ...restarted } = r.restarted;
+  assert.deepEqual([a, b], [0, 0], "a sound comes after the fight");
+  assert.deepEqual(cleared, r.clean, "clearing leaves something behind");
+  assert.deepEqual(restarted, r.clean, "a restart leaves something behind");
+  assert.equal(r.ring, false, "ring or container stay after its death");
+  assert.equal(r.hurt, 0, "it hurts after its death");
+  assert.deepEqual({ ...r.dead, enemies: 0 }, r.clean, "its death leaves something behind");
+  assert.ok(r.memory[2] <= r.memory[1] + 3, `geometry stays behind: ${r.memory}`);
+  await page.evaluate(() => {
+    T.finishIntro();
+    __G.game.pause();
+    document.querySelector('.m-screen[data-s="paused"] [data-act="totitle"]').click();
+  });
+  await page.waitForFunction(() => T.screen() === "title", null, { timeout: 20000 });
+  const quit = await page.evaluate(() => F.left());
+  assert.deepEqual([quit.models, quit.enemies, quit.bars, quit.routes], [0, 0, 0, 0], "quitting leaves something behind");
+  notes.push("death, restart and quitting leave no ring, container, sound, helper, model or collision");
+}
+
+async function frames(page, notes) {
+  const r = await page.evaluate(() => {
+    const boss = F.fight();
+    const lists = [boss.hitParts(), boss.hitParts()];
+    const same = lists[0] === lists[1] && lists[0].every((p, i) => p === lists[1][i] && p.center === lists[1][i].center);
+    const { events } = __G;
+    F.forget();
+    const lights = [];
+    boss.group.parent.traverse((o) => o.isLight && lights.push(o));
+    return { same, lights: lights.length };
+  });
+  assert.equal(r.same, true, "hitParts() makes new objects");
+  assert.equal(r.lights, 0);
+  notes.push("hitParts() reuses its objects; no lights");
+}
+
+module.exports = {
+  name: "heron-fight",
+  async run(browser) {
+    const notes = [];
+    const { page, errors } = await openGame(browser, { params: { step: "1", walk: "island", q: "low" }, viewport: { width: 480, height: 270 } });
+    assert.equal(await page.evaluate(() => typeof SLHeron), "object", "63-heron.js does not exist");
+    await page.evaluate(async () => {
+      await __G.game.start({ skipIntro: true, mode: "mission" });
+      T.sim(2);
+      __G.enemies.clear();
+    });
+    await page.evaluate(parts.helpers);
+    await page.evaluate(helpers);
+    for (const part of [health, sweep, yard, thrown, core, weapons, calls, stunned, solid, rails, frames, standing, leaves]) await part(page, notes);
+    assert.deepEqual(errors, []);
+    await page.close();
+    return notes;
+  },
+};

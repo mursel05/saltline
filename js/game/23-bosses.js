@@ -825,11 +825,22 @@ var SLBosses = (() => {
     };
   }
 
+  const kit = {
+    base,
+    emissive,
+    play,
+    finishDeath,
+    unlist,
+    add: (...objects) => root.add(...objects),
+    remove: (...objects) => root.remove(...objects),
+    showBar: (label, share, shield) => bar && bar.set(label, share, shield),
+  };
+
   function spawn(kind, pos, spec = {}) {
     if (!n) return null;
     const make = makers.get(kind);
     if (!make) throw new Error(`Unknown boss: ${kind}`);
-    const b = make(pos, spec);
+    const b = make(pos, spec, kit);
     b.hitParts && shieldClosedParts(b);
     bosses.push(b);
     n.enemies.list.push(b);

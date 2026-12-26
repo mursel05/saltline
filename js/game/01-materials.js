@@ -1593,12 +1593,14 @@ function v_(n) {
     co,
     i,
     s = new K(),
+    routes = [],
     o = {
       boxes: e,
+      routeBlocks: routes,
       bounds: { min: new K(), max: new K() },
       setArea(shape) {
         area = shape;
-        e.length = 0;
+        e.length = routes.length = 0;
         fitGrid();
       },
       get area() {
@@ -1620,11 +1622,13 @@ function v_(n) {
             bulletOnly: !!T.bulletOnly,
             playerOnly: !!T.playerOnly,
           };
-        return (e.push(R), (t = !0), R);
+        return ((T.routeOnly ? routes : e).push(R), (t = !0), R);
       },
       removeBox(M) {
-        let _ = e.indexOf(M);
-        _ >= 0 && (e.splice(_, 1), (t = !0));
+        for (let list of [e, routes]) {
+          let _ = list.indexOf(M);
+          _ >= 0 && (list.splice(_, 1), (t = !0));
+        }
       },
       build() {
         a();
@@ -1887,7 +1891,7 @@ function v_(n) {
   }
   function a() {
     ((i = new Uint8Array(f0 * co)), (t = !1));
-    for (let M of e) {
+    for (let M of [...e, ...routes]) {
       if (M.noNav || M.bulletOnly || M.max.y < hg + 0.05 || M.min.y > 1.5) continue;
       let _ = Math.max(0, Math.floor((M.min.x - t1 - Ll) / $s)),
         T = Math.min(f0 - 1, Math.floor((M.max.x + t1 - Ll) / $s)),

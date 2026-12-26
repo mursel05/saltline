@@ -16,7 +16,7 @@ const SLHeronModel = (() => {
   const BOX = { name: "container20", color: "orange", seed: 402, wear: 1, height: 2.59, drop: 1.05, half: 3.1 };
   const CONTAINER = { length: 6.06, width: 2.44, height: BOX.height, hang: BOX.drop };
   const HEAD = { taller: 0.5, from: 0.7 };
-  const KEEP_OFF = { gap: 1.3, slope: 2.5 };
+  const KEEP_OFF = { gap: 1.3, slope: 4 };
   const SOLID = ["hall", "container", "wall"];
   const HALL_RIDGE = 2.2;
 
@@ -483,6 +483,9 @@ const SLHeronModel = (() => {
     let disposed = false;
     return {
       group,
+      legs,
+      deck: hips,
+      turret,
       joints,
       core,
       hook,
