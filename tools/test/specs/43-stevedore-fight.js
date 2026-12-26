@@ -1,5 +1,6 @@
 const assert = require("assert/strict");
 const { openGame } = require("../harness");
+const { report } = require("../../analyze");
 
 const viewport = { width: 480, height: 270 };
 const DIFFICULTIES = ["standard", "hard", "brutal"];
@@ -162,7 +163,7 @@ function installRecorder() {
   window.R = R;
 }
 
-async function record(browser) {
+async function record(browser, ids) {
   const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport });
   await page.evaluate(installRecorder);
   await page.evaluate(seedRandom);
@@ -174,7 +175,9 @@ async function record(browser) {
       return R.holdout();
     }, difficulty);
   }
-  for (const id of await page.evaluate(() => SLOperations.OPS.map((o) => o.id))) {
+  const known = await page.evaluate(() => SLOperations.OPS.map((o) => o.id));
+  assert.deepEqual((ids || []).filter((id) => !known.includes(id)), [], "recorded operations are missing");
+  for (const id of ids || known) {
     for (const difficulty of DIFFICULTIES) {
       await page.evaluate(seedRandom);
       table[`${id} ${difficulty}`] = await page.evaluate(
@@ -199,8 +202,8 @@ async function record(browser) {
 }
 
 async function keepsOtherOperationsAsTheyWere(browser) {
-  const table = await record(browser);
-  assert.deepEqual(Object.keys(table).sort(), Object.keys(BASE).sort(), "the operations in the table changed");
+  const recorded = [...new Set(Object.keys(BASE).map((key) => key.split(" ")[0]))].filter((id) => id !== "holdout");
+  const table = await record(browser, recorded);
   for (const [key, was] of Object.entries(BASE)) assert.deepEqual(table[key], was, `${key} is not what it was before Stevedores`);
 }
 
@@ -450,6 +453,8 @@ async function wavesCanHoldThem(browser, notes) {
     out.onlyDraw = draws({ only: "stevedore" });
     out.share = draws({ gullShare: 0.3 });
     out.plain = draws({});
+    out.noShares = draws({ mix: {} });
+    out.zeroShares = draws({ mix: { gull: 0, hound: 0 }, gullShare: 0.3 });
     S.clear();
     op.mods = { patrol: { stevedore: 2 } };
     G.game.run.queue.length = 0;
@@ -478,6 +483,8 @@ async function wavesCanHoldThem(browser, notes) {
   assert.deepEqual(got.onlyDraw, { stevedore: 100 });
   assert.deepEqual(got.share, { gull: 30, hound: 70 });
   assert.deepEqual(got.plain, { gull: 60, hound: 40 });
+  assert.deepEqual(got.noShares, got.plain, "an empty mix");
+  assert.deepEqual(got.zeroShares, got.share, "a mix that adds up to nothing");
   assert.equal(got.patrolling, 2);
   assert.deepEqual(got.reinforced, ["stevedore", "stevedore"]);
   assert.deepEqual(errors, []);
@@ -493,25 +500,39 @@ async function givesOutRoles(browser) {
     const mods = op.mods;
     const spawn = (k) => Array.from({ length: k }, () => G.game.spawnFar("stevedore").role);
     S.clear();
-    const out = { eight: Array.from({ length: 8 }, () => SLStevedores.assignRole({}).role) };
-    S.clear();
+    const out = { unspawned: Array.from({ length: 8 }, () => SLStevedores.assignRole({}).role) };
     out.inPlay = spawn(8);
     G.enemies.list.filter((e) => e.role !== "mechanic").forEach((e) => G.enemies.debug.ctx.retire(e));
     out.second = spawn(7);
     S.clear();
     op.mods = { roles: { mechanic: 2, foreman: 0 } };
-    out.custom = Array.from({ length: 4 }, () => SLStevedores.assignRole({}).role);
+    out.custom = Array.from({ length: 4 }, () => {
+      const e = G.game.spawnFar("stevedore");
+      const { role } = e;
+      role === "mechanic" && G.enemies.debug.ctx.retire(e);
+      return role;
+    });
+    op.mods = mods;
+    S.clear();
+    out.before = spawn(2);
+    for (let i = 0; i < 6; i++) G.enemies.spawn("stevedore", G.player.pos.clone(), { role: "rifleman" });
+    out.refused = Array.from({ length: 6 }, () => G.game.spawnFar("stevedore"));
+    G.enemies.clear();
+    out.after = spawn(2);
     S.clear();
     out.asked = SLStevedores.assignRole({ role: "foreman" }).role;
     op.mods = mods;
     return out;
   });
   const [r, m, f] = ["rifleman", "mechanic", "foreman"];
-  assert.deepEqual(got.eight, [r, r, r, m, r, r, r, f]);
+  assert.deepEqual(got.unspawned, Array(8).fill(r), "a role was used up without a spawn");
   assert.deepEqual(got.inPlay, [r, r, r, m, r, r, r, f]);
   assert.ok(!got.second.includes(m), `a second Mechanic while one is alive: ${got.second}`);
   assert.deepEqual(got.custom, [r, m, r, m]);
   assert.equal(got.asked, f);
+  assert.deepEqual(got.before, [r, r]);
+  assert.deepEqual(got.refused, Array(6).fill(null), "the full pool took another one");
+  assert.deepEqual(got.after, [r, m], "refused spawns moved the order on");
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -656,11 +677,25 @@ async function hidesAndHunts(browser, notes) {
   await page.close();
 }
 
+function reportsThem(notes) {
+  const gun = { shots: 10, hits: 5, weak: 0, kills: 2, stk: { stevedore: [4, 6] }, ttk: { stevedore: [1.5, 2.5] } };
+  const text = report([{ op: "x", result: "complete", time: 60, guns: { pac9: gun } }]);
+  const lines = text.split("\n");
+  const cells = (start) => (lines.find((line) => line.trim().startsWith(start)) || "").trim().split(/\s{2,}/);
+  const head = cells("Gun ");
+  const row = cells("pac9");
+  const under = (name) => row[head.indexOf(name)];
+  assert.deepEqual([under("Stevedore stk"), under("Stevedore ttk")], ["5", "2"], text);
+  assert.match(text, /Reference HP: standard gull 45 \/ hound 140 \/ stevedore 100, hard .* stevedore 121, brutal .* stevedore 143/);
+  notes.push("the balance report counts them");
+}
+
 module.exports = {
   name: "stevedore-fight",
   record,
   async run(browser) {
     const notes = [];
+    reportsThem(notes);
     await holdsEightAtOnce(browser, notes);
     await standsTakesDamageAndDies(browser, notes);
     await wavesCanHoldThem(browser, notes);

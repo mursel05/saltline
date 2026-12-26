@@ -34,12 +34,11 @@ const SLStevedores = (() => {
 
   function assignRole(opts = {}) {
     if (opts.role || opts.passive) return opts;
-    spawned++;
     const every = { ...EVERY, ...(SLOperations.current.mods || {}).roles };
     const due = Object.entries(every)
-      .filter(([role, k]) => k && spawned % k === 0 && !inPlay(role))
+      .filter(([role, k]) => k && (spawned + 1) % k === 0 && !inPlay(role))
       .sort((a, b) => b[1] - a[1])[0];
-    return { ...opts, role: due ? due[0] : "rifleman" };
+    return { ...opts, role: due ? due[0] : "rifleman", counted: true };
   }
 
   function buildBody(mats) {
@@ -117,6 +116,7 @@ const SLStevedores = (() => {
         return true;
       },
       _activate(pos, opts = {}) {
+        opts.counted && spawned++;
         e.role = opts.role || "rifleman";
         e.hp = numbers.stevedore[e.role].hp;
         e.active = e.alive = true;

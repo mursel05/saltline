@@ -106,8 +106,8 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `54-harpoon.js` | HP-1 Gaff bolts: flight, piercing, sticking, falling and picking them up | `SLHarpoon.bolts`, `SPEC` |
 | `55-launcher.js` | GL-4 Depth Charge grenades: flight, one bounce, fuse and blast (through `SLThrow.blast`). A direct hit on a boss costs it the full damage | `SLLauncher.grenades`, `SPEC` |
 | `56-arc-coil.js` | AC-2 Livewire beam: target, jumps to nearby enemies, the contact time that stuns, arc meshes, hum and coil glow | `SLArcCoil.SPEC` |
-| `60-level-cells.js` | On Low, skips the parts of the level outside the view: sorts each merged mesh by 8 m cells and draws only the visible ranges | `SLLevelCells` |
 | `59-stevedores.js` | Stevedores, the third enemy type: numbers per role (in `enemies.TUNE.stevedore`), the body, who comes as what. `enemies.kinds` says which types walk | `SLStevedores`, `assignRole` |
+| `60-level-cells.js` | On Low, skips the parts of the level outside the view: sorts each merged mesh by 8 m cells and draws only the visible ranges | `SLLevelCells` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 Tuning constants in `15-menu.js`:

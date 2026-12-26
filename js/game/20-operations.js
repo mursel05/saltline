@@ -514,9 +514,10 @@ var SLOperations = (() => {
   function pursuitKind(roll) {
     const m = current.mods || {};
     if (m.only) return m.only;
-    if (!m.mix) return roll < (m.gullShare ?? 0.6) ? "gull" : "hound";
     const kinds = Object.keys(SLKinds);
-    let left = roll * kinds.reduce((sum, k) => sum + (m.mix[k] || 0), 0);
+    const shares = kinds.reduce((sum, k) => sum + (m.mix?.[k] || 0), 0);
+    if (shares <= 0) return roll < (m.gullShare ?? 0.6) ? "gull" : "hound";
+    let left = roll * shares;
     return kinds.find((k) => (left -= m.mix[k] || 0) < 0);
   }
 
