@@ -1620,6 +1620,9 @@ async function wreckStays(page, notes) {
     }
     out.memory = memory;
     fall(0, 1);
+    __G.game.clearField();
+    out.quit = F.left();
+    fall(0, 1);
     await __G.game.start({ skipIntro: true, mode: "mission" });
     enemies.clear();
     out.restarted = F.left();
@@ -1642,8 +1645,9 @@ async function wreckStays(page, notes) {
   assert.deepEqual(r.next, { heron: 1, ...r.fresh }, "the old wreck leaves something beside the next Heron");
   assert.deepEqual(r.cleared, r.clean, "clearing leaves something of the wreck");
   assert.deepEqual(r.restarted, r.clean, "a restart leaves something of the wreck");
+  assert.deepEqual(r.quit, r.clean, "quitting or an area swap leaves something of the wreck");
   assert.equal(new Set(r.memory.slice(1)).size, 1, `geometry of the wreck stays behind: ${r.memory}`);
-  notes.push(`the wreck stays dark and smoking, ${r.aims.stopped} of ${r.aims.seen} shots stop at it, ${r.boxes} boxes; no way closes in 18 places; gone on restart and before the next Heron`);
+  notes.push(`the wreck stays dark and smoking, ${r.aims.stopped} of ${r.aims.seen} shots stop at it, ${r.boxes} boxes; no way closes in 18 places; gone on restart, quit, area swap and before the next Heron`);
 }
 
 module.exports = {
