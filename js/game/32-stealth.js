@@ -20,6 +20,7 @@ const SLStealth = (() => {
     postDist: 22,
     hiddenTries: 60,
     escortRadius: [3.5, 7],
+    farRadius: 60,
     extra: { gull: 0, hound: 1 },
     response: { gull: 2, hound: 1 },
   };
@@ -134,6 +135,10 @@ const SLStealth = (() => {
       if (at) return at;
     }
     return null;
+  }
+
+  function outOfSight(type, from, x, z) {
+    return hiddenSpot(type, from, [x, z], SPEC.escortRadius, SPEC.hiddenTries) || hiddenPost(0, type, from) || hiddenSpot(type, from, [from.x, from.z], [SPEC.farRadius, SPEC.farRadius], SPEC.hiddenTries);
   }
 
   const postDist = () => op().mods?.postDist ?? SPEC.postDist;
@@ -353,6 +358,7 @@ const SLStealth = (() => {
     post,
     extra,
     postDist,
+    outOfSight,
     escortSpot: (type, from, x, z) => (op().mods?.postHidden ? hiddenSpot(type, from, [x, z], SPEC.escortRadius, SPEC.hiddenTries) : null),
     sense,
     spotted,

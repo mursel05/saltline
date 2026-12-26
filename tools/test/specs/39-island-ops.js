@@ -829,6 +829,94 @@ async function threeShort(page) {
   assert.match(r.unlocked, /^Unlocked: Op 16 .+ · HP-1/);
 }
 
+async function secondPrototype(page) {
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const { player } = G;
+    const elites = () => R.alive().filter((e) => e.elite);
+    const marks = () => SLMissions.markers().filter((m) => m.short === "A").length;
+    const count = () => +/\((\d)\/2\)/.exec(SLMissions.text)[1];
+    const hit = (e, part = "head") => e.damage(1e5, e.pos.clone(), R.V(0, 0, 1), part);
+    const start = async () => {
+      R.record();
+      await T.start("proving-ground", { quiet: true });
+      T.god();
+    };
+    const downs = {
+      shot: hit,
+      explosion: (e) => SLThrow.blast(e.pos.clone().setY(e.pos.y + 0.5), { radius: 6, damage: 1e5, size: 1, source: "frag" }),
+    };
+    const release = async (x, z, how, loud) => {
+      await start();
+      T.place(x, 0, z);
+      loud && SLStealth.settle();
+      for (const e of R.alive()) e.elite || hit(e);
+      const quiet = SLStealth.quiet;
+      R.record();
+      downs[how](elites()[0]);
+      T.sim(2);
+      const gap = { elites: elites().length, count: count(), active: SLMissions.taskType };
+      const at = G.game.run.time;
+      let came = null;
+      for (let i = 0; i < 400 && !came; i++) {
+        T.god();
+        T.sim(1);
+        came = elites()[0];
+      }
+      if (!came) return { x, z, how, loud, gap, came: false };
+      const born = R.spawned.filter((e) => e.type !== "gull").slice(-2);
+      const eye = R.V(player.pos.x, player.pos.y + 1.6, player.pos.z);
+      return {
+        x, z, how, loud, quiet, gap, came: true,
+        wait: G.game.run.time - at,
+        born: born.map((e) => e.type),
+        away: Math.min(...born.map((e) => Math.hypot(e.x - player.pos.x, e.z - player.pos.z))),
+        seen: born.filter((e) => G.physics.lineOfSight(R.V(e.x, 1.2, e.z), eye)).length,
+        others: loud ? R.spawned.filter((e) => e.type !== "gull").length - 2 + (R.spawned.length > 3) : 0,
+        marks: marks(),
+      };
+    };
+    const out = { counts: {} };
+    for (const diff of ["standard", "hard", "brutal"]) {
+      G.game.setDifficulty(diff);
+      await start();
+      out.counts[diff] = R.alive().length;
+    }
+    G.game.setDifficulty("standard");
+    out.releases = [];
+    for (const [x, z, how, loud] of [[-47, 5, "shot", true], [-22, -20, "shot", false], [-2, -19, "shot", true], [-12, -14, "explosion", false], [-32, -9, "explosion", true], [6, 6, "shot", true]]) out.releases.push(await release(x, z, how, loud));
+
+    await start();
+    T.sim(1);
+    hit(elites()[0]);
+    T.sim(1);
+    out.inGap = [count(), elites().length];
+    await start();
+    T.sim(200);
+    out.afterGap = [count(), elites().length, marks()];
+    await release(-32, -9, "shot", true);
+    await start();
+    T.sim(200);
+    out.afterSecond = [count(), elites().length, marks()];
+    await release(-32, -9, "shot", true);
+    hit(elites()[0]);
+    T.sim(2);
+    out.end = SLMissions.active;
+    return out;
+  });
+  assert.deepEqual(r.counts, { standard: 3, hard: 4, brutal: 5 }, "machines at the start");
+  for (const one of r.releases) {
+    const say = JSON.stringify(one);
+    assert.deepEqual(one.gap, { elites: 0, count: 1, active: "hunt" }, `between the prototypes: ${say}`);
+    assert.ok(one.came && one.wait <= 12, `the second prototype is late: ${say}`);
+    assert.deepEqual([...one.born].sort(), ["hound", "stevedore"], `who comes: ${say}`);
+    assert.ok(one.away >= 25 && one.seen === 0, `it appears in front of the player: ${say}`);
+    assert.deepEqual([one.others, one.marks], [0, 1], `a wave or no marker: ${say}`);
+  }
+  assert.deepEqual([r.inGap, r.afterGap, r.afterSecond], [[1, 0], [0, 1, 1], [0, 1, 1]], "restarts");
+  assert.equal(r.end, false, "the task goes on after the second prototype");
+}
+
 async function provingGround(page) {
   const r = await page.evaluate(async () => {
     const G = __G;
@@ -894,11 +982,10 @@ async function provingGround(page) {
     T.god();
     SLStealth.settle();
     R.record();
-    const last = R.alive().find((e) => e.elite);
     for (let i = 0; i < 60 && SLMissions.active; i++) {
       R.sim(1, T.god);
       out.most = Math.max(out.most || 0, snipers());
-      if (i === 2) for (const e of R.alive()) e !== last && e.damage(1e5, e.pos.clone(), R.V(0, 0, 1), "head");
+      if (i === 2) R.kill();
       if (i > 20 && i % 6 === 5) R.kill();
     }
     await R.frames(3);
@@ -909,8 +996,9 @@ async function provingGround(page) {
     out.robots = R.most;
     return Object.assign(out, await R.toBoat());
   });
-  assert.equal(r.heads.length, 2, "two prototypes");
-  for (const [i, [x, z]] of [[-22, -24], [-2, -19]].entries()) assert.ok(r.heads.some(([hx, hz, hp]) => Math.hypot(hx - x, hz - z) < 3.5 && hp > 200), `prototype ${i}: ${JSON.stringify(r.heads)}`);
+  assert.equal(r.heads.length, 1, "one prototype at the start");
+  const [[headX, headZ, headHp]] = r.heads;
+  assert.ok(Math.hypot(headX + 22, headZ + 24) < 3.5 && headHp > 200, `the prototype: ${JSON.stringify(r.heads)}`);
   assert.equal(r.dead, "dead");
   assert.equal(r.text, "Hunt the prototypes (0/2)");
   for (const types of r.guards) assert.ok(types.includes("stevedore"), `the escorts: ${JSON.stringify(r.guards)}`);
@@ -923,8 +1011,8 @@ async function provingGround(page) {
   assert.ok(r.most <= 2, `${r.most} sniper drones at once`);
   assert.ok(r.kinds.includes("rifleman") && !r.kinds.includes("foreman"), `who comes: ${r.kinds}`);
   assert.ok(r.robots <= 8, `${r.robots} Stevedores`);
-  assert.ok(r.said.includes("One prototype down. The other one is still on the range."), `radio: ${r.said.join(" | ")}`);
-  assert.ok(r.quiet[0] && r.quiet.includes("One prototype down, and nobody heard it. The other one is still on the range."), `quiet radio: ${r.quiet.join(" | ")}`);
+  assert.ok(r.said.includes("One prototype down. They are letting the other one out."), `radio: ${r.said.join(" | ")}`);
+  assert.ok(r.quiet[0] && r.quiet.includes("One prototype down, and nobody heard it. The other one is on its way out."), `quiet radio: ${r.quiet.join(" | ")}`);
   assert.doesNotMatch([...r.quiet, ...r.said].join(" "), /pack/, "there is no pack on the range");
   assert.equal(r.late, 0, "shaders compiled during Proving Ground");
   assert.equal(r.state, "complete");
@@ -1077,6 +1165,7 @@ async function lastTwo(browser) {
   const { page, errors } = await openGame(browser, { viewport, storage: saved([...EARLIER, "landfall", "three-short"]) });
   await page.evaluate(robotHelpers);
   await provingGround(page);
+  await secondPrototype(page);
   await assemblyLine(page);
   assert.deepEqual(errors, []);
   await page.close();

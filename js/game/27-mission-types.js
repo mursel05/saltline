@@ -205,29 +205,41 @@ var SLMissionTypes = (() => {
     const goal = spec.goal || `Hunt the pack ${name.toLowerCase()}s`;
     const hpMul = spec.hpMul || 2.6;
     const PING = spec.ping || 9;
-    const pending = spec.targets.map(([x, z], i) => ({ i, x, z }));
+    const later = spec.targets.map(([x, z], i) => ({ i, x, z }));
+    const pending = later.splice(0, spec.nextAfter ? 1 : later.length);
     const alphas = [];
-    const total = pending.length;
+    const total = spec.targets.length;
     let killed = 0;
     let pingT = 2;
     let retryT = 0;
+    let nextT = 0;
     const watch = (spec.watch || []).slice();
+    const release = (from) => {
+      const s = later[0];
+      const at = SLStealth.outOfSight("hound", from, s.x, s.z);
+      if (!at) return (nextT = 1);
+      const how = SLStealth.quiet ? {} : { state: "alert", target: from };
+      if (!spawnAlpha({ ...s, x: at.x, z: at.z }, from, how)) return (nextT = 1);
+      later.shift();
+      nextT = spec.nextAfter;
+    };
+    const spawnAlpha = (s, from, how = {}) => {
+      const e = spawnAt("hound", s.x, s.z, { patrolRadius: spec.roam || 8, variant: null, ...how });
+      if (!e) return null;
+      e.hp = Math.round(e.hp * hpMul);
+      e.maxHp = e.hp;
+      e.elite = !0;
+      alphas.push({ i: s.i, t: tag(e), mark: e.pos.clone(), crest: crest(e), dead: !1 });
+      for (const type of spec.escorts || []) {
+        const hidden = (SLStealth.quiet || spec.nextAfter) && SLStealth.escortSpot(type, from, s.x, s.z);
+        const [x, z] = hidden ? [hidden.x, hidden.z] : killed ? [s.x, s.z] : nearPoint(s.x, s.z, 3.5);
+        spawnAt(type, x, z, { patrolRadius: (spec.roam || 8) + 2, ...how });
+      }
+      return e;
+    };
     const spawnPending = () => {
       for (let j = pending.length - 1; j >= 0; j--) {
-        const s = pending[j];
-        const e = spawnAt("hound", s.x, s.z, { patrolRadius: spec.roam || 8, variant: null });
-        if (!e) continue;
-        e.hp = Math.round(e.hp * hpMul);
-        e.maxHp = e.hp;
-        e.elite = !0;
-        const a = { i: s.i, t: tag(e), mark: e.pos.clone(), crest: crest(e), dead: !1 };
-        alphas.push(a);
-        pending.splice(j, 1);
-        for (const type of spec.escorts || []) {
-          const hidden = SLStealth.quiet && SLStealth.escortSpot(type, n.level.playerStart.pos, s.x, s.z);
-          const [x, z] = hidden ? [hidden.x, hidden.z] : nearPoint(s.x, s.z, 3.5);
-          spawnAt(type, x, z, { patrolRadius: (spec.roam || 8) + 2 });
-        }
+        spawnAlpha(pending[j], n.level.playerStart.pos) && pending.splice(j, 1);
       }
     };
     const unCrest = (a) => {
@@ -252,6 +264,7 @@ var SLMissionTypes = (() => {
           spawnAt(type, pos[0], pos[1], { variant, patrolRadius: spec.roam || 8 });
         }
         const p = k.player();
+        if (later.length && killed && p && !k.failed() && (nextT -= dt) <= 0) release(p.pos);
         pingT -= dt;
         const ping = pingT <= 0;
         ping && (pingT = PING);
@@ -263,7 +276,7 @@ var SLMissionTypes = (() => {
             killed++;
             api().objectiveDone("hunt", killed, total);
             if (killed < total) {
-              api().wave(killed - 1);
+              spec.nextAfter ? (nextT = spec.nextAfter) : api().wave(killed - 1);
               api().radio(SLStealth.quiet ? spec.quietLine || `${name} down, and the pack has not noticed.` : killed === 1 ? spec.firstLine || `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
             } else api().radio(spec.allLine || `Last ${name.toLowerCase()} is scrap. The packs have gone deaf.`, 3.4);
             continue;
