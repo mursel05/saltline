@@ -20,6 +20,10 @@ module.exports = {
         if (!Object.keys(table).length) continue;
         await T.start(op.id);
         SLVariants.reset();
+        for (const name of Object.values(op.mods.variantZone || {})) {
+          const { min, max } = G.level.zones.find((zone) => zone.name === name);
+          T.place((min[0] + max[0]) / 2, 0, (min[1] + max[1]) / 2);
+        }
         const got = new Set();
         for (let i = 0; i < 12; i++) {
           const h = SLVariants.assign("hound", {}).variant;

@@ -846,14 +846,35 @@ async function provingGround(page) {
     await T.start("proving-ground", { quiet: true });
     const seen = new Set(R.programs());
     out.text = SLMissions.text;
-    out.guards = out.heads.map(([x, z]) => R.alive().filter((e) => !e.elite && e.type !== "gull" && Math.hypot(e.home.x - x, e.home.z - z) < 6).map((e) => e.type).sort());
+    out.guards = out.heads.map(([x, z]) => R.alive().filter((e) => !e.elite && e.type !== "gull" && Math.hypot(e.home.x - x, e.home.z - z) < 8).map((e) => e.type).sort());
     out.nearest = Math.min(...R.alive().map((e) => Math.hypot(e.pos.x - START.x, e.pos.z - START.z)));
     out.wet = R.alive().filter((e) => e.type !== "gull" && !SLFulmar.groundAt(e.pos.x, e.pos.z)).length;
-    out.snipers = [];
-    for (let round = 0; round < 3; round++) {
+    const eye = R.V(START.x, 1.6, START.z);
+    out.watching = [];
+    out.close = Infinity;
+    for (let i = 0; i < 8; i++) {
+      await T.start("proving-ground", { quiet: true });
+      for (const e of R.alive()) {
+        const at = R.V(e.pos.x, e.type === "gull" ? e.pos.y : 1.2, e.pos.z);
+        if (!e.elite && G.physics.lineOfSight(at, eye)) out.watching.push([e.role || e.type, ...at.toArray().map(Math.round)].join(" "));
+        out.close = Math.min(out.close, Math.hypot(at.x - START.x, at.z - START.z));
+      }
+    }
+    const gulls = () => {
       for (const e of R.alive()) e.type === "gull" && e.damage(1e5, e.pos.clone(), R.V(0, 0, 1), "body");
       R.sim(4);
       for (let i = 0; i < 6; i++) enemies.spawn("gull", R.V(-12 + i * 2, 14, -20), SLVariants.assign("gull", { state: "patrol" }));
+    };
+    out.early = snipers();
+    gulls();
+    out.early += snipers();
+    for (const e of R.alive()) e.type === "gull" && e.damage(1e5, e.pos.clone(), R.V(0, 0, 1), "body");
+    T.place(-32, 0, -9);
+    R.sim(0.5, T.god);
+    out.onRange = snipers();
+    out.snipers = [];
+    for (let round = 0; round < 3; round++) {
+      gulls();
       out.snipers.push(snipers());
     }
     T.god();
@@ -884,8 +905,12 @@ async function provingGround(page) {
   for (const [i, [x, z]] of [[-22, -24], [-2, -19]].entries()) assert.ok(r.heads.some(([hx, hz, hp]) => Math.hypot(hx - x, hz - z) < 3.5 && hp > 200), `prototype ${i}: ${JSON.stringify(r.heads)}`);
   assert.equal(r.dead, "dead");
   assert.equal(r.text, "Hunt the prototypes (0/2)");
-  for (const types of r.guards) assert.ok(types.includes("hound") && types.includes("stevedore"), `the escorts: ${JSON.stringify(r.guards)}`);
+  for (const types of r.guards) assert.ok(types.includes("stevedore"), `the escorts: ${JSON.stringify(r.guards)}`);
   assert.ok(r.nearest >= 10 && r.wet === 0, `${r.nearest.toFixed(1)} m from the start, ${r.wet} in the sea`);
+  assert.deepEqual(r.watching, [], "a patrol sees the start");
+  assert.ok(r.close >= 25, `a machine ${r.close.toFixed(1)} m from the start`);
+  assert.equal(r.early, 0, "sniper drones before the player is near the range");
+  assert.equal(r.onRange, 1, "sniper drones when the player reaches the range");
   assert.deepEqual(r.snipers, [2, 2, 2], "sniper drones at once among six drones");
   assert.ok(r.most <= 2, `${r.most} sniper drones at once`);
   assert.ok(r.kinds.includes("rifleman") && !r.kinds.includes("foreman"), `who comes: ${r.kinds}`);

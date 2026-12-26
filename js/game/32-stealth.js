@@ -18,6 +18,8 @@ const SLStealth = (() => {
     bodyReport: 2.2,
     postRadius: [8, 18],
     postDist: 22,
+    hiddenTries: 60,
+    escortRadius: [3.5, 7],
     extra: { gull: 0, hound: 1 },
     response: { gull: 2, hound: 1 },
   };
@@ -107,10 +109,38 @@ const SLStealth = (() => {
     n.events.emit("stealth:clean", {});
   }
 
+  function seenFrom(from, at) {
+    return n.physics.lineOfSight(at, new n.THREE.Vector3(from.x, from.y + 1.6, from.z));
+  }
+
+  const height = (type, at) => (SLKinds[type].ground ? at.y : Math.max(5.5, n.physics.groundHeight(at.x, at.z, 14) + 3.2));
+
+  function hiddenSpot(type, from, [x, z], radii, tries) {
+    for (let i = 0; i < tries; i++) {
+      const q = n.physics.nav.randomPoint(new n.THREE.Vector3(x, 0, z), radii[i < tries / 2 ? 0 : 1]);
+      if (!q || Math.hypot(q.x - from.x, q.z - from.z) < postDist()) continue;
+      const at = new n.THREE.Vector3(q.x, q.y, q.z);
+      at.y = height(type, at);
+      const eye = at.clone();
+      SLKinds[type].ground && (eye.y += 1.2);
+      if (!seenFrom(from, eye)) return at;
+    }
+    return null;
+  }
+
+  function hiddenPost(i, type, from) {
+    for (let k = 0; k < posts.length; k++) {
+      const at = hiddenSpot(type, from, posts[(i + k) % posts.length], SPEC.postRadius, SPEC.hiddenTries);
+      if (at) return at;
+    }
+    return null;
+  }
+
   const postDist = () => op().mods?.postDist ?? SPEC.postDist;
 
   function post(i, type, from) {
     if (!posts.length) return null;
+    if (op().mods?.postHidden) return hiddenPost(i, type, from);
     const THREE = n.THREE;
     let best = null;
     for (let k = 0; k < 20; k++) {
@@ -126,7 +156,7 @@ const SLStealth = (() => {
     }
     if (!best || best.d < postDist()) return null;
     const at = new THREE.Vector3(best.q.x, best.q.y, best.q.z);
-    SLKinds[type].ground || (at.y = Math.max(5.5, n.physics.groundHeight(at.x, at.z, 14) + 3.2));
+    at.y = height(type, at);
     return at;
   }
 
@@ -323,6 +353,7 @@ const SLStealth = (() => {
     post,
     extra,
     postDist,
+    escortSpot: (type, from, x, z) => (op().mods?.postHidden ? hiddenSpot(type, from, [x, z], SPEC.escortRadius, SPEC.hiddenTries) : null),
     sense,
     spotted,
     shotRadius,

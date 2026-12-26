@@ -39,6 +39,8 @@ const SLVariants = (() => {
   let mats = null;
   const decorated = new WeakSet();
   const counters = {};
+  const reached = new Set();
+  const ZONE_NEAR = 6;
   let rulesKey = "";
   const mines = [];
   const shots = { sniper: 0, sniperHits: 0, blocked: 0, broken: 0, mines: 0, minesBlown: 0 };
@@ -125,9 +127,23 @@ const SLVariants = (() => {
     return (op && op.mods && op.mods.variants) || {};
   }
 
+  const mods = () => (n.game.run.mode === "holdout" ? {} : SLOperations.current?.mods || {});
+
+  function awake(kind) {
+    const name = mods().variantZone?.[kind];
+    if (!name || reached.has(kind)) return true;
+    const zone = n.level.zones.find((z) => z.name === name);
+    const { x, z } = n.player.pos;
+    const [dx, dz] = [Math.max(zone.min[0] - x, x - zone.max[0], 0), Math.max(zone.min[1] - z, z - zone.max[1], 0)];
+    if (Math.hypot(dx, dz) > ZONE_NEAR) return false;
+    reached.add(kind);
+    return true;
+  }
+
   function free(kind) {
-    const most = SLOperations.current?.mods?.variantMax?.[kind];
-    return !most || n.game.run.mode === "holdout" || n.enemies.list.filter((e) => e.alive && e.variant === kind).length < most;
+    if (!awake(kind)) return false;
+    const most = mods().variantMax?.[kind];
+    return !most || n.enemies.list.filter((e) => e.alive && e.variant === kind).length < most;
   }
 
   function assign(type, opts = {}) {
@@ -519,6 +535,7 @@ const SLVariants = (() => {
   function reset() {
     clear();
     rulesKey = "";
+    reached.clear();
     for (const k of Object.keys(counters)) delete counters[k];
     for (const k of Object.keys(shots)) shots[k] = 0;
   }
@@ -541,6 +558,7 @@ const SLVariants = (() => {
     clear,
     update,
     assign,
+    awake,
     rules,
     label,
     shieldHit,

@@ -211,6 +211,7 @@ var SLMissionTypes = (() => {
     let killed = 0;
     let pingT = 2;
     let retryT = 0;
+    const watch = (spec.watch || []).slice();
     const spawnPending = () => {
       for (let j = pending.length - 1; j >= 0; j--) {
         const s = pending[j];
@@ -223,7 +224,8 @@ var SLMissionTypes = (() => {
         alphas.push(a);
         pending.splice(j, 1);
         for (const type of spec.escorts || []) {
-          const [x, z] = nearPoint(s.x, s.z, 3.5);
+          const hidden = SLStealth.quiet && SLStealth.escortSpot(type, n.level.playerStart.pos, s.x, s.z);
+          const [x, z] = hidden ? [hidden.x, hidden.z] : nearPoint(s.x, s.z, 3.5);
           spawnAt(type, x, z, { patrolRadius: (spec.roam || 8) + 2 });
         }
       }
@@ -244,6 +246,10 @@ var SLMissionTypes = (() => {
         if (pending.length && (retryT -= dt) <= 0) {
           retryT = 1;
           spawnPending();
+        }
+        while (watch.length && SLVariants.awake(watch[0].variant)) {
+          const { type, variant, pos } = watch.shift();
+          spawnAt(type, pos[0], pos[1], { variant, patrolRadius: spec.roam || 8 });
         }
         const p = k.player();
         pingT -= dt;
