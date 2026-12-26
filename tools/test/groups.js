@@ -1,5 +1,5 @@
 module.exports = [
-  ["ship-ops", "scenes", "storyline", "harpoon", "launcher"],
+  ["ship-ops", "scenes", "storyline", "harpoon", "launcher", "island-ops"],
   ["first-use", "startup-shaders", "stealth", "ship"],
   ["mobile", "player-reports", "ui", "low-end"],
   ["melee-stats", "throwables", "areas", "fulmar", "fulmar-weather"],

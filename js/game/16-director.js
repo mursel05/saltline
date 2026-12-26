@@ -738,7 +738,7 @@ function pT(n) {
       (i.enabled = !1),
       a(n.weapon, "setVisible", !1),
       l.locationCard(!1),
-      Object.assign(e, { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: t }),
+      Object.assign(e, { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: t, tint: [1, 1, 1] }),
       (F.t = 0),
       SLCampaign.home(),
       SLStats.finish("quit"),
