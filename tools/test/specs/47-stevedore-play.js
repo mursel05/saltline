@@ -171,7 +171,6 @@ async function radioNamesThem(browser, notes) {
     const hear = async (list) => {
       await T.start("first-light");
       T.god();
-      T.sim(120);
       Y.clear();
       said.length = 0;
       for (const [type, role] of list) {

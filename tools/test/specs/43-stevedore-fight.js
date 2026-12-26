@@ -661,7 +661,7 @@ async function hidesAndHunts(browser, notes) {
     out.response = G.game.run.queue.map((q) => q.type);
     op.mods = mods;
     const kills = SLStats.current ? SLStats.current.kills : null;
-    out.stat = kills && kills.stevedore;
+    out.stat = kills && ["rifleman", "mechanic", "foreman"].reduce((sum, role) => sum + (kills[role] || 0), 0);
     const prey = G.enemies.spawn("stevedore", new V(spot.x, spot.y, spot.z), { passive: true });
     G.events.emit("weapon:trigger", { gun: "pac9", ads: false });
     G.events.emit("player:hitEnemy", { enemy: prey, part: "body", killed: true, dist: 5, damage: 10, shot: { id: 1, gun: "pac9", ads: false } });
