@@ -564,7 +564,7 @@ async function scalesLikeHounds(browser, notes) {
     op.mods = mods;
     return out;
   }, DIFFICULTIES);
-  const base = { rifleman: { hp: 100, damage: 5 }, mechanic: { hp: 80, damage: 0 }, foreman: { hp: 320, damage: 6 } };
+  const base = { rifleman: { hp: 100, damage: 5 }, mechanic: { hp: 80, damage: 0 }, foreman: { hp: 320, damage: 4 } };
   for (const { difficulty, m, hound, roles } of got)
     for (const [role, { hp, damage }] of Object.entries(base)) {
       const label = `${difficulty} ${JSON.stringify(m)} ${role}`;
@@ -572,7 +572,7 @@ async function scalesLikeHounds(browser, notes) {
       assert.ok(Math.abs(roles[role].damage - (damage * hound.damage) / 5) < 1e-9, `${label} damage ${roles[role].damage}`);
       role === "rifleman" && assert.ok(Math.abs(roles[role].punch - (12 * hound.damage) / 5) < 1e-9, `${label} punch ${roles[role].punch}`);
     }
-  assert.deepEqual([got[0].roles.foreman.hp, got[0].roles.foreman.damage], [320, 6], "standard is not the written numbers");
+  assert.deepEqual([got[0].roles.foreman.hp, got[0].roles.foreman.damage], [320, 4], "standard is not the written numbers");
   assert.deepEqual(errors, []);
   notes.push("health and damage follow the Hounds on every difficulty and operation");
   await page.close();

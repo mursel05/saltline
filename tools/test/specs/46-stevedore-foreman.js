@@ -28,6 +28,59 @@ function installForeman() {
   };
   S.gap = (e) => Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z);
   S.alive = () => void (P.health = P.maxHealth);
+  S.yard = [-23, 26];
+  S.duel = (range, more = {}) => {
+    const [x, z] = S.yard;
+    S.begin(x + range, z);
+    P.invulnerable = false;
+    const e = S.big(x, z, more);
+    return e;
+  };
+  S.orbit = (e, range, side, seconds, each) => {
+    let angle = Math.atan2(P.pos.x - e.pos.x, P.pos.z - e.pos.z);
+    return S.run(seconds, () => {
+      S.alive();
+      angle += side * (3.8 / range) * S.dt;
+      P.pos.set(e.pos.x + Math.sin(angle) * range, G.physics.groundHeight(e.pos.x, e.pos.z, e.pos.y + 1), e.pos.z + Math.cos(angle) * range);
+      P.hitPos && P.hitPos.copy(P.pos);
+      P.vel.set(Math.cos(angle) * side * 3.8, 0, -Math.sin(angle) * side * 3.8);
+      return each && each();
+    });
+  };
+  S.turned = () => {
+    const last = new Map();
+    return (e) => {
+      const was = last.get(e.id) ?? e.yaw;
+      last.set(e.id, e.yaw);
+      return Math.abs(Math.atan2(Math.sin(e.yaw - was), Math.cos(e.yaw - was))) / S.dt;
+    };
+  };
+  S.plant = () => {
+    const numbers = G.enemies.TUNE.stevedore.foreman;
+    const { walkSpeed } = numbers;
+    numbers.walkSpeed = 0;
+    return () => (numbers.walkSpeed = walkSpeed);
+  };
+  S.hurt = () => S.log.filter((l) => l.name === "player:hit" && l.src === "stevedore");
+  S.random = (seed) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  S.tuned = (role, changes) => {
+    const numbers = G.enemies.TUNE.stevedore[role];
+    const was = Object.fromEntries(Object.keys(changes).map((key) => [key, numbers[key]]));
+    Object.assign(numbers, changes);
+    return () => Object.assign(numbers, was);
+  };
+  S.move = (x, y, z) => {
+    P.pos.set(x, y, z);
+    P.hitPos && P.hitPos.copy(P.pos);
+    P.vel.set(0, 0, 0);
+  };
+  S.warned = (e) => S.run(12, () => (S.alive(), e.es === "warn"));
+  S.finish = (e, each) => S.run(5, () => (each && each(), !S.firing(e)));
 }
 
 async function open(browser, params) {
@@ -44,7 +97,7 @@ async function close({ page, errors }) {
 
 async function hasItsNumbers({ page }) {
   const got = await page.evaluate(() => __G.enemies.TUNE.stevedore.foreman);
-  const wanted = { hp: 320, shotDamage: 6, burst: 14, burstGap: 0.09, telegraph: 0.7, cooldown: [2.2, 3.2], walkSpeed: 1.6, turnRate: 1.4, range: [4, 26], front: 0.3, battery: 3 };
+  const wanted = { hp: 320, shotDamage: 4, burst: 12, burstGap: 0.09, telegraph: 0.7, cooldown: [2.2, 3.2], walkSpeed: 1.6, turnRate: 1.4, range: [4, 26], front: 0.3, battery: 3 };
   for (const [key, value] of Object.entries(wanted)) assert.deepEqual(got[key], value, key);
 }
 
@@ -191,51 +244,310 @@ async function keepsItsLimbsAndStaysDown({ page }, notes) {
   notes.push("its limbs hold and nobody repairs it");
 }
 
-async function turnsSlowly({ page }, notes, seed = "") {
+async function plantsItsFeetToFire({ page }, notes, seed = "") {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const out = { rounds: [], walking: 0, planted: 0 };
+    for (const side of [1, -1]) {
+      const e = S.duel(3);
+      S.engage(e);
+      const turned = S.turned();
+      const watch = () => {
+        const rate = turned(e);
+        const key = S.firing(e) ? "planted" : "walking";
+        out[key] = Math.max(out[key], rate);
+      };
+      let began = null;
+      S.orbit(e, 3, side, 12, () => (watch(), e.es === "burst" && (began ??= G.time.t) !== null));
+      let took = null;
+      began !== null &&
+        S.orbit(e, 3, side, 6, () => {
+          watch();
+          if (S.off(e) >= 120) took = G.time.t - began;
+          return took !== null;
+        });
+      out.rounds.push({ began: began !== null, took });
+    }
+    G.player.invulnerable = true;
+    return out;
+  });
+  for (const { began, took } of got.rounds) {
+    assert.ok(began, `seed ${seed}: no burst at a player circling at 3 m`);
+    assert.ok(took !== null && took <= 4, `seed ${seed}: behind it ${took} s after the burst starts`);
+  }
+  assert.ok(got.walking > 1 && got.walking <= 1.41, `seed ${seed}: it turns at ${got.walking.toFixed(2)} rad/s while it waits`);
+  assert.ok(got.planted <= 1.05, `seed ${seed}: it turns at ${got.planted.toFixed(2)} rad/s while it fires`);
+  notes.push(`seed ${seed}: circling at 3 m gets behind it ${got.rounds.map((r) => r.took?.toFixed(2)).join(" and ")} s after a burst starts`);
+}
+async function cannotBeCircledForEver({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const rounds = [];
+    for (let seed = 1; seed <= 20; seed++)
+      for (const range of [5, 6.5, 8])
+        for (const side of [1, -1]) {
+          const e = S.duel(range);
+          e.rng = S.random(seed);
+          S.engage(e);
+          S.log.length = 0;
+          S.orbit(e, range, side, 20);
+          rounds.push({ seed, range, side, bursts: S.of("enemy:telegraph", e).length, hits: S.hurt().length });
+        }
+    __G.player.invulnerable = true;
+    return rounds;
+  });
+  const short = got.filter((r) => r.bursts < 3 || r.hits < 1);
+  assert.deepEqual(short, [], `seeds with too few bursts or no hit: ${JSON.stringify(short)}`);
+  const spread = [...new Set(got.map((r) => `${r.range} m ${r.side > 0 ? "+" : "-"}`))].map((key) => {
+    const rounds = got.filter((r) => `${r.range} m ${r.side > 0 ? "+" : "-"}` === key);
+    const hits = rounds.map((r) => r.hits).sort((a, b) => a - b);
+    const bursts = rounds.map((r) => r.bursts);
+    return `${key}: hits ${hits[0]}/${hits[10]}/${hits[19]}, bursts ${Math.min(...bursts)}-${Math.max(...bursts)}`;
+  });
+  notes.push(`circling for 20 s over 20 seeds, hits min/median/max: ${spread.join("; ")}`);
+}
+async function doesNotShootThroughAWall({ page }, notes) {
   const got = await page.evaluate(() => {
     const G = __G;
     const P = G.player;
-    const out = { rounds: [], fastest: 0 };
-    for (const side of [1, -1]) {
-      S.begin(-10, -20);
-      const e = S.big(-13, -20);
-      S.engage(e);
-      S.run(4, S.alive);
-      const start = S.off(e);
-      let angle = Math.atan2(P.pos.x - e.pos.x, P.pos.z - e.pos.z);
-      let yaw = e.yaw;
-      let took = null;
-      const began = G.time.t;
-      S.run(8, () => {
-        S.alive();
-        angle += side * (3.8 / 3) * S.dt;
-        P.pos.set(e.pos.x + Math.sin(angle) * 3, P.pos.y, e.pos.z + Math.cos(angle) * 3);
-        P.vel.set(0, 0, 0);
-        out.fastest = Math.max(out.fastest, Math.abs(Math.atan2(Math.sin(e.yaw - yaw), Math.cos(e.yaw - yaw))) / S.dt);
-        yaw = e.yaw;
-        if (S.off(e) >= 120) took = G.time.t - began;
-        return took !== null;
-      });
-      const back = G.time.t;
-      let faced = null;
-      S.run(8, () => {
-        S.alive();
-        if (S.off(e) < 60) faced = G.time.t - back;
-        return faced !== null;
-      });
-      out.rounds.push({ start, took, faced });
+    const out = {};
+    const impacts = [];
+    G.events.on("impact", (ev) => ev.from === "enemy" && impacts.push({ x: ev.point.x, box: ev.box }));
+    for (const [role, top] of [["foreman", 3], ["rifleman", 1.5]])
+      for (const walled of [false, true]) {
+        const [x, z] = S.yard;
+        S.begin(x + 6, z);
+        P.invulnerable = false;
+        const restore = S.tuned(role, { spreadFar: 0, spreadNear: 0 });
+        const e = S.rifle(x, z, { role });
+        const warned = S.warned(e);
+        const hold = S.tuned(role, role === "foreman" ? { walkSpeed: 0 } : { runSpeed: 0 });
+        e.yaw = Math.PI / 2;
+        const from = e.pos.clone();
+        const ground = G.physics.groundHeight(from.x + 1.3, from.z, from.y + 1);
+        S.move(from.x + 1.3, ground, from.z);
+        const box = walled && G.physics.addBox([from.x + 0.6, from.y - 0.5, from.z - 1.5], [from.x + 0.75, from.y + top, from.z + 1.5], { surface: "metal" });
+        S.log.length = 0;
+        impacts.length = 0;
+        S.finish(e, () => (S.alive(), S.move(from.x + 1.3, ground, from.z)));
+        out[`${role}${walled ? "Walled" : ""}`] = {
+          warned,
+          shots: S.of("enemy:fire", e).length,
+          hits: S.hurt().length,
+          atWall: impacts.filter((i) => i.box === box && Math.abs(i.x - from.x - 0.6) < 0.05).length,
+        };
+        box && G.physics.removeBox(box);
+        hold();
+        restore();
+        P.invulnerable = true;
+      }
+    return out;
+  });
+  for (const [role, burst] of [["foreman", 12], ["rifleman", 3]]) {
+    const said = JSON.stringify(got);
+    assert.ok(got[role].warned && got[`${role}Walled`].warned, said);
+    assert.deepEqual([got[role].shots, got[role].hits], [burst, burst], `without a wall: ${said}`);
+    assert.deepEqual(got[`${role}Walled`], { warned: true, shots: burst, hits: 0, atWall: burst }, `through a wall: ${said}`);
+  }
+  notes.push("with its muzzle past a wall the rounds end on the wall, Rifleman too");
+}
+async function leavesAHealthyPlayerAlive({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const out = {};
+    for (const difficulty of ["standard", "hard", "brutal"]) {
+      G.game.setDifficulty(difficulty);
+      const e = S.duel(4);
+      const restore = S.tuned("foreman", { walkSpeed: 0, spreadFar: 0, spreadNear: 0 });
+      const warned = S.warned(e);
+      P.health = P.maxHealth;
+      S.log.length = 0;
+      S.finish(e);
+      const hits = S.hurt();
+      out[difficulty] = { warned, hits: hits.length, taken: hits.reduce((sum, l) => sum + l.amount, 0), health: P.maxHealth, alive: P.alive !== false };
+      restore();
+      P.invulnerable = true;
+    }
+    G.game.setDifficulty("standard");
+    return out;
+  });
+  for (const [difficulty, { warned, hits, taken, health, alive }] of Object.entries(got)) {
+    assert.ok(warned && hits === 12, `${difficulty}: ${hits} hits`);
+    assert.ok(alive && taken < health, `${difficulty}: one burst takes ${taken} of ${health}`);
+  }
+  notes.push(`one full burst at 4 m takes ${Object.values(got).map((r) => Math.round(r.taken)).join(", ")} of 100`);
+}
+async function keepsItsAimOutOfSight({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const out = {};
+    const blocks = SLThrow.blocks;
+    for (const way of ["behind", "hidden", "seen"]) {
+      const e = S.duel(7);
+      const restore = S.tuned("foreman", { walkSpeed: 0, spreadFar: 0, spreadNear: 0 });
+      const dirs = [];
+      let watching = true;
+      G.events.on("enemy:fire", (ev) => watching && ev.enemy === e && dirs.push(ev.dir.y));
+      const warned = S.warned(e);
+      S.run(3, () => (S.alive(), dirs.length >= 2));
+      const at = P.pos.clone();
+      way === "behind" && at.set(2 * e.pos.x - at.x, at.y, 2 * e.pos.z - at.z);
+      way === "hidden" && (SLThrow.blocks = () => true);
+      const raise = () => (S.alive(), S.move(at.x, at.y + 3, at.z));
+      raise();
+      S.finish(e, raise);
+      SLThrow.blocks = blocks;
+      watching = false;
+      out[way] = { warned, shots: dirs.length, first: dirs[0], low: Math.min(...dirs), high: Math.max(...dirs) };
+      restore();
+      P.invulnerable = true;
     }
     return out;
   });
-  for (const { start, took, faced } of got.rounds) {
-    assert.ok(start < 10, `seed ${seed}: it does not face the player, ${start} degrees off`);
-    assert.ok(took !== null && took <= 4, `seed ${seed}: circling gets behind it after ${took} s`);
-    assert.ok(faced !== null && faced >= 1, `seed ${seed}: it turns back in ${faced} s`);
+  for (const way of ["behind", "hidden"]) {
+    const { warned, shots, first, low, high } = got[way];
+    assert.ok(warned && shots === 12, `${way}: ${shots} shots`);
+    assert.ok(high - first < 0.02 && first - low < 0.02, `${way}: the aim moves from ${first.toFixed(2)} to ${low.toFixed(2)}..${high.toFixed(2)}`);
   }
-  assert.ok(got.fastest <= 1.41, `seed ${seed}: it turns at ${got.fastest.toFixed(2)} rad/s`);
-  notes.push(`seed ${seed || "default"}: circling at 3 m gets behind it in ${got.rounds.map((r) => r.took?.toFixed(1)).join(" and ")} s`);
+  assert.ok(got.seen.high - got.seen.first > 0.2, `a player in front and in sight is not followed up: ${JSON.stringify(got.seen)}`);
+  notes.push("behind it or out of sight, the burst keeps its height");
 }
-
+async function hitsAPlayerWhoStands({ page }, notes, seed = "") {
+  const got = await page.evaluate(() =>
+    [4, 6.5, 9].map((range) => {
+      const e = S.duel(range);
+      const stand = S.plant();
+      S.engage(e);
+      S.log.length = 0;
+      S.run(20, S.alive);
+      __G.player.invulnerable = true;
+      stand();
+      return { range, shots: S.of("enemy:fire", e).length, hits: S.hurt().length, gap: S.gap(e) };
+    }),
+  );
+  const said = got.map((r) => `${r.range} m ${r.hits}/${r.shots}`).join(", ");
+  assert.ok(got.every((r) => Math.abs(r.gap - r.range) < 0.3), `seed ${seed}: it walked, ${got.map((r) => r.gap.toFixed(2))}`);
+  for (const { shots, hits } of got) assert.ok(shots >= 28 && hits > shots / 2, `seed ${seed}: hits/shots ${said}`);
+  notes.push(`seed ${seed}: standing, hits/shots ${said}`);
+}
+async function hitsHarderWhenItIsHarder({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const out = {};
+    for (const difficulty of ["hard", "brutal", "standard"]) {
+      G.game.setDifficulty(difficulty);
+      const e = S.duel(7);
+      const stand = S.plant();
+      S.engage(e);
+      S.log.length = 0;
+      S.run(8, () => (S.alive(), S.hurt().length > 0));
+      stand();
+      out[difficulty] = { amount: S.hurt()[0]?.amount, scale: G.enemies.TUNE.hound.shotDamage };
+      G.player.invulnerable = true;
+    }
+    return out;
+  });
+  for (const difficulty of ["hard", "brutal"]) {
+    const wanted = (4 * got[difficulty].scale) / got.standard.scale;
+    assert.ok(wanted > 4 && Math.abs(got[difficulty].amount - wanted) < 1e-6, `${difficulty}: ${got[difficulty].amount}, not ${wanted}`);
+  }
+  assert.equal(got.standard.amount, 4);
+  notes.push(`a hit costs ${got.standard.amount} on Standard, ${got.hard.amount.toFixed(2)} on Hard, ${got.brutal.amount.toFixed(2)} on Brutal`);
+}
+async function shrugsOffAHeadHit({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const seen = [];
+    G.events.on("player:hitEnemy", (ev) => seen.push([ev.part, ev.weak]));
+    S.begin(-13, -20);
+    const e = S.big(-4, -20, { passive: true });
+    const strike = (degrees, options) => {
+      e.hp = 5000;
+      seen.length = 0;
+      S.log.length = 0;
+      S.run(0.3);
+      G.combat.hitEnemy({ enemy: e, point: e.pos.clone().setY(e.pos.y + 1.9), part: "weak", dist: 6 }, S.way(e, degrees), { damage: 100, ...options });
+      return [+(5000 - e.hp).toFixed(1), ...seen[0], S.of("enemy:armor", e).length];
+    };
+    return { front: strike(0), pierce: strike(0, { throughShield: true }), side: strike(90), back: strike(180) };
+  });
+  assert.deepEqual(got.front, [66, "body", false, 1], "a head hit on the front armour");
+  assert.deepEqual(got.pierce, [220, "weak", true, 0]);
+  assert.deepEqual(got.side, [220, "weak", true, 0]);
+  assert.deepEqual(got.back, [220, "weak", true, 0]);
+  notes.push("a head hit on the front armour shows the armour, not a weak point");
+}
+async function looksHeavy({ page }, notes) {
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const V = S.V;
+    S.clear();
+    S.stand();
+    const measure = (role) => {
+      S.clear();
+      const e = S.put(6, { role });
+      T.sim(60, 1 / 60);
+      const mesh = e.body.group.children.find((child) => child.isSkinnedMesh);
+      const { position, color } = mesh.geometry.attributes;
+      const face = mesh.geometry.groups[3];
+      const index = mesh.geometry.index;
+      let strips = 0;
+      for (let i = face.start; i < face.start + face.count; i++) {
+        const at = index ? index.getX(i) : i;
+        if (color.getX(at) > 2 * color.getY(at) && color.getY(at) > 4 * color.getZ(at)) strips++;
+      }
+      const right = new V(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
+      let low = 0;
+      let high = 0;
+      const point = new V();
+      for (let i = 0; i < position.count; i++) {
+        mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).sub(e.pos);
+        low = Math.min(low, point.dot(right));
+        high = Math.max(high, point.dot(right));
+      }
+      const shoulders = e.body.bones.armL.getWorldPosition(new V()).distanceTo(e.body.bones.armR.getWorldPosition(new V()));
+      const chest = e.body.bones.chest.getWorldPosition(new V());
+      const side = [1, -1].map((s) => {
+        const from = G.player.eye.clone();
+        const at = chest.clone().addScaledVector(right, s * 0.23 * e.body.group.scale.x);
+        at.y += 0.2;
+        const hit = G.enemies.raycast(from, at.sub(from).normalize(), 40);
+        return hit && hit.enemy === e ? hit.part : null;
+      });
+      return { e, strips, width: high - low, shoulders, side };
+    };
+    const rifleman = measure("rifleman");
+    delete rifleman.e;
+    const foreman = measure("foreman");
+    const { e } = foreman;
+    delete foreman.e;
+    const { material } = e.body.face;
+    const plain = material.isMeshBasicMaterial && material.vertexColors && !Object.hasOwn(material, "onBeforeCompile") && !Object.hasOwn(material, "customProgramCacheKey");
+    const glow = () => Math.max(material.color.r, material.color.g, material.color.b);
+    const lit = [glow()];
+    e.hp = 5000;
+    e.damage(10, e.pos.clone().setY(e.pos.y + 1.4), S.way(e, 180), "battery");
+    lit.push(glow());
+    T.sim(60, 1 / 60);
+    lit.push(glow());
+    e.damage(1e5, e.pos.clone().setY(e.pos.y + 1.4), S.way(e, 180), "battery");
+    lit.push(glow());
+    S.clear();
+    const next = S.put(6, { role: "foreman" }).body.face.material.color;
+    lit.push(Math.max(next.r, next.g, next.b));
+    return { rifleman, foreman, lit, plain };
+  });
+  const { rifleman, foreman, lit, plain } = got;
+  assert.ok(plain, "the face has a shader of its own");
+  assert.ok(foreman.shoulders / rifleman.shoulders >= 1.35, `shoulders ${foreman.shoulders.toFixed(2)} against ${rifleman.shoulders.toFixed(2)} m`);
+  assert.ok(foreman.width / rifleman.width >= 1.3 && foreman.width <= 1.2, `${foreman.width.toFixed(2)} m wide against ${rifleman.width.toFixed(2)}`);
+  assert.ok(foreman.strips > 0 && rifleman.strips === 0, `strip vertices ${foreman.strips} and ${rifleman.strips}`);
+  assert.ok(foreman.side.includes("body") && foreman.side.every(Boolean), `the sides of its chest: ${foreman.side}`);
+  const [rest, hit, after, dead, again] = lit;
+  assert.ok(rest > 1 && hit > 2 * rest && after === rest && dead < 0.1 && again === rest, `strips glow ${lit}`);
+  notes.push(`${foreman.width.toFixed(2)} m wide against ${rifleman.width.toFixed(2)}, strips brighten when hit`);
+}
 async function walksAtThePlayer({ page }, notes, seed = "") {
   const got = await page.evaluate(() => {
     const G = __G;
@@ -281,15 +593,15 @@ async function firesLongBursts({ page }, notes, seed = "") {
   for (const { warned, time, shots } of fired) {
     assert.equal(time, 0.7);
     assert.ok(shots[0] - warned >= 0.65 && shots[0] - warned <= 0.8, `seed ${seed}: it fires ${shots[0] - warned} s after the warning`);
-    assert.ok(shots.length <= 14);
+    assert.ok(shots.length <= 12);
   }
-  assert.equal(Math.max(...fired.map((b) => b.shots.length)), 14);
+  assert.equal(Math.max(...fired.map((b) => b.shots.length)), 12);
   const hits = got.filter((l) => l.name === "player:hit");
-  assert.ok(hits.length && hits.every((l) => l.amount === 6), `seed ${seed}: hits ${hits.map((l) => l.amount)}`);
-  notes.push(`seed ${seed || "default"}: ${fired.length} bursts of up to 14, ${hits.length} hits of 6`);
+  assert.ok(hits.length && hits.every((l) => l.amount === 4), `seed ${seed}: hits ${hits.map((l) => l.amount)}`);
+  notes.push(`seed ${seed || "default"}: ${fired.length} bursts of up to 12, ${hits.length} hits of 4`);
 }
 
-async function stopsWhenStunnedOrFlanked({ page }, notes) {
+async function stopsWhenStunnedOnly({ page }, notes) {
   const got = await page.evaluate(() => {
     const G = __G;
     const P = G.player;
@@ -304,13 +616,29 @@ async function stopsWhenStunnedOrFlanked({ page }, notes) {
     let e = firing();
     let at = shots(e);
     const stunned = G.enemies.stun(e, 2);
+    const from = S.log.length;
     S.run(1.8, S.alive);
-    out.stun = [at >= 2, stunned, shots(e) - at, S.firing(e)];
+    const during = shots(e) - at;
+    S.run(8, S.alive);
+    const after = S.log.slice(from).find((l) => l.id === e.id && /enemy:(telegraph|fire)/.test(l.name));
+    out.stun = [at >= 2, stunned, during, after?.name];
     e = firing();
     at = shots(e);
     P.pos.set(e.pos.x - (P.pos.x - e.pos.x), P.pos.y, e.pos.z - (P.pos.z - e.pos.z));
-    S.run(1, S.alive);
-    out.behind = [at >= 2, shots(e) - at, S.firing(e)];
+    P.hitPos && P.hitPos.copy(P.pos);
+    P.invulnerable = false;
+    let sensed = e.senseT;
+    const ran = S.run(1, () => {
+      S.alive();
+      const again = e.senseT > sensed;
+      sensed = e.senseT;
+      return again;
+    });
+    const seen = ran && e.los;
+    S.log.length = 0;
+    S.run(0.9, S.alive);
+    out.behind = [at >= 2, seen, S.of("enemy:fire", e).length > 4, S.hurt().length, S.off(e) > 90];
+    P.invulnerable = true;
     S.begin(-13, -20);
     const others = [-22, -18, -8].map((x) => S.rifle(x, -8, { passive: true }));
     others.forEach((o) => (o.es = "burst"));
@@ -322,12 +650,11 @@ async function stopsWhenStunnedOrFlanked({ page }, notes) {
     out.turns = [held, S.of("enemy:telegraph", e).length > 0];
     return out;
   });
-  assert.deepEqual(got.stun, [true, true, 0, false]);
-  assert.deepEqual(got.behind, [true, 0, false], "it keeps firing at a player behind it");
+  assert.deepEqual(got.stun, [true, true, 0, "enemy:telegraph"], "a stun does not end the burst");
+  assert.deepEqual(got.behind, [true, true, true, 0, true], "a player who gets behind it: the burst runs on forward and misses");
   assert.deepEqual(got.turns, [0, true], "a fourth gun at once");
-  notes.push("a stun or getting behind it stops the burst; it waits for a free gun");
+  notes.push("only a stun stops a burst once warned; behind it the burst misses; it waits for a free gun");
 }
-
 async function showsWhatItTakes({ page }, notes) {
   const got = await page.evaluate(() => {
     const G = __G;
@@ -427,12 +754,15 @@ module.exports = {
   async run(browser) {
     const notes = [];
     const opened = await open(browser);
-    for (const test of [hasItsNumbers, armoursByDirection, takesThreeHitsFromAMelee, keepsItsLimbsAndStaysDown, turnsSlowly, walksAtThePlayer, firesLongBursts, stopsWhenStunnedOrFlanked, showsWhatItTakes, cannotBeWaitedOutOfReach])
+    for (const test of [hasItsNumbers, looksHeavy, armoursByDirection, shrugsOffAHeadHit, takesThreeHitsFromAMelee, keepsItsLimbsAndStaysDown, stopsWhenStunnedOnly, showsWhatItTakes, hitsHarderWhenItIsHarder, doesNotShootThroughAWall, keepsItsAimOutOfSight, leavesAHealthyPlayerAlive])
       await test(opened, notes);
     await close(opened);
+    const circled = await open(browser, { eseed: "11" });
+    await cannotBeCircledForEver(circled, notes);
+    await close(circled);
     for (const eseed of SEEDS) {
       const seeded = await open(browser, { eseed });
-      for (const test of [turnsSlowly, walksAtThePlayer, firesLongBursts, cannotBeWaitedOutOfReach]) await test(seeded, notes, eseed);
+      for (const test of [plantsItsFeetToFire, hitsAPlayerWhoStands, walksAtThePlayer, firesLongBursts, cannotBeWaitedOutOfReach]) await test(seeded, notes, eseed);
       await close(seeded);
     }
     await survivesAQuietTakedown(browser);
