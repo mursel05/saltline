@@ -255,14 +255,16 @@ function shelterHelpers() {
     spawned,
     noor: null,
     walls: new Set(),
-    async begin(seconds) {
-      SLOperations.byId.landfall.tasks = [
-        { type: "hostage", pos: HUT, rot: 0, name: "Noor", where: "north hut", shelter: { pos: INSIDE, radius: 10, inside: INSIDE, text: "Bring Noor to the generator house" } },
-        { type: "uplink", pos: ZONE, radius: 3, seconds, waveEvery: 6, mast: false, holdText: "Hold the yard", awaitShelter: "Get Noor into the generator house", releases: true, calm: 60 },
-      ];
+    person: (name, pos, inside) => ({ type: "hostage", pos, rot: 0, name, where: "north hut", shelter: { pos: INSIDE, radius: 10, inside, text: `Bring ${name} to the generator house` } }),
+    hold: (seconds, more) => ({ type: "uplink", pos: ZONE, radius: 3, seconds, waveEvery: 6, mast: false, holdText: "Hold the yard", ...more }),
+    async load(tasks) {
+      SLOperations.byId.landfall.tasks = tasks;
       await T.start("landfall");
       T.god();
       S.quiet();
+    },
+    async begin(seconds) {
+      await S.load([S.person("Noor", HUT, INSIDE), S.hold(seconds, { awaitShelter: "Get Noor into the generator house", releases: true, calm: 60 })]);
       S.noor = T.marker("hostage").pos;
       S.walls.clear();
       return S.noor.toArray();
@@ -292,26 +294,45 @@ function shelterHelpers() {
           S.sim(0.05, each);
         }
     },
-    free() {
-      S.put(HUT[0], HUT[1] + 1);
+    free(x = HUT[0], z = HUT[1] + 1) {
+      S.put(x, z);
       window.__hold = true;
       T.tick(28);
       window.__hold = false;
       T.tick(1);
       S.quiet();
     },
-    frozen(x, z, mode) {
-      const e = enemies.spawn("hound", V(x, physics.groundHeight(x, z, 1), z), { state: "alert" });
+    frozen(x, z, mode, type = "hound") {
+      const y = physics.groundHeight(x, z, 1);
+      const e = enemies.spawn(type === "gull" ? "gull" : "hound", V(x, y, z), { state: "alert" });
       e._update = () => {};
       e.mode = mode;
+      e.pos.y = y + (type === "gull" ? 1 : 0);
+      e.type = type;
       return e;
+    },
+    atTheDoor(type) {
+      const door = [];
+      S.walk(-6.5, 22, () => {
+        if (door.length) return;
+        S.quiet();
+        if (S.noor.x > -14) door.push(S.frozen(-3.3, 24, "patrol", type));
+      });
+      S.sim(5);
+      return door[0];
     },
     bring() {
       S.free();
       S.walk(-6.5, 22, S.quiet);
       S.sim(6, S.quiet);
     },
-    health: () => parseFloat(document.querySelector(".sl-bar.hostage i").style.width),
+    health: () => SLMissions.escortHealth,
+    loss(seconds) {
+      const before = S.health();
+      let low = before;
+      S.sim(seconds, () => (low = Math.min(low, S.health())));
+      return before - low;
+    },
     holding: () => !!document.querySelector(".sl-bar.uplink"),
     left: () => +(/(\d+)s$/.exec(SLMissions.text) || [])[1],
     fromInside: () => +Math.hypot(S.noor.x - INSIDE[0], S.noor.z - INSIDE[1]).toFixed(2),
@@ -332,15 +353,9 @@ async function waitsInShelter(page) {
 
     await S.begin(20);
     S.free();
-    const door = [];
-    S.walk(-6.5, 22, () => {
-      if (door.length) return;
-      S.quiet();
-      if (S.noor.x > -14) door.push(S.frozen(-3.3, 24, "patrol"));
-    });
-    S.sim(5);
+    const door = S.atTheDoor("hound");
     out.blocked = { x: S.noor.x, holding: S.holding(), health: S.health() };
-    door[0].damage(1e5, door[0].pos.clone(), new __G.THREE.Vector3(0, 0, 1), "body");
+    door.damage(1e5, door.pos.clone(), new __G.THREE.Vector3(0, 0, 1), "body");
     S.sim(6);
     out.inside = S.fromInside();
 
@@ -348,14 +363,16 @@ async function waitsInShelter(page) {
     S.put(-20, 24);
     const guard = S.frozen(S.INSIDE[0] + 2, S.INSIDE[1], "engage");
     guard.hp = 1e5;
+    out.shot = S.loss(3);
+    out.seen = guard.alive && guard.mode;
+    S.quiet();
     const blasts = [];
     __G.events.on("explosion", ({ pos }) => blasts.push(pos.distanceTo(S.noor)));
+    const before = S.health();
     SLThrow.frag(S.noor.clone().add(new __G.THREE.Vector3(1, 0.3, 0)));
     S.sim(4);
-    out.hurt = 100 - S.health();
-    out.seen = guard.alive && guard.mode;
+    out.blasted = before - S.health();
     out.blast = blasts[0];
-    S.quiet();
 
     S.put(...S.ZONE);
     S.spawned.length = 0;
@@ -401,7 +418,8 @@ async function waitsInShelter(page) {
   assert.ok(r.inside < 0.4, `Noor stands ${r.inside} m from the place inside once the doorway is free`);
   assert.equal(r.seen, "engage", "nothing was firing at the shelter");
   assert.ok(r.blast < 2, `the frag went off ${r.blast} m from Noor`);
-  assert.equal(r.hurt, 0, "a frag and a firing Hound hurt Noor in the shelter");
+  assert.equal(r.shot, 0, "a firing Hound hurts Noor in the shelter");
+  assert.equal(r.blasted, 0, "a frag hurts Noor in the shelter");
   assert.ok(r.hold.left <= 13 && r.hold.waves > 0, `the hold does not run: ${JSON.stringify(r.hold)}`);
   assert.deepEqual(r.away, { left: 20, inside: r.inside, health: 100, alive: true, said: [] }, "leaving changes more than the progress");
   assert.deepEqual([r.ended, r.escort], [true, true], "Noor is not released after the hold");
@@ -453,11 +471,84 @@ async function dyingInTheHold(page) {
   assert.ok(r.after > 0, "the calm goes on after Noor is aboard");
 }
 
+async function onlyWalkersBlock(page) {
+  const r = await page.evaluate(async () => {
+    const out = {};
+    for (const type of ["stevedore", "gull"]) {
+      await S.begin(20);
+      S.free();
+      const door = S.atTheDoor(type);
+      out[type] = { x: +S.noor.x.toFixed(2), inside: S.fromInside(), there: door.alive };
+      door.type = type === "gull" ? "gull" : "hound";
+    }
+    return out;
+  });
+  assert.ok(r.stevedore.there && r.stevedore.x < -3.5 && r.stevedore.x > -9, `Noor passes a walking enemy of another type: ${JSON.stringify(r.stevedore)}`);
+  assert.ok(r.gull.there && r.gull.inside < 0.4, `a Gull in the doorway stops Noor: ${JSON.stringify(r.gull)}`);
+}
+
+async function everyoneIsReleasedAtTheEnd(page) {
+  const r = await page.evaluate(async () => {
+    const { player } = __G;
+    await S.load([S.person("Noor", S.HUT, S.INSIDE), S.person("Mara", [-12, 22], [1, 22]), S.hold(3, { awaitShelter: "Get them inside" })]);
+    const people = () => SLMissions.markers().filter((m) => m.id === "hostage").map((m) => m.pos);
+    S.noor = people()[0];
+    S.free();
+    S.walk(-12, 23, S.quiet);
+    S.free(-12, 23);
+    S.walk(-6.5, 22, S.quiet);
+    S.sim(8, S.quiet);
+    const out = { safe: people().map((p) => +Math.hypot(p.x - S.INSIDE[0], p.z - S.INSIDE[1]).toFixed(1)) };
+    S.put(...S.ZONE);
+    for (let i = 0; i < 20 && SLMissions.active; i++) S.sim(1, S.quiet);
+    S.sim(6, S.quiet);
+    out.ended = !SLMissions.active;
+    out.behind = people().map((p) => +Math.hypot(p.x - player.pos.x, p.z - player.pos.z).toFixed(1));
+    return out;
+  });
+  assert.ok(r.safe.length === 2 && r.safe.every((d) => d < 2.5) && r.ended, `two people do not reach the shelter: ${JSON.stringify(r)}`);
+  assert.ok(r.behind.every((d) => d < 3.5), `somebody stays in the shelter after the last task: ${r.behind} m`);
+}
+
+async function restartInTheCalm(page) {
+  const r = await page.evaluate(async () => {
+    const { game } = __G;
+    const arrivals = () => {
+      S.quiet();
+      S.spawned.length = 0;
+      game.reinforce({ hound: 1 });
+      T.sim(100);
+      return S.spawned.length;
+    };
+    await S.load([S.hold(3, { calm: 60 }), S.hold(30, { pos: [-35, 20] })]);
+    S.put(...S.ZONE);
+    for (let i = 0; i < 10 && SLMissions.progress().relays < 1; i++) {
+      S.quiet();
+      T.sim(20);
+    }
+    S.put(-20, 24);
+    const out = { calm: arrivals() };
+    game.pause();
+    document.querySelector('.m-screen[data-s="paused"] [data-act="restart"]').click();
+    T.finishIntro();
+    T.god();
+    out.state = game.state;
+    out.text = SLMissions.text;
+    out.again = arrivals();
+    return out;
+  });
+  assert.deepEqual([r.calm, r.state, r.text], [0, "playing", "Reach the uplink terminal"], "the restart did not happen during the calm");
+  assert.ok(r.again > 0, "the calm goes on after a restart");
+}
+
 async function shelter(browser) {
   const { page, errors } = await openGame(browser, { viewport, storage: saved(EARLIER) });
   await page.evaluate(shelterHelpers);
   await waitsInShelter(page);
   await dyingInTheHold(page);
+  await onlyWalkersBlock(page);
+  await everyoneIsReleasedAtTheEnd(page);
+  await restartInTheCalm(page);
   assert.deepEqual(errors, []);
   await page.close();
 }

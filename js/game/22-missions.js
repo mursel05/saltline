@@ -284,6 +284,7 @@ var SLMissions = (() => {
         isDone: () => st.state !== "bound",
         escorting: () => exposed() || st.state === "sheltered",
         seeking,
+        health: () => st.hp,
         release,
         onExplosion(e) {
           if (!exposed()) return;
@@ -313,7 +314,6 @@ var SLMissions = (() => {
       function enter(dt) {
         if (!st.way) st.way = [...pathTo(inside), inside.clone()];
         while (st.way.length > 1 && dist2(st.way[0], st.pos) < SHELTER.there) st.way.shift();
-        const [next] = st.way;
         if (dist2(st.pos, inside) < SHELTER.there) {
           st.state = "sheltered";
           st.speed = 0;
@@ -321,11 +321,20 @@ var SLMissions = (() => {
           say("sheltered");
           return;
         }
-        const L = dist2(next, st.pos) || 1;
-        const ahead = V3(st.pos.x + ((next.x - st.pos.x) / L) * SHELTER.blocked, 0, st.pos.z + ((next.z - st.pos.z) / L) * SHELTER.blocked);
-        const blocked = n.enemies.list.some((e) => e.alive && !e.passive && e.type === "hound" && Math.abs(e.pos.y - st.pos.y) < 1.5 && dist2(e.pos, ahead) < SHELTER.blocked);
-        st.speed = blocked ? 0 : st.speed + (SHELTER.speed - st.speed) * Math.min(1, dt * 6);
-        st.speed > 0.05 && stepTo(next, dt);
+        const point = st.way[0];
+        st.speed = blockedToward(point) ? 0 : st.speed + (SHELTER.speed - st.speed) * Math.min(1, dt * 6);
+        st.speed > 0.05 && stepTo(point, dt);
+      }
+      function blockedToward(point) {
+        const length = dist2(point, st.pos) || 1;
+        const x = st.pos.x + ((point.x - st.pos.x) / length) * SHELTER.blocked;
+        const z = st.pos.z + ((point.z - st.pos.z) / length) * SHELTER.blocked;
+        const { list } = n.enemies;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          if (e.alive && !e.passive && e.type !== "gull" && Math.abs(e.pos.y - st.pos.y) < 1.5 && Math.hypot(e.pos.x - x, e.pos.z - z) < SHELTER.blocked) return !0;
+        }
+        return !1;
       }
       function release() {
         if (st.state === "bound" || st.state === "aboard" || st.released) return;
@@ -482,7 +491,7 @@ var SLMissions = (() => {
       let started = !1;
       const awaitText = () => {
         if (spec.afterEscort && pendingEscort()) return spec.afterEscort;
-        return !started && spec.awaitShelter && background().some((t) => t.seeking && t.seeking()) ? spec.awaitShelter : null;
+        return !started && spec.awaitShelter && someoneSeeking() ? spec.awaitShelter : null;
       };
       const awaitingEscort = () => !!awaitText();
       return {
@@ -851,7 +860,7 @@ var SLMissions = (() => {
       const esc = pendingEscort();
       if (esc) {
         waiting = esc;
-        esc.release && esc.spec.shelter && esc.release();
+        for (const other of background()) other.release && other.spec.shelter && other.release();
         api.setRelaysActive(!1);
         api.setObjective(esc.text());
         api.refreshMarkers();
@@ -932,7 +941,13 @@ var SLMissions = (() => {
   }
 
   function pendingEscort() {
-    return tasks.find((t, i) => i < index && t.escorting && t.escorting()) || null;
+    for (let i = 0; i < index && i < tasks.length; i++) if (tasks[i].escorting && tasks[i].escorting()) return tasks[i];
+    return null;
+  }
+
+  function someoneSeeking() {
+    for (let i = 0; i < index && i < tasks.length; i++) if (tasks[i].seeking && tasks[i].seeking()) return !0;
+    return !1;
   }
 
   return {
@@ -959,6 +974,10 @@ var SLMissions = (() => {
     },
     get escortPending() {
       return !!pendingEscort();
+    },
+    get escortHealth() {
+      const escort = pendingEscort();
+      return escort ? escort.health() : null;
     },
     get finished() {
       return finished;
