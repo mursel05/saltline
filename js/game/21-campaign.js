@@ -160,7 +160,7 @@ var SLCampaign = (() => {
         const name = (t.name || "alpha").toLowerCase();
         out.push(t.targets.length === 1 ? `Hunt down the armored ${name}` : `Hunt down ${t.targets.length} armored ${name}s`);
       }
-      else if (t.type === "nests") out.push(`Destroy ${t.sites.length} kennel docks`);
+      else if (t.type === "nests") out.push(`Destroy ${t.sites.length} ${t.kind === "stevedore" ? "assembly" : "kennel"} docks`);
       else if (t.type === "defuse") out.push(`Defuse ${t.bombs.length} timed ${t.label || "charge"}s`);
       else if (t.type === "recon") out.push(`Paint ${t.targets.length} ${(t.unit || "roost").toLowerCase()} masts through your sights`);
       else if (t.type === "payload") out.push(`Escort the ${t.label || "Mule"} to the core`);
