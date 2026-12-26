@@ -152,6 +152,19 @@ SLScenes.register(
     const mix = (a, b, k) => a + (b - a) * k;
     const passed = (at, time) => clock < at && time >= at;
 
+    function lampsOf(root) {
+      const found = [];
+      root.traverse((lamp) => lamp.isPointLight && found.push({ lamp, home: lamp.parent, power: lamp.intensity }));
+      return found;
+    }
+
+    function park(scene, away) {
+      for (const { lamp, home, power } of before.lamps) {
+        (away ? scene : home).add(lamp);
+        lamp.intensity = away ? 0 : power;
+      }
+    }
+
     function show(game, atPort) {
       const { backdrop, level, explosives } = game;
       const { boat, skyline, lamps, gulls } = backdrop;
@@ -159,6 +172,7 @@ SLScenes.register(
       for (const o of backdrop.root.children) o.visible = shown.includes(o);
       backdrop.root.visible = !0;
       level.root.visible = explosives.root.visible = !atPort;
+      park(game.scene, atPort);
       game.scene.getObjectByName("quay").visible = atPort;
       game.events.emit("shadows:stale", {});
     }
@@ -243,6 +257,7 @@ SLScenes.register(
           tint: post.tint,
           saturation: post.saturation,
           mast: level.mast.share,
+          lamps: lampsOf(level.root),
           position: boat.position.clone(),
           rotation: boat.rotation.clone(),
           shown: [backdrop.root, ...backdrop.root.children, level.root, explosives.root, boat.getObjectByName("mooring"), level.root.getObjectByName("moored-boat")].map((o) => [o, o.visible]),
@@ -275,6 +290,7 @@ SLScenes.register(
         render.sun.intensity = before.sun;
         Object.assign(render.post, { tint: before.tint, saturation: before.saturation });
         level.mast.set(before.mast);
+        park(scene, !1);
         boat.position.copy(before.position);
         boat.rotation.copy(before.rotation);
         for (const [o, visible] of before.shown) o.visible = visible;

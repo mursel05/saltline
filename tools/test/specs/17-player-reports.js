@@ -294,7 +294,7 @@ const checks = {
     const r = {};
     await page.evaluate(() => {
       localStorage.setItem("saltline.settings.v1", JSON.stringify({ quality: "medium" }));
-      history.replaceState(null, "", location.href.replace("q=low", "q="));
+      history.replaceState(null, "", location.href.replace("q=low", "q=&dynres=0"));
     });
     await reloadGame(page);
     r.boot = await page.evaluate(() => ({ name: __G.quality.name, tex: __G.quality.tex, mb: __G.mats.stats().textureMB, flag: localStorage.getItem("saltline.boot"), restart: !document.querySelector('[data-row="qrestart"]').hidden }));
