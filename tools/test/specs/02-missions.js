@@ -136,6 +136,192 @@ function step() {
   return "unknown:" + t;
 }
 
+function escortHelpers() {
+  const G = __G;
+  const { physics, player } = G;
+  const V = (...a) => new G.THREE.Vector3(...a);
+  const STEP = 0.05;
+  const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const solid = () => physics.boxes.filter((b) => !b.bulletOnly && !b.playerOnly);
+  const E = {
+    V,
+    flat,
+    inside: [],
+    begin(tasks) {
+      SLMissions.reset(tasks);
+      SLMissions.begin();
+      G.enemies.clear();
+      E.inside = [];
+    },
+    person: (pos, more) => ({ type: "hostage", pos, rot: 0, name: "Edda", where: "hold", ...more }),
+    get at() {
+      return T.marker("hostage")?.pos;
+    },
+    put(x, z, y = physics.groundHeight(x, z, 1)) {
+      player.pos.set(x, y, z);
+      player.hitPos && player.hitPos.copy(player.pos);
+      player.vel.set(0, 0, 0);
+    },
+    free() {
+      window.__hold = true;
+      T.tick(28);
+      window.__hold = false;
+      E.quiet();
+    },
+    quiet() {
+      G.game.run.queue.length = 0;
+      G.enemies.clear();
+    },
+    wait(seconds, until = () => false) {
+      const walls = solid();
+      for (let t = 0; t < seconds; t += STEP) {
+        SLMissions.update(STEP);
+        const p = E.at;
+        if (!p) return t;
+        for (const b of walls) if (b.max.y > p.y + 0.7 && b.min.y < p.y + 1.3 && p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z) E.inside.push([p.x, p.z].map((v) => +v.toFixed(1)).join());
+        if (until()) return t;
+      }
+      return null;
+    },
+    near: (reach = 3) => () => flat(E.at, player.pos) < reach,
+    crosses(a, b) {
+      const low = V(a.x, a.y + 1, a.z);
+      return !physics.lineOfSight(low, V(b.x, b.y + 1, b.z));
+    },
+    top(from) {
+      for (let ring = 4; ring < 19; ring++)
+        for (let i = 0; i < 24; i++) {
+          const [x, z] = [from.x + Math.cos((i * Math.PI) / 12) * ring, from.z + Math.sin((i * Math.PI) / 12) * ring];
+          const y = physics.groundHeight(x, z, 10);
+          if (y > 1.5 && solid().some((b) => b.max.y === y && b.min.y < 0.5 && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z)) return V(x, y, z);
+        }
+      return null;
+    },
+    behindWalls(from, count) {
+      const found = [];
+      for (let ring = 6; ring < 19 && found.length < count; ring += 2)
+        for (let i = 0; i < 12 && found.length < count; i++) {
+          const angle = (i * 5 * Math.PI) / 6 + ring;
+          const to = V(from.x + Math.cos(angle) * ring, 0, from.z + Math.sin(angle) * ring);
+          if (!physics.nav.isWalkable(to.x, to.z) || physics.groundHeight(to.x, to.z, 1) > 0.3 || !E.crosses(from, to)) continue;
+          if (found.some((other) => flat(other, to) < 5) || !physics.nav.findPath(from, to)?.length) continue;
+          found.push(to);
+        }
+      return found;
+    },
+  };
+  window.E = E;
+}
+
+const climbOver = (pos) => {
+  E.begin([E.person(pos)]);
+  E.put(pos[0] + 0.8, pos[1]);
+  E.free();
+  const out = { spots: 0, slow: [] };
+  for (let i = 0; i < 6; i++) {
+    const found = E.behindWalls(E.at, 4);
+    const to = found[i % found.length];
+    if (!to) break;
+    E.put(to.x, to.z, 6);
+    E.wait(0.5);
+    E.put(to.x, to.z);
+    out.spots++;
+    E.wait(25, E.near()) === null && out.slow.push([to, E.at].map((p) => `${p.x.toFixed(1)} ${p.z.toFixed(1)}`).join(" from "));
+  }
+  return { ...out, inside: [...new Set(E.inside)].slice(0, 5) };
+};
+
+const longTrail = (pos) => {
+  E.begin([E.person(pos)]);
+  E.put(pos[0] + 0.8, pos[1]);
+  E.free();
+  const [to] = E.behindWalls(E.at, 1);
+  const start = E.at.clone();
+  const far = __G.level.playerStart.pos;
+  const away = E.flat(far, start) > 23 ? far : __G.level.extraction.pos;
+  for (let i = 0; i < 460; i++) {
+    E.put(away.x + (i % 2) * 0.8, away.z);
+    E.wait(0.01);
+  }
+  const waited = E.flat(start, E.at);
+  E.put(to.x, to.z);
+  const took = E.wait(25, E.near());
+  return { away: E.flat(away, start), waited, took, inside: [...new Set(E.inside)].slice(0, 5) };
+};
+
+const thinWalls = () => {
+  E.pairs = [];
+  const { nav } = __G.physics;
+  for (const { min, max, bulletOnly, playerOnly } of __G.physics.boxes) {
+    const [w, d] = [max.x - min.x, max.z - min.z];
+    if (bulletOnly || playerOnly || Math.min(w, d) > 0.35 || Math.max(w, d) < 1.5 || min.y > 0.2 || max.y < 2 || max.y > 9) continue;
+    for (const [share, ...sides] of [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8].flatMap((at) => [[at, -1, 0.75], [at, -0.75, 1], [at, -0.85, 0.85]])) {
+      const [x, z] = [min.x + w * share, min.z + d * share];
+      const [a, b] = sides.map((off) => (w < d ? E.V((min.x + max.x) / 2 + off, 0, z) : E.V(x, 0, (min.z + max.z) / 2 + off)));
+      if (![a, b].every((p) => nav.isWalkable(p.x, p.z)) || !E.crosses(a, b) || !nav.findPath(a, b)?.length) continue;
+      E.pairs.push([a, b]);
+      break;
+    }
+  }
+  return E.pairs.length;
+};
+
+const throughWall = () => {
+  const out = [];
+  for (const [a, b] of E.pairs.slice(0, 4)) {
+    E.begin([E.person([a.x, a.z])]);
+    E.put(b.x, b.z);
+    E.free();
+    const freed = SLMissions.escortPending;
+    const [to] = E.behindWalls(b, 1);
+    E.put(to.x, to.z);
+    out.push({ freed, took: E.wait(30, E.near()), inside: [...new Set(E.inside)].slice(0, 3) });
+  }
+  return out;
+};
+
+const released = () => {
+  const out = [];
+  for (const [a, b] of E.pairs.slice(0, 4)) {
+    const from = E.behindWalls(a, 2).at(-1);
+    E.begin([E.person([from.x, from.z], { shelter: { pos: [a.x, a.z], radius: 30, inside: [a.x, a.z], text: "Go in" } }), { type: "uplink", pos: [b.x, b.z], radius: 1, seconds: 999, mast: false }]);
+    E.put(from.x + 0.5, from.z);
+    E.free();
+    const entered = E.wait(30, () => !T.marker("shelter"));
+    const top = E.top(a);
+    E.put(top.x, top.z, top.y);
+    SLMissions.debugSkip();
+    E.wait(4);
+    const { x, z } = E.behindWalls(a, 1)[0];
+    E.put(x, z);
+    out.push({ entered, took: E.wait(30, E.near()), inside: [...new Set(E.inside)].slice(0, 3) });
+  }
+  return out;
+};
+
+const ESCORTS = [
+  ["dockworker", [-19, -25]],
+  ["passenger", [-29.5, 6.15]],
+  ["three-short", [-29, -2]],
+];
+
+async function escorts(page) {
+  for (const [op, pos] of ESCORTS) {
+    await page.evaluate((id) => T.start(id), op);
+    await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
+    await page.evaluate(escortHelpers);
+    const over = await page.evaluate(climbOver, pos);
+    assert.ok(over.spots > 2, `${op}: only ${over.spots} places behind a wall`);
+    assert.deepEqual([over.inside, over.slow], [[], []], `${op}: the hostage goes through walls or never comes after a climb`);
+    const trail = await page.evaluate(longTrail, pos);
+    assert.ok(trail.away > 22 && trail.waited < 1, `${op}: the hostage did not wait: ${JSON.stringify(trail)}`);
+    assert.deepEqual([trail.inside, trail.took !== null], [[], true], `${op}: a long trail ends in a wall: ${JSON.stringify(trail)}`);
+    assert.ok((await page.evaluate(thinWalls)) > 0, `${op}: no thin wall to test`);
+    for (const [what, check] of [["freed through a wall", throughWall], ["released from a shelter", released]])
+      for (const r of await page.evaluate(check)) assert.ok(r.inside.length === 0 && r.took !== null && r.freed !== false && r.entered !== null, `${op}, ${what}: ${JSON.stringify(r)}`);
+  }
+}
+
 module.exports = {
   name: "missions",
   async run(browser) {
@@ -157,6 +343,7 @@ module.exports = {
       assert.equal(last, "done", `${id} did not finish: ${trail.join(" > ")}`);
       notes.push(`${id}: ${trail.slice(0, -1).join(" > ")}`);
     }
+    await escorts(page);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

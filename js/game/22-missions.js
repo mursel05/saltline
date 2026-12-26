@@ -237,6 +237,7 @@ var SLMissions = (() => {
         bar: null,
         waitSaid: !1,
       };
+      const walker = SLWalker.create(n, st.pos);
       const boat = api.boatPos();
       const { shelter } = spec;
       const refuge = shelter && V3(shelter.pos[0], ground(...shelter.pos), shelter.pos[1]);
@@ -317,12 +318,7 @@ var SLMissions = (() => {
         api.objectiveDone("hostage-free", 1, 2);
         api.wave(0);
       }
-      function pathTo(goal) {
-        return n.physics.nav.findPath(st.pos, goal) || [];
-      }
       function enter(dt) {
-        if (!st.way) st.way = [...pathTo(inside), inside.clone()];
-        while (st.way.length > 1 && dist2(st.way[0], st.pos) < SHELTER.there) st.way.shift();
         if (dist2(st.pos, inside) < SHELTER.there) {
           st.state = "sheltered";
           st.speed = 0;
@@ -330,9 +326,9 @@ var SLMissions = (() => {
           say("sheltered");
           return;
         }
-        const point = st.way[0];
-        st.speed = blockedToward(point) ? 0 : st.speed + (SHELTER.speed - st.speed) * Math.min(1, dt * 6);
-        st.speed > 0.05 && stepTo(point, dt);
+        const point = walker.aim(inside, dt);
+        st.speed = !point || blockedToward(point) ? 0 : st.speed + (SHELTER.speed - st.speed) * Math.min(1, dt * 6);
+        stepTo(point, dt);
       }
       function blockedToward(point) {
         const length = dist2(point, st.pos) || 1;
@@ -348,7 +344,7 @@ var SLMissions = (() => {
       function release() {
         if (st.state === "bound" || st.state === "aboard" || st.released) return;
         const p = player().pos;
-        if (st.state !== "follow") st.trail = [...pathTo(p), p.clone()];
+        if (st.state !== "follow") st.trail = [p.clone()];
         st.lastCrumb = p.clone();
         st.state = "follow";
         st.released = !0;
@@ -427,7 +423,7 @@ var SLMissions = (() => {
           }
         }
         const dp = dist2(st.pos, p.pos);
-        if (dp > 22) {
+        if (dp > 22 && dist2(walker.start, p.pos) > 22) {
           st.speed = 0;
           if (!st.waitSaid) {
             st.waitSaid = !0;
@@ -438,21 +434,16 @@ var SLMissions = (() => {
         }
         st.waitSaid = !1;
         while (st.trail.length > 1 && dist2(st.trail[0], st.pos) < 0.5) st.trail.shift();
-        let target = st.trail[0];
-        const want = dp > 2.4 ? Math.min(5.2, 2 + dp * 0.45) : 0;
+        if (walker.lost || (st.trail[0] !== st.crumb && !walker.clear(st.trail[0]))) st.trail.splice(0, st.trail.length - 1);
+        const point = walker.aim((st.crumb = st.trail[0]), dt);
+        const want = point && dp > 2.4 ? Math.min(5.2, 2 + dp * 0.45) : 0;
         st.speed += (want - st.speed) * Math.min(1, dt * 6);
-        if (!target || st.speed < 0.05) return;
-        stepTo(target, dt);
+        stepTo(point, dt);
       }
-      function stepTo(target, dt) {
-        const dx = target.x - st.pos.x;
-        const dz = target.z - st.pos.z;
-        const L = Math.hypot(dx, dz) || 1;
-        const step = Math.min(L, st.speed * dt);
-        st.pos.x += (dx / L) * step;
-        st.pos.z += (dz / L) * step;
-        st.pos.y += (ground(st.pos.x, st.pos.z, st.pos.y + 1.2) - st.pos.y) * Math.min(1, dt * 10);
-        const yaw = Math.atan2(dx, dz);
+      function stepTo(point, dt) {
+        if (!point || st.speed < 0.05) return walker.rest(dt);
+        const yaw = Math.atan2(point.x - st.pos.x, point.z - st.pos.z);
+        walker.step(point, st.speed, dt);
         let dy = yaw - model.rotation.y;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         model.rotation.y += dy * Math.min(1, dt * 8);
