@@ -683,7 +683,7 @@ async function hidesAndHunts(browser, notes) {
   assert.equal(got.heard, "investigate", "it does not hear footsteps");
   assert.deepEqual(got.response, ["stevedore", "stevedore", "stevedore"]);
   assert.equal(got.stat, 3, "their kills are not counted");
-  assert.equal(got.heading, "Stevedore");
+  assert.equal(got.heading, "Rifleman");
   assert.ok(got.columns.length >= 3 && got.columns.every((k) => k === got.columns[0]), `the gun table is crooked: ${got.columns}`);
   assert.deepEqual(errors, []);
   notes.push("stealth sees, hears and finds them like Hounds");
@@ -691,15 +691,17 @@ async function hidesAndHunts(browser, notes) {
 }
 
 function reportsThem(notes) {
-  const gun = { shots: 10, hits: 5, weak: 0, kills: 2, stk: { stevedore: [4, 6] }, ttk: { stevedore: [1.5, 2.5] } };
+  const gun = { shots: 10, hits: 5, weak: 0, kills: 2, stk: { rifleman: [4, 6], foreman: [9, 11] }, ttk: { rifleman: [1.5, 2.5], foreman: [3, 5] } };
   const text = report([{ op: "x", result: "complete", time: 60, guns: { pac9: gun } }]);
   const lines = text.split("\n");
   const cells = (start) => (lines.find((line) => line.trim().startsWith(start)) || "").trim().split(/\s{2,}/);
   const head = cells("Gun ");
   const row = cells("pac9");
   const under = (name) => row[head.indexOf(name)];
-  assert.deepEqual([under("Stevedore stk"), under("Stevedore ttk")], ["5", "2"], text);
-  assert.match(text, /Reference HP: standard gull 45 \/ hound 140 \/ stevedore 100, hard .* stevedore 121, brutal .* stevedore 143/);
+  assert.deepEqual([under("Rifleman stk"), under("Foreman stk"), under("Rifleman ttk"), under("Foreman ttk")], ["5", "10", "2", "4"], text);
+  assert.match(text, /Reference HP: standard gull 45 \/ hound 140 \/ rifleman 100 \/ foreman 320, hard .* rifleman 121 \/ foreman 389, brutal .* rifleman 143 \/ foreman 457/);
+  const old = { ...gun, stk: { stevedore: [4, 6] }, ttk: { stevedore: [1.5, 2.5] } };
+  assert.match(report([{ op: "x", result: "complete", time: 60, guns: { pac9: old } }]), /pac9/);
   notes.push("the balance report counts them");
 }
 
@@ -1450,6 +1452,7 @@ async function isHeardInTheGame(browser) {
 module.exports = {
   name: "stevedore-fight",
   record,
+  seedRandom,
   island,
   installIsland,
   installFight,
