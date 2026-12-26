@@ -1507,6 +1507,7 @@ async function ov(n) {
         SLDepthFirst.mark(n.level, r);
         wantsLow() || (await prepareLook(!0));
         await prepareLook(wantsLow());
+        SLWarmup.searchPath(n);
         (i.setRenderTarget(null), S.restart());
       },
       setQuality(G, auto = !1) {

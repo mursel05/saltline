@@ -37,6 +37,7 @@ const SLStevedores = (() => {
       spreadNear: 0.06,
       front: 0.3,
       battery: 3,
+      escortMul: 2,
       unbreakable: true,
       unrepairable: true,
       flash: 1.4,
@@ -113,6 +114,10 @@ const SLStevedores = (() => {
     facing: 0.5,
     clankEvery: 0.1,
     jolt: 0.18,
+    most: 8,
+    musterRing: [25, 23, 27, 21, 29],
+    musterAngles: 48,
+    musterGap: 3,
   };
   const REST = { speed: 0, turn: 0, aim: null, crouch: 0, lean: 0, down: 0, armOff: false, legOff: false, act: null };
 
@@ -159,6 +164,27 @@ const SLStevedores = (() => {
       .sort((a, b) => b[1] - a[1])[0];
     due && replace(due[0]);
     return { ...opts, role: due ? due[0] : "rifleman", counted: true };
+  }
+
+  function muster(order) {
+    const roles = order
+      .split(",")
+      .map((part) => part.split(":"))
+      .flatMap(([role, count]) => (ROLES[role] ? Array(Math.min(SPEC.most, +count || 0)).fill(role) : []))
+      .slice(0, SPEC.most);
+    const { nav } = n.physics;
+    const at = n.player.pos;
+    const start = n.rng() * Math.PI * 2;
+    const taken = [];
+    for (const far of SPEC.musterRing)
+      for (let i = 0; i < SPEC.musterAngles && taken.length < roles.length; i++) {
+        const angle = start + (i / SPEC.musterAngles) * Math.PI * 2;
+        const spot = at.clone().set(at.x + Math.sin(angle) * far, at.y, at.z + Math.cos(angle) * far);
+        if (!nav.isWalkable(spot.x, spot.z) || taken.some((other) => flat(other, spot) < SPEC.musterGap) || !nav.findPath(spot, at)) continue;
+        spot.y = n.physics.groundHeight(spot.x, spot.z, at.y + SPEC.wayRise);
+        taken.push(spot);
+        n.enemies.spawn("stevedore", spot, { role: roles[taken.length - 1], state: "alert", target: at, yaw: Math.atan2(at.x - spot.x, at.z - spot.z) });
+      }
   }
 
   const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
@@ -1348,6 +1374,7 @@ const SLStevedores = (() => {
     tune,
     scale,
     create,
+    muster,
     assignRole,
     mayReturn,
     writeOff,

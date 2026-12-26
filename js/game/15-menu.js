@@ -534,6 +534,11 @@ var xi = {
     intro:
       "Breacher, this is Control. The Harbormaster holds the berth. Cut its three uplinks \u2014 yard, shed, quay.",
     contact: "It has seen you. Gulls fly, Hounds walk. Put them down.",
+    robots: {
+      rifleman: "That is a Rifleman, a dock robot with a gun. It fires from cover, so find your own.",
+      mechanic: "A Mechanic. It puts fallen robots back up. Drop it first.",
+      foreman: "A Foreman. Its front is armoured. Get behind it and hit the battery.",
+    },
     cut: [
       "One relay dark. It felt that \u2014 machines inbound.",
       "Two dark. It is throwing everything it has left at you.",

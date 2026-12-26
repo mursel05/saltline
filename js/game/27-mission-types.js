@@ -109,7 +109,7 @@ var SLMissionTypes = (() => {
       try {
         los = n.physics.lineOfSight(V3(e.pos.x, e.pos.y + 1, e.pos.z), eye);
       } catch {}
-      los && (dmg += (SLKinds[e.type]?.ground ? 2 : 1.4) * (d < 8 ? 1.5 : 1));
+      los && (dmg += (SLKinds[e.type]?.ground ? 2 : 1.4) * (d < 8 ? 1.5 : 1) * (e.numbers?.escortMul || 1));
     }
     return dmg;
   }

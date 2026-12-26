@@ -166,6 +166,7 @@ function pT(n) {
       calm: 0,
       calmEscort: !1,
       contactSaid: !1,
+      named: new Set(),
       lowSaid: !1,
       extractHint: 0,
       intensity: 0.15,
@@ -301,6 +302,7 @@ function pT(n) {
       (g.pursuitLeft = 0),
       (g.calm = 0),
       (g.contactSaid = !1),
+      g.named.clear(),
       (g.lowSaid = !1),
       (g.extractHint = 0),
       g.used.clear(),
@@ -609,9 +611,14 @@ function pT(n) {
     }
     return !1;
   }
-  (n.events.on("enemy:alert", () => {
-    ((g.alertT = 10),
-      C.state === "playing" && !SLStealth.quiet && !g.contactSaid && ((g.contactSaid = !0), o.radio && o.radio(Vu.contact, 3.2)));
+  function contact(enemy) {
+    let role = enemy?.role;
+    if (role ? g.named.has(role) : g.contactSaid) return;
+    let line = role ? `${g.contactSaid ? "" : "It has seen you. "}${Vu.robots[role]}` : Vu.contact;
+    (role && g.named.add(role), (g.contactSaid = !0), o.radio && o.radio(line, 3.2));
+  }
+  (n.events.on("enemy:alert", (Y) => {
+    ((g.alertT = 10), C.state === "playing" && !SLStealth.quiet && contact(Y && Y.enemy));
   }),
     n.events.on("player:hit", () => {
       g.alertT = Math.max(g.alertT, 8);
