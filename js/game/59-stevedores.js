@@ -20,7 +20,7 @@ const SLStevedores = (() => {
     mechanic: { hp: 80, shotDamage: 0, runSpeed: 4.4, patrolSpeed: 1.4, keepBehind: 6, repairTime: 4, repairRange: 1.4 },
     foreman: {
       hp: 320,
-      shotDamage: 6,
+      shotDamage: 4,
       burst: 14,
       burstGap: 0.09,
       telegraph: 0.7,
@@ -28,11 +28,13 @@ const SLStevedores = (() => {
       walkSpeed: 1.6,
       patrolSpeed: 1.1,
       turnRate: 1.4,
-      tracking: 0.45,
-      arc: 1.2,
+      aimTurn: 1,
+      sprayTurn: 0.15,
+      settle: 0.8,
+      arc: 0.35,
       range: [4, 26],
-      spreadFar: 0.2,
-      spreadNear: 0.11,
+      spreadFar: 0.08,
+      spreadNear: 0.06,
       front: 0.3,
       battery: 3,
       unbreakable: true,
@@ -104,6 +106,8 @@ const SLStevedores = (() => {
     safe: 18,
     gain: 3,
     rethink: 1,
+    nearAim: 2,
+    aimGain: 20,
     facing: 0.5,
     clankEvery: 0.1,
     jolt: 0.18,
@@ -490,7 +494,8 @@ const SLStevedores = (() => {
     leaning && stepOut(e);
     e.leanTo = leaning ? e.side : 0;
     e.aiming = true;
-    if (!e.los || offAim(e) || SLThrow.blocks(e.sensor, target.eye) || n.player.alive === false) return standDown(e);
+    const committed = !!e.numbers.sprayTurn;
+    if (n.player.alive === false || (!committed && (!e.los || offAim(e) || SLThrow.blocks(e.sensor, target.eye)))) return standDown(e);
     e.esT -= dt;
     if (e.es === "warn") {
       if (e.esT > 0) return warnGlare(e);
@@ -498,10 +503,13 @@ const SLStevedores = (() => {
       e.shots = e.numbers.burst;
       glare(e, 2.5);
     } else if (e.esT > 0) return;
-    if (!clearShot(e)) return standDown(e);
+    if (e.shots <= 0 || (!committed && !clearShot(e))) return standDown(e);
     fire(e);
     e.esT = e.numbers.burstGap;
-    if (--e.shots <= 0) standDown(e);
+    if (--e.shots > 0) return;
+    if (!e.numbers.settle) return standDown(e);
+    e.esT = e.numbers.settle;
+    glare(e, 1);
   }
 
   function stepOut(e) {
@@ -521,6 +529,11 @@ const SLStevedores = (() => {
     const { muzzle, dir, end, numbers } = e;
     e.body.muzzle.getWorldPosition(muzzle);
     end.set(at.x, player.pos.y + SPEC.chest, at.z);
+    if (numbers.sprayTurn) {
+      const ahead = Math.max(SPEC.nearAim, flat(at, e.pos));
+      end.x = e.pos.x + Math.sin(e.yaw) * ahead;
+      end.z = e.pos.z + Math.cos(e.yaw) * ahead;
+    }
     dir.copy(end).sub(muzzle).normalize();
     const spread = (numbers.spreadFar + (numbers.spreadNear - numbers.spreadFar) * e.exposure) * (1 + e.ctx.playerSpeed * 0.3);
     dir.x += (e.rng() - 0.5) * 2 * spread;
@@ -847,10 +860,10 @@ const SLStevedores = (() => {
     if (wanted > 0) e.heading.copy(e.want).divideScalar(wanted);
     e.pace += clamp(wanted - e.pace, -SPEC.brake * dt, SPEC.accel * dt);
     const yaw = e.faceYaw ?? (wanted > 0 ? Math.atan2(e.heading.x, e.heading.z) : e.yaw);
-    const { turnRate, tracking } = e.numbers;
-    const gain = tracking && e.faceYaw !== null && e.los ? tracking : SPEC.turn;
-    const most = turnRate || SPEC.turnMax;
-    e.yawRate = clamp(wrap(yaw - e.yaw) * gain, -most, most);
+    const { turnRate, aimTurn, sprayTurn } = e.numbers;
+    const planted = e.es === "warn" ? aimTurn : e.es === "burst" ? sprayTurn : 0;
+    const most = planted || turnRate || SPEC.turnMax;
+    e.yawRate = clamp(wrap(yaw - e.yaw) * (planted ? SPEC.aimGain : SPEC.turn), -most, most);
     e.yaw += e.yawRate * dt;
 
     let x = e.pos.x + e.heading.x * e.pace * dt;
@@ -907,7 +920,7 @@ const SLStevedores = (() => {
     if (e.aiming && target) {
       const dx = target.pos.x - e.pos.x;
       const dz = target.pos.z - e.pos.z;
-      aim.yaw = wrap(Math.atan2(dx, dz) - e.yaw);
+      aim.yaw = e.numbers.sprayTurn ? 0 : wrap(Math.atan2(dx, dz) - e.yaw);
       aim.pitch = Math.atan2(target.pos.y + SPEC.chest - e.pos.y - SPEC.aimHeight, Math.hypot(dx, dz));
       state.aim = aim;
     }
@@ -1043,6 +1056,7 @@ const SLStevedores = (() => {
       damage(amount, point, dir, part, cause, how) {
         if (!e.alive) return false;
         let struck = part || "body";
+        e.blunted = false;
         if (e.numbers.front) [amount, struck] = armoured(amount, point, dir, struck, cause, how);
         e.hp -= amount;
         n.events.emit("enemy:hit", { enemy: e, point, part: struck });
@@ -1189,6 +1203,7 @@ const SLStevedores = (() => {
       }
       const struck = part === "battery" ? "body" : part;
       if (side !== "front" || (how && how.pierce)) return [amount, struck];
+      e.blunted = struck === "weak";
       clank(point, dir, typeof cause === "number" ? cause : 1);
       return [amount * front, struck];
     }

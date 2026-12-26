@@ -389,13 +389,14 @@ function ey(n) {
       sparks = shot && shot.def && shot.def.hitSparks,
       f = c.enemy.damage(o * u * sn, c.point, s, c.part, sparks, throughShield ? { pierce: !0 } : void 0) === !0,
       dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
+      part = c.part === "weak" && c.enemy.blunted ? "body" : c.part,
       h = {
         point: c.point,
         normal: c.normal || s.clone().negate(),
         dist: c.dist,
         surface: "enemy",
         enemy: c.enemy,
-        part: c.part,
+        part,
         dir: s,
         from: "player",
         killed: f,
@@ -404,9 +405,9 @@ function ey(n) {
     n.events.emit("impact", h);
     n.events.emit("player:hitEnemy", {
       enemy: c.enemy,
-      part: c.part,
+      part,
       killed: f,
-      weak: c.part === "weak",
+      weak: part === "weak",
       dist: c.dist,
       damage: dealt,
       shot: shot && { id: shot.id, gun: shot.gun, ads: shot.ads },
