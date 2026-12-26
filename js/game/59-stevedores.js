@@ -147,7 +147,6 @@ const SLStevedores = (() => {
 
   const inPlay = (role) => n.enemies.list.some((e) => e.alive && e.type === "stevedore" && e.role === role);
   const mayReturn = (e, id) => e.id === id && !!e.fallen && inPlay("mechanic");
-  const holds = (role) => n.enemies.list.some((e) => e.type === "stevedore" && e.role === role && (e.alive || mayReturn(e, e.id)));
 
   function writeOff(e, id = e.id) {
     e.id === id && e.fallen && e._writeOff();
@@ -161,7 +160,7 @@ const SLStevedores = (() => {
     if (opts.role || opts.passive) return opts;
     const every = { ...EVERY, ...(SLOperations.current.mods || {}).roles };
     const due = Object.entries(every)
-      .filter(([role, k]) => k && (spawned + 1) % k === 0 && !holds(role))
+      .filter(([role, k]) => k && (spawned + 1) % k === 0 && !inPlay(role))
       .sort((a, b) => b[1] - a[1])[0];
     due && replace(due[0]);
     return { ...opts, role: due ? due[0] : "rifleman", counted: true };
@@ -284,6 +283,8 @@ const SLStevedores = (() => {
     return away < 0.2 || (away < 0.55 && n.physics.nav.clearLine(e.pos, e.path[e.wp + 1]));
   }
 
+  const paceTo = (e, far, speed) => Math.min(speed, 0.6 + far * 4) * (e.legOff ? 0.5 : 1);
+
   function go(e, goal, speed) {
     const left = flat(goal, e.pos);
     if (left < SPEC.arrive) {
@@ -305,7 +306,7 @@ const SLStevedores = (() => {
       e.there = true;
       return !moved;
     }
-    const pace = Math.min(speed, 0.6 + left * 4) * (e.legOff ? 0.5 : 1);
+    const pace = paceTo(e, left, speed);
     e.want.set((dx / far) * pace, 0, (dz / far) * pace);
     return false;
   }
@@ -362,22 +363,31 @@ const SLStevedores = (() => {
     if (e.noPostT > SPEC.noPost && n.time.t >= e.refugeAt) findRefuge(e);
   }
 
-  function findRefuge(e) {
-    e.refugeAt = n.time.t + SPEC.refugeEvery;
-    const spots = n.level.coverPoints || [];
+  function nearestCover(e, accepts) {
     let best = null;
     let bestFar = Infinity;
-    for (let i = 0; i < spots.length; i++) {
-      const spot = spots[i];
+    for (const spot of n.level.coverPoints || []) {
       const far = flat(spot, e.pos);
-      if (far >= bestFar || !n.physics.nav.isWalkable(spot.x, spot.z) || crowded(e, spot)) continue;
-      e.probe.copy(spot).y += SPEC.hidden;
-      if (n.physics.lineOfSight(target.eye, e.probe)) continue;
+      if (far >= bestFar || !n.physics.nav.isWalkable(spot.x, spot.z) || crowded(e, spot) || !accepts(spot)) continue;
       best = spot;
       bestFar = far;
     }
-    e.hasRefuge = !!best;
-    best && e.refuge.copy(best);
+    return best;
+  }
+
+  function unseen(e, spot) {
+    e.probe.copy(spot).y += SPEC.hidden;
+    return !n.physics.lineOfSight(target.eye, e.probe);
+  }
+
+  function takeRefuge(e, spot) {
+    e.hasRefuge = !!spot;
+    spot && e.refuge.copy(spot);
+  }
+
+  function findRefuge(e) {
+    e.refugeAt = n.time.t + SPEC.refugeEvery;
+    takeRefuge(e, nearestCover(e, (spot) => unseen(e, spot)));
   }
 
   function crowded(e, spot) {
@@ -396,16 +406,7 @@ const SLStevedores = (() => {
 
   function escape(e, floor) {
     const { nav } = n.physics;
-    const spots = n.level.coverPoints || [];
-    let best = null;
-    let bestFar = Infinity;
-    for (let i = 0; i < spots.length; i++) {
-      const spot = spots[i];
-      const far = flat(spot, e.pos);
-      if (far >= bestFar || flat(spot, target.pos) < floor || !nav.isWalkable(spot.x, spot.z) || !nav.clearLine(e.pos, spot) || crowded(e, spot)) continue;
-      best = spot;
-      bestFar = far;
-    }
+    const best = nearestCover(e, (spot) => flat(spot, target.pos) >= floor && nav.clearLine(e.pos, spot));
     if (best) return !!e.flee.copy(best);
     const away = Math.atan2(e.pos.x - target.pos.x, e.pos.z - target.pos.z);
     for (let i = 0; i < AWAY.length; i++) {
@@ -426,7 +427,7 @@ const SLStevedores = (() => {
       e.duck = 1;
       return;
     }
-    const pace = Math.min(e.numbers.runSpeed, 0.6 + far * 4) * (e.legOff ? 0.5 : 1);
+    const pace = paceTo(e, far, e.numbers.runSpeed);
     e.es = "move";
     e.duck = 0;
     e.want.set(((e.flee.x - e.pos.x) / far) * pace, 0, ((e.flee.z - e.pos.z) / far) * pace);
@@ -851,22 +852,9 @@ const SLStevedores = (() => {
   }
 
   function findHideout(e) {
-    const spots = n.level.coverPoints || [];
     const now = flat(e.pos, target.pos);
     const away = Math.max(now, Math.min(SPEC.safe, now + SPEC.gain));
-    let best = null;
-    let bestFar = Infinity;
-    for (let i = 0; i < spots.length; i++) {
-      const spot = spots[i];
-      const far = flat(spot, e.pos);
-      if (far >= bestFar || flat(spot, target.pos) < away || !n.physics.nav.isWalkable(spot.x, spot.z) || crowded(e, spot)) continue;
-      e.probe.copy(spot).y += SPEC.hidden;
-      if (n.physics.lineOfSight(target.eye, e.probe)) continue;
-      best = spot;
-      bestFar = far;
-    }
-    e.hasRefuge = !!best;
-    best && e.refuge.copy(best);
+    takeRefuge(e, nearestCover(e, (spot) => flat(spot, target.pos) >= away && unseen(e, spot)));
   }
 
   function hide(e) {
@@ -1389,7 +1377,7 @@ const SLStevedores = (() => {
     writeOff,
     reset() {
       spawned = 0;
-      squad = flanker = stillSince = null;
+      squad = squadLevel = flanker = stillSince = null;
       searchedAt = -1;
       while (searchers.length) leaveQueue();
     },
