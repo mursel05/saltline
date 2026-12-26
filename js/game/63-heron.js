@@ -5,9 +5,9 @@ const SLHeron = (() => {
     rail: SLHeronModel.TRAVEL,
     railSpeed: 1.4,
     reach: { min: SLHeronModel.REACH.min, perJoint: 4 },
-    sweep: { reach: 14, back: 1.1, turn: 1.2, arc: 1.1, slower: 0.25, damage: 45, every: [6, 8], width: 1.1, height: 2.4, push: 6.5 },
-    throw: { grab: 1.1, carry: 0.7, ring: 1.6, release: 0.7, radius: 3.2, damage: 60, every: [5, 7], everyOpen: [3.5, 5], range: 45, memory: 6 },
-    call: { type: "stevedore", until: "hound", count: 2, every: 22, after: 2, maxAlive: 4, door: [[28.4, -2.4], [28.4, 0.4]] },
+    sweep: { reach: 14, back: 1.1, turn: 1.2, arc: 1.1, slower: 0.25, damage: 45, every: [6, 8], width: 1.25, height: 2.4, low: 0.8, arm: 3, follow: 1.7, push: 6.5 },
+    throw: { grab: 1.1, carry: 0.7, ring: 1.6, release: 0.7, radius: 3.2, damage: 60, every: [5, 7], everyOpen: [3.5, 5], range: 60, memory: 0.6, outside: 0.9, tell: 3, text: "Control: your rounds just glance off from in there. Get to the door." },
+    call: { type: "stevedore", until: "hound", count: 2, every: 22, after: 2, maxAlive: 4, seek: 2, door: [[28.4, -2.4], [28.4, 0.4]] },
     stun: { pause: 0.8, immune: 4 },
     sink: { down: 1.6, open: 0.8 },
     cover: 1.2,
@@ -17,6 +17,7 @@ const SLHeron = (() => {
   };
   const STACK = [43, 1.5];
   const HIP_Z = 1.9;
+  const DIG = { reach: SLHeronModel.REACH.held, turns: Array.from({ length: 36 }, (_, i) => (i * Math.PI) / 18), room: 0.3, step: 0.5, speed: 2.5, pull: 7, junk: 1.1, player: 3.5, again: 1 };
   const FULL = SPEC.joint * 2 + SPEC.core;
   const IDLE = { reach: 9, lift: 8, openLift: 10 };
   const { CONTAINER } = SLHeronModel;
@@ -65,6 +66,7 @@ const SLHeron = (() => {
     const boxes = [];
     const box = () => {
       const made = physics.addBox([0, 0, 0], [1, 1, 1], { surface: "metal", noNav: true });
+      made.moves = true;
       boxes.push(made);
       return made;
     };
@@ -89,13 +91,16 @@ const SLHeron = (() => {
     const wait = { sweep: 3, throw: 4.5, call: SPEC.call.every };
     const hookAt = V();
     const hookWas = V();
+    const wristAt = V();
+    const wristWas = V();
     const seen = { at: V(), age: Infinity };
     const target = V();
     const from = V();
     const spot = V();
     const flight = { on: false, t: 0, released: false, spin: 0 };
     const called = [];
-    const pose = { rail: 0, turn: 0, reach: 0, lift: 0, sink: 0, open: 0, held: false };
+    const pose = { rail: 0, turn: 0, reach: 0, lift: 0, sink: 0, open: 0, held: false, dig: false };
+    const source = { rail: 0, turn: 0, reach: 0, dig: false };
     let side = 1;
     let aim = 0;
     let swing = 0;
@@ -104,6 +109,9 @@ const SLHeron = (() => {
     let immune = 0;
     let coming = 0;
     let look = 0;
+    let seek = 0;
+    let deep = false;
+    let glance = 0;
     let smoke = 0;
     let wreck = 0;
     let bangs = 0;
@@ -143,6 +151,7 @@ const SLHeron = (() => {
       model.pose(pose);
       model.group.updateMatrixWorld(true);
       hookAt.setFromMatrixPosition(model.hook.matrixWorld);
+      wristAt.setFromMatrixPosition(model.joints[1].matrixWorld);
       for (const joint of joints) joint.center.setFromMatrixPosition(model.joints[joint.i].matrixWorld);
       core.center.setFromMatrixPosition(model.core.matrixWorld);
     }
@@ -179,28 +188,86 @@ const SLHeron = (() => {
       return false;
     }
 
-    const indoors = ({ x, z }) => SLFulmar.ROOMS.some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
+    const roomOf = ({ x, y, z }) => SLFulmar.ROOMS.find((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2 && y >= (r.y || 0) - 1 && y < (r.y || 0) + r.h);
+
+    function throwAt() {
+      const p = n.player.pos;
+      if (flat(p.x, p.z) > SPEC.throw.range) return null;
+      const room = roomOf(p);
+      if (!room) return spot.copy(p);
+      const eye = V(p.x, p.y + 1.62, p.z);
+      const found = n.enemies.nearestPart(b, eye, SPEC.throw.range + 20);
+      if (!found) return null;
+      const [dx, dz] = [found.point.x - eye.x, found.point.z - eye.z];
+      const length = Math.hypot(dx, dz) || 1;
+      const out = Math.min(leaves(eye.x, dx, room.x - room.w / 2, room.x + room.w / 2), leaves(eye.z, dz, room.z - room.d / 2, room.z + room.d / 2)) + SPEC.throw.outside / length;
+      return spot.set(eye.x + dx * out, p.y, eye.z + dz * out);
+    }
 
     function watch(dt) {
       seen.age += dt;
       look -= dt;
       if (look > 0) return;
       look = 0.2;
+      const at = throwAt();
       const p = n.player.pos;
-      if (covered() || indoors(p)) return;
-      seen.at.copy(p);
+      deep = !!roomOf(p) && !(at && Math.hypot(at.x - p.x, at.z - p.z) <= SPEC.throw.radius);
+      if (deep && at && !last && glance >= 0 && (glance += 0.2) >= SPEC.throw.tell) {
+        glance = -1;
+        n.hud && n.hud.radio && n.hud.radio(SPEC.throw.text, 4);
+      }
+      if (!at) return;
+      seen.at.copy(at);
       seen.age = 0;
+    }
+
+    function sendLooking(dt) {
+      seek -= dt;
+      if (seek > 0 || (!deep && seen.age < SPEC.throw.memory) || !n.player.alive) return;
+      seek = SPEC.call.seek;
+      for (const { enemy, id } of called) {
+        if (!enemy.alive || enemy.id !== id || enemy.mode === "engage") continue;
+        enemy.lastKnown.copy(n.player.pos);
+        enemy.mode = "investigate";
+        enemy.modeT = 9;
+      }
+    }
+
+    function roll(wanted, step) {
+      const from = b.pos.x - home.x;
+      const rail = toward(from, wanted, step);
+      if (Math.abs(rail - from) <= 1e-5) return;
+      b.pos.x = home.x + rail;
+      fitBoxes();
     }
 
     function reachFor(turn, reach, lift, dt, turnRate, speed = 7) {
       arm.turn += clamp(turnBy(arm.turn, turn), -turnRate * dt, turnRate * dt);
       arm.reach = toward(arm.reach, reach, speed * dt);
       arm.lift = toward(arm.lift, lift, speed * dt);
+      if (arm.lift > 7.6) pose.dig = false;
     }
 
     function enter(state) {
       b.state = state;
       b.stateT = 0;
+    }
+
+    function sweepReach() {
+      const p = n.player.pos;
+      const turn = yawTo(p.x, p.z);
+      const wanted = clamp(flat(p.x, p.z), SPEC.reach.min, limit());
+      let best = wanted;
+      let lowest = Infinity;
+      for (let back = 0; back < 0.9; back += 0.2) {
+        const reach = Math.max(SPEC.reach.min, wanted - back);
+        const lift = model.liftAt(turn, reach, p.y + SPEC.sweep.low);
+        if (lift < p.y + 1.2) return reach;
+        if (lift >= lowest) continue;
+        lowest = lift;
+        best = reach;
+      }
+      return best;
     }
 
     function startSweep() {
@@ -215,32 +282,44 @@ const SLHeron = (() => {
     function back(dt) {
       const p = n.player.pos;
       const start = aim - side * SPEC.sweep.arc;
-      reachFor(start, clamp(flat(p.x, p.z), SPEC.reach.min, limit()), p.y + 3, dt, 3.6, 12);
+      const reach = sweepReach();
+      reachFor(start, reach, p.y + 3, dt, 3.6, 12);
       if (b.stateT < SPEC.sweep.back || Math.abs(turnBy(arm.turn, start)) > 0.03) return;
       arm.turn = start;
-      arm.reach = clamp(flat(p.x, p.z), SPEC.reach.min, limit());
+      arm.reach = reach;
       swing = SPEC.sweep.turn / (1 - SPEC.sweep.slower) ** stumps.length;
       hurt = false;
       kit.play("whiz", hookAt, 1.4, 0.4);
       enter("sweep");
     }
 
-    function sweep() {
+    function sweep(dt) {
+      if (b.stateT < SPEC.sweep.follow - SPEC.sweep.back) arm.reach = toward(arm.reach, sweepReach(), 6 * dt);
       const k = Math.min(1, b.stateT / swing);
       arm.turn = aim + side * SPEC.sweep.arc * (2 * k * k * (3 - 2 * k) - 1);
-      arm.lift = n.player.pos.y + 3 - 2 * Math.min(1, k * 4);
+      arm.lift = n.player.pos.y + 3 - (3 - SPEC.sweep.low) * Math.min(1, k * 4);
       if (k >= 1) enter("rest");
+    }
+
+    function passes(share) {
+      const { x, y, z } = n.player.pos;
+      const [ax, ay, az] = [hookWas.x + (wristWas.x - hookWas.x) * share, hookWas.y + (wristWas.y - hookWas.y) * share, hookWas.z + (wristWas.z - hookWas.z) * share];
+      const dx = hookAt.x + (wristAt.x - hookAt.x) * share - ax;
+      const dy = hookAt.y + (wristAt.y - hookAt.y) * share - ay;
+      const dz = hookAt.z + (wristAt.z - hookAt.z) * share - az;
+      const along = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      const height = ay + dy * along - y;
+      return Math.hypot(ax + dx * along - x, az + dz * along - z) <= SPEC.sweep.width && height <= SPEC.sweep.height && height >= -0.5;
     }
 
     function touch() {
       const p = n.player;
       if (hurt || !p.alive || flat(p.pos.x, p.pos.z) > limit()) return;
-      const [dx, dz] = [hookAt.x - hookWas.x, hookAt.z - hookWas.z];
-      const along = clamp(((p.pos.x - hookWas.x) * dx + (p.pos.z - hookWas.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-      const height = hookWas.y + (hookAt.y - hookWas.y) * along - p.pos.y;
-      if (Math.hypot(hookWas.x + dx * along - p.pos.x, hookWas.z + dz * along - p.pos.z) > SPEC.sweep.width || height > SPEC.sweep.height || height < -0.5) return;
+      const length = hookAt.distanceTo(wristAt) || 1;
+      let near = false;
+      for (let d = 0; d <= SPEC.sweep.arm && !near; d += 0.5) near = passes(d / length);
+      if (!near || covered()) return;
       hurt = true;
-      if (covered()) return;
       p.damage(SPEC.sweep.damage * b.dmgMul, b.pos, "heron");
       const [sin, cos] = [Math.sin(arm.turn), Math.cos(arm.turn)];
       p.vel.x += (cos * side + sin * 0.3) * SPEC.sweep.push;
@@ -253,25 +332,87 @@ const SLHeron = (() => {
 
     const canThrow = () => seen.age < SPEC.throw.memory && flat(seen.at.x, seen.at.z) < SPEC.throw.range;
 
+    function digWalls() {
+      const [reachX, reachZ] = [SPEC.rail + DIG.reach + 4, DIG.reach + 4];
+      return physics.boxes.filter(({ min, max, bulletOnly }) => !bulletOnly && max.y > DIG.junk && min.y < 2 && max.x > home.x - reachX && min.x < home.x + reachX && max.z > b.pos.z - reachZ && min.z < b.pos.z + reachZ);
+    }
+
+    function digSpot(rail, walls, always) {
+      const p = n.player.pos;
+      const half = CONTAINER.length / 2;
+      const free = (turn) => {
+        const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+        const [x, z] = [home.x + rail + sin * DIG.reach, b.pos.z + cos * DIG.reach];
+        if (!always && Math.hypot(p.x - x, p.z - z) < DIG.player) return false;
+        for (let along = -1; along <= 1; along += 0.25)
+          for (let across = -1; across <= 1; across++) {
+            const px = x + cos * along * half + (sin * across * CONTAINER.width) / 2;
+            const pz = z - sin * along * half + (cos * across * CONTAINER.width) / 2;
+            for (const wall of walls) {
+              const { min, max } = wall;
+              const moved = boxes.includes(wall) ? rail - (b.pos.x - home.x) : 0;
+              if (px > min.x + moved - DIG.room && px < max.x + moved + DIG.room && pz > min.z - DIG.room && pz < max.z + DIG.room) return false;
+            }
+          }
+        return model.fits(rail, turn, DIG.reach);
+      };
+      const near = (turn) => Math.abs(turnBy(arm.turn, turn));
+      return DIG.turns.filter(free).reduce((best, turn) => (best === null || near(turn) < near(best) ? turn : best), null);
+    }
+
+    function findSource(always) {
+      const [x, z] = STACK;
+      const away = flat(x, z);
+      source.dig = away > limit() || away < SLHeronModel.REACH.held;
+      source.rail = b.pos.x - home.x;
+      source.turn = source.dig ? null : yawTo(x, z);
+      source.reach = source.dig ? DIG.reach : away;
+      const from = source.rail;
+      const walls = source.dig ? digWalls() : null;
+      for (let step = 0; source.turn === null && step <= 2 * SPEC.rail; step += DIG.step)
+        for (const rail of [from + step, from - step]) {
+          if (source.turn !== null || Math.abs(rail) > SPEC.rail) continue;
+          source.rail = rail;
+          source.turn = digSpot(rail, walls, always);
+        }
+      return source.turn !== null;
+    }
+
+    function lower(dt) {
+      const lift = source.dig ? SLHeronModel.LIFT.dig : 4;
+      roll(source.rail, DIG.speed * dt);
+      reachFor(source.turn, source.reach, lift, dt, 4.5, 14);
+      return Math.abs(b.pos.x - home.x - source.rail) < 0.01 && Math.abs(turnBy(arm.turn, source.turn)) < 0.03 && Math.abs(arm.reach - source.reach) < 0.1 && (!source.dig || arm.lift < lift + 0.05);
+    }
+
+    function pickUp() {
+      pose.held = true;
+      pose.dig = source.dig;
+      kit.play("container_bang", hookAt, 0.7, 1.3);
+      if (!source.dig) return;
+      for (let along = -1; along <= 1; along++) {
+        spot.set(hookAt.x + Math.cos(arm.turn) * along * 2.2, b.pos.y + 0.2, hookAt.z - Math.sin(arm.turn) * along * 2.2);
+        fx.dust(spot, null, 3);
+        fx.debris(spot, { count: 8, color: 0x5c4c39, size: 0.24, speed: 6, spread: 1.4 });
+      }
+    }
+
     function startThrow() {
+      if (!findSource()) return void (wait.throw = DIG.again);
       wait.throw = between(core.open ? SPEC.throw.everyOpen : SPEC.throw.every);
       enter("grab");
     }
 
     function grab(dt) {
-      const [x, z] = STACK;
-      reachFor(yawTo(x, z), clamp(flat(x, z), SLHeronModel.REACH.held, limit()), b.stateT < SPEC.throw.grab * 0.7 ? 4 : 8, dt, 3.6, 12);
-      if (b.stateT >= SPEC.throw.grab * 0.7 && !pose.held) {
-        pose.held = true;
-        kit.play("container_bang", hookAt, 0.7, 1.3);
-      }
-      if (b.stateT >= SPEC.throw.grab) enter("carry");
+      if (pose.held) reachFor(source.turn, SLHeronModel.REACH.held, 8, dt, 3.6, pose.dig ? DIG.pull : 12);
+      else if (lower(dt) && b.stateT >= SPEC.throw.grab * 0.5) pickUp();
+      if (pose.held && !pose.dig && b.stateT >= SPEC.throw.grab) enter("carry");
     }
 
     function carry(dt) {
       reachFor(yawTo(seen.at.x, seen.at.z), SLHeronModel.REACH.held, 11, dt, 3.6, 9);
       if (b.stateT < SPEC.throw.carry) return;
-      const { x, y, z } = seen.at;
+      const { x, y, z } = throwAt() || seen.at;
       target.set(x, physics.groundHeight(x, z, y + 0.5), z);
       ring.position.set(x, target.y + 0.06, z);
       ring.visible = true;
@@ -301,7 +442,7 @@ const SLHeron = (() => {
     function cancelFlight() {
       flight.on = false;
       ring.visible = flying.visible = false;
-      pose.held = false;
+      pose.held = pose.dig = flight.released = false;
     }
 
     function land() {
@@ -369,11 +510,7 @@ const SLHeron = (() => {
       const swayed = Math.sin(b.t * 0.8);
       reachFor(yawTo(p.x, p.z), IDLE.reach + swayed, (core.open ? IDLE.openLift : IDLE.lift) + swayed * 0.4, dt, 1.4, 5);
       const wanted = away < 5 ? (p.x > home.x ? -SPEC.rail : SPEC.rail) : away > 10 ? clamp(p.x - home.x, -SPEC.rail, SPEC.rail) : b.pos.x - home.x;
-      const rail = toward(b.pos.x - home.x, wanted, SPEC.railSpeed * dt);
-      if (Math.abs(rail - (b.pos.x - home.x)) > 1e-5) {
-        b.pos.x = home.x + rail;
-        fitBoxes();
-      }
+      roll(wanted, SPEC.railSpeed * dt);
       if (hold > 0 || !n.player.alive || flight.on) return;
       const sweeps = wait.sweep <= 0 && away <= limit() + 1;
       const throws = wait.throw <= 0 && canThrow();
@@ -420,6 +557,7 @@ const SLHeron = (() => {
       if (hold > 0) hold -= dt;
       else for (const key in wait) wait[key] -= dt;
       hookWas.copy(hookAt);
+      wristWas.copy(wristAt);
       const swinging = b.state === "sweep";
       steps[b.state](dt);
       place();
@@ -427,6 +565,7 @@ const SLHeron = (() => {
       if (!b.alive) return;
       fly(dt);
       last || call(dt);
+      sendLooking(dt);
       smokeFrom(dt);
       showBar();
     }
@@ -460,11 +599,10 @@ const SLHeron = (() => {
       parts.length = 0;
       model.container.children[0].visible = false;
       model.container.add(thrown);
+      if (!findSource(true)) source.turn = arm.turn;
       last = { climb, thrown, ring: 0, flight: 0, near: 0, told: false, flying: false, from: V(), turnFrom: new ut.Quaternion(), turnTo: climb.wreck.quaternion.clone(), to: climb.wreck.position.clone() };
-      pose.held = true;
       ring.position.set(last.to.x, physics.groundHeight(last.to.x, last.to.z, 1) + 0.06, last.to.z);
       ring.visible = true;
-      kit.play("container_bang", hookAt, 0.9, 1.1);
       kit.play("telegraph", ring.position, 1.2, 0.7);
       enter("last");
     }
@@ -532,7 +670,8 @@ const SLHeron = (() => {
     }
 
     function lastThrow(dt) {
-      reachFor(yawTo(last.to.x, last.to.z), last.flying ? limit() : SLHeronModel.REACH.held, SPEC.last.lift, dt, 3.6, last.flying ? 14 : 6);
+      if (!pose.held && !last.flying) lower(dt) && pickUp();
+      else reachFor(yawTo(last.to.x, last.to.z), last.flying ? limit() : SLHeronModel.REACH.held, SPEC.last.lift, dt, 3.6, last.flying ? 14 : 6);
       if (last.flying) {
         last.flight += dt;
         moveThrown(Math.min(1, last.flight / SPEC.last.flight));
@@ -542,7 +681,7 @@ const SLHeron = (() => {
       glow.opacity = 0.45 + 0.55 * Math.abs(Math.sin(b.t * 9));
       if (waitForRoom(dt)) return;
       last.ring += dt;
-      if (last.ring >= SPEC.last.ring - 1e-6) letGo();
+      if (last.ring >= SPEC.last.ring - 1e-6 && pose.held) letGo();
     }
 
     const canOpenTheWay = () => spec.lastThrow !== false && !!n.level.climb && !n.level.climb.object.visible;
@@ -591,16 +730,20 @@ const SLHeron = (() => {
       return true;
     }
 
+    const forget = n.events.on("impact", ({ box }) => box && box.moves && boxes.includes(box) && fx.eraseDecals(box));
+
     b.stateT = -1.5;
     Object.assign(b, {
       boxes,
       wait,
       hookAt,
       covered,
+      throwAt,
+      arm,
       moveTo,
       sinkTo,
       damage,
-      hitParts: () => parts,
+      hitParts: () => (deep ? parts.map((p) => ({ ...p, open: false })) : parts),
       stun() {
         if (immune > 0) return false;
         hold = SPEC.stun.pause;
@@ -610,6 +753,7 @@ const SLHeron = (() => {
       _update: (dt) => b.active && (b.alive ? fight(dt) : fallApart(dt)),
       _deactivate() {
         b.active = b.alive = false;
+        forget();
         last && last.thrown.removeFromParent();
         kit.remove(b.group, ring, flying);
         ring.geometry.dispose();

@@ -97,7 +97,7 @@ const SLHarpoon = (() => {
     bolt.box = hit.box;
     bolt.normal = hit.normal.clone();
     bolt.aim.copy(dir);
-    bolt.wait = height > SPEC.outOfReach ? SPEC.dropAfter : Infinity;
+    bolt.wait = hit.box?.moves ? 0 : height > SPEC.outOfReach ? SPEC.dropAfter : Infinity;
   }
 
   function strike(bolt, { kind, hit }) {

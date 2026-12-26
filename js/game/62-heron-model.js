@@ -11,12 +11,12 @@ const SLHeronModel = (() => {
   const BEAK = { out: 3.15, down: 2.75 };
   const CORE = { y: 2, z: 2.6, radius: 0.85 };
   const REACH = { min: 3.5, max: 14, held: 5.5 };
-  const LIFT = { min: 0.45, max: 13.5, held: 3.9 };
+  const LIFT = { min: 0.45, max: 13.5, held: 3.9, dig: 1.05 };
   const DOOR = { x: 1.62, z: 1.35, floor: 1.02, top: 3.02, open: 1.62 };
   const BOX = { name: "container20", color: "orange", seed: 402, wear: 1, height: 2.59, drop: 1.05, half: 3.1 };
   const CONTAINER = { length: 6.06, width: 2.44, height: BOX.height, hang: BOX.drop };
   const HEAD = { taller: 0.5, from: 0.7 };
-  const KEEP_OFF = { gap: 1.3, slope: 4 };
+  const KEEP_OFF = { above: 1, overTip: 0.6, gap: 1.05, tip: 0.2, held: 1.3, slope: 4, tipSlope: 12, dug: 40 };
   const SOLID = ["hall", "container", "wall"];
   const HALL_RIDGE = 2.2;
 
@@ -351,7 +351,7 @@ const SLHeronModel = (() => {
     container.add(box);
     const frame = put(spreader(), node(hook, "heron-spreader"));
 
-    const state = { rail: 0, yaw: 0, reach: 9, lift: 9, sink: 0, open: 0, held: false };
+    const state = { rail: 0, yaw: 0, reach: 9, lift: 9, sink: 0, open: 0, held: false, dig: false };
     const solids = SLFulmar.BLOCKS.filter((b) => SOLID.includes(b.kind)).map((b) => ({ ...b, top: (b.y || 0) + b.h + (b.kind === "hall" ? HALL_RIDGE : 0) }));
     const rooms = SLFulmar.ROOMS.filter((r) => r.kind === "hall").map((r) => ({ ...r, top: r.h + HALL_RIDGE }));
     const near = [...rooms, ...solids.filter((b) => b.kind !== "hall")];
@@ -374,21 +374,24 @@ const SLHeronModel = (() => {
       wrist.y = fromY + dy * d;
     }
 
-    function tooLow(x, y, z) {
+    function tooLow(x, y, z, gap) {
+      const share = clamp((KEEP_OFF.gap - gap) / (KEEP_OFF.gap - KEEP_OFF.tip), 0, 1);
+      const above = state.held ? KEEP_OFF.held : KEEP_OFF.above + (KEEP_OFF.overTip - KEEP_OFF.above) * share;
+      const slope = state.dig ? KEEP_OFF.dug : KEEP_OFF.slope + (KEEP_OFF.tipSlope - KEEP_OFF.slope) * share;
       for (let i = 0; i < near.length; i++) {
         const b = near[i];
-        if (b.top + KEEP_OFF.gap <= y) continue;
-        const away = Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2 - KEEP_OFF.gap), Math.max(0, Math.abs(z - b.z) - b.d / 2 - KEEP_OFF.gap));
-        if (b.top + KEEP_OFF.gap - KEEP_OFF.slope * away > y) return true;
+        if (b.top + above <= y) continue;
+        const away = Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2 - gap), Math.max(0, Math.abs(z - b.z) - b.d / 2 - gap));
+        if (b.top + above - slope * away > y) return true;
       }
       return false;
     }
 
-    function lineTooLow(sin, cos, z0, y0, z1, y1) {
+    function lineTooLow(sin, cos, z0, y0, z1, y1, from, to) {
       const { x, y, z } = group.position;
       for (let k = 0; k <= 8; k++) {
         const r = z0 + ((z1 - z0) * k) / 8;
-        if (tooLow(x + state.rail + sin * r, y + y0 + ((y1 - y0) * k) / 8, z + cos * r)) return true;
+        if (tooLow(x + state.rail + sin * r, y + y0 + ((y1 - y0) * k) / 8, z + cos * r, from + ((to - from) * k) / 8)) return true;
       }
       return false;
     }
@@ -399,12 +402,13 @@ const SLHeronModel = (() => {
       const cos = Math.cos(state.yaw);
       const tipZ = wrist.z + BEAK.out;
       const tipY = wrist.y - BEAK.down;
-      if (lineTooLow(sin, cos, elbow.z, elbow.y, wrist.z, wrist.y) || lineTooLow(sin, cos, wrist.z, wrist.y, tipZ, tipY)) return true;
+      const gap = state.held ? KEEP_OFF.held : KEEP_OFF.gap;
+      if (lineTooLow(sin, cos, elbow.z, elbow.y, wrist.z, wrist.y, gap, gap) || lineTooLow(sin, cos, wrist.z, wrist.y, tipZ, tipY, gap, state.held ? gap : KEEP_OFF.tip)) return true;
       if (!state.held) return false;
       const { x, y, z } = group.position;
       for (let k = -2; k <= 2; k++) {
         const s = (k * BOX.half) / 2;
-        if (tooLow(x + state.rail + sin * tipZ + cos * s, y + tipY - BOX.drop - BOX.height, z + cos * tipZ - sin * s)) return true;
+        if (tooLow(x + state.rail + sin * tipZ + cos * s, y + tipY - BOX.drop - BOX.height, z + cos * tipZ - sin * s, gap)) return true;
       }
       return false;
     }
@@ -419,6 +423,22 @@ const SLHeronModel = (() => {
         else high = mid;
       }
       return high;
+    }
+
+    function liftAt(turn, reach, lift) {
+      const was = state.yaw;
+      state.yaw = turn;
+      const found = safeLift(reach, clamp(lift, LIFT.min, LIFT.max), HIP.y - SINK * state.sink);
+      state.yaw = was;
+      return found;
+    }
+
+    function fits(rail, turn, reach) {
+      const was = { ...state };
+      Object.assign(state, { rail, yaw: turn, held: true, dig: true });
+      const clear = !blocked(reach, LIFT.dig, HIP.y - SINK * state.sink);
+      Object.assign(state, was);
+      return clear;
     }
 
     function aim(part, z0, y0, z1, y1) {
@@ -451,7 +471,7 @@ const SLHeronModel = (() => {
       doors[1].rotation.y = DOOR.open * open;
 
       const reach = clamp(state.reach, held ? REACH.held : REACH.min, REACH.max);
-      const lift = safeLift(reach, clamp(state.lift, held ? LIFT.held : LIFT.min, LIFT.max), hipY);
+      const lift = safeLift(reach, clamp(state.lift, held ? (state.dig ? LIFT.dig : LIFT.held) : LIFT.min, LIFT.max), hipY);
       bend(reach, lift, hipY);
       const elbowY = elbow.y - hipY;
       const wristY = wrist.y - hipY;
@@ -468,7 +488,7 @@ const SLHeronModel = (() => {
       container.visible = frame.visible = held;
     }
 
-    function pose({ rail = state.rail, turn = state.yaw, reach = state.reach, lift = state.lift, sink = state.sink, open = state.open, held = state.held }) {
+    function pose({ rail = state.rail, turn = state.yaw, reach = state.reach, lift = state.lift, sink = state.sink, open = state.open, held = state.held, dig = state.dig }) {
       state.rail = clamp(rail, -TRAVEL, TRAVEL);
       state.yaw = turn;
       state.reach = reach;
@@ -476,6 +496,7 @@ const SLHeronModel = (() => {
       state.sink = clamp(sink, 0, 1);
       state.open = clamp(open, 0, 1);
       state.held = !!held;
+      state.dig = !!dig;
       place();
     }
     place();
@@ -491,6 +512,8 @@ const SLHeronModel = (() => {
       hook,
       container,
       pose,
+      liftAt,
+      fits,
       rail: (rail) => pose({ rail }),
       turn: (turn) => pose({ turn }),
       arm: (reach, lift) => pose({ reach, lift }),
