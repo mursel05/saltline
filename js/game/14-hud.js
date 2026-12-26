@@ -245,8 +245,8 @@ function sT(n) {
         M.setAttribute("stroke-dashoffset", (rb * (1 - Re)).toFixed(2)),
         E.classList.toggle("busy", Re > 0));
     },
-    radio(he, V = 4.5) {
-      he && O.push({ text: he, secs: V });
+    radio(he, V = 4.5, who = "Control") {
+      he && O.push({ text: he, secs: V, who });
     },
     clearRadio() {
       ((O.length = 0), (q = null), Z.classList.remove("on"));
@@ -364,7 +364,7 @@ function sT(n) {
     }
     let _e = Math.max(1, Math.min(60, ne.magSize | 0 || 30)),
       Ne = Math.max(0, ne.ammo | 0),
-      ke = ne.reserve === 1 / 0 ? 9999 : Math.max(0, ne.reserve | 0);
+      ke = ne.charge ? -2 : ne.reserve === 1 / 0 ? 9999 : Math.max(0, ne.reserve | 0);
     if (
       (_e !== oe.mag && ((oe.mag = _e), (C.innerHTML = "<i></i>".repeat(_e)), (ee = [...C.children]), (oe.ammo = -1)),
       Ne !== oe.ammo)
@@ -372,7 +372,7 @@ function sT(n) {
       ((oe.ammo = Ne), (U.textContent = String(Ne).padStart(2, "0")));
       for (let $e = 0; $e < ee.length; $e++) ee[$e].className = $e < Ne ? "" : "off";
     }
-    (ke !== oe.reserve && ((oe.reserve = ke), (k.textContent = ke >= 9999 ? "\u221E" : String(ke).padStart(3, "0"))),
+    (ke !== oe.reserve && ((oe.reserve = ke), (k.style.display = ke < 0 ? "none" : ""), (k.textContent = ke < 0 ? "" : ke >= 9999 ? "\u221E" : String(ke).padStart(3, "0"))),
       ne.name !== oe.name && ((oe.name = ne.name), (A.textContent = ne.name || "")));
     let je = "";
     if (ne.slots && ne.slots.length > 1) {
@@ -380,15 +380,19 @@ function sT(n) {
         Ke = n.input.device;
       je =
         (Ke === "pad" ? "<kbd>Y</kbd>" : Ke === "touch" || n.input.touch ? "" : "<kbd>X</kbd>") +
-        `<b>${$e.name || ""}</b> ${String(Math.max(0, $e.ammo | 0)).padStart(2, "0")} / ${$e.reserve === 1 / 0 ? "\u221E" : Math.max(0, $e.reserve | 0)}`;
+        `<b>${$e.name || ""}</b> ${String(Math.max(0, $e.ammo | 0)).padStart(2, "0")}${ne.rigs[$e.id].def.charge ? "" : ` / ${$e.reserve === 1 / 0 ? "\u221E" : Math.max(0, $e.reserve | 0)}`}`;
     }
     je !== oe.alt && ((oe.alt = je), (H.innerHTML = je));
-    let Ze = Ne <= Math.ceil(_e * 0.27),
+    let Ze = _e === 1 ? Ne === 0 || ke <= Math.ceil(ne.rigs[ne.current].def.reserve * 0.27) : Ne <= Math.ceil(_e * 0.27),
       qe =
         ne.state === "reloading"
           ? "Reloading"
           : ne.state === "switching"
             ? ""
+            : ne.charge
+              ? Ne === 0
+                ? "Overheated"
+                : ""
             : Ne === 0
               ? ke > 0
                 ? n.input.touch
@@ -458,6 +462,7 @@ function sT(n) {
         (de = 0),
         ($ = q.secs),
         (Q.textContent = ""),
+        (Z.querySelector(".comms-who").textContent = q.who),
         Z.classList.add("on"),
         n.events.emit("radio:line", { text: q.text }));
     }
@@ -472,7 +477,7 @@ function sT(n) {
 }
 var lT = "saltline.settings.v1",
   tL = {
-    quality: "auto",
+    quality: "low",
     sens: 1,
     invertY: !1,
     sway: !0,
@@ -507,7 +512,7 @@ function iL() {
     let e = JSON.parse(localStorage.getItem(lT) || "null");
     e &&
       typeof e == "object" &&
-      ((e.quality === "auto" || fT.includes(e.quality)) && (n.quality = e.quality),
+      (fT.includes(e.quality) && (n.quality = e.quality),
       Number.isFinite(e.sens) && (n.sens = Math.min(3, Math.max(0.2, e.sens))),
       (n.invertY = !!e.invertY),
       (n.sway = e.sway !== !1),

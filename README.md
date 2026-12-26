@@ -43,13 +43,15 @@ The game works with a keyboard and mouse, a controller, or a touchscreen.
 
 Holding a frag grenade burns its fuse. Let go before three seconds are up.
 
+## Graphics quality
+
+The game starts on Low, the fastest setting. If your device can do more, choose a higher quality in Settings.
+
 ## Playing on a phone
 
 Hold the phone sideways. On Android, choose **Install app** on the title screen to play in full screen. On an iPhone, open the page in Safari and use Share › Add to Home Screen.
 
 You can move and resize every button in Settings › Touch buttons › Edit layout.
-
-If the game runs slowly, choose a lower graphics quality in Settings.
 
 ## Run it yourself
 

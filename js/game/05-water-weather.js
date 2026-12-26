@@ -218,8 +218,8 @@ function Nw(n, e) {
             `#include <common>
 ` + TP,
           )
-          .replace("#include <map_fragment>", AP)
-          .replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;")
+          .replace("#include <map_fragment>", SLLowLook.pick(SLLowLook.GROUND, AP))
+          .replace("#include <roughnessmap_fragment>", SLLowLook.pick("", "float roughnessFactor = gRough;"))
           .replace(
             "#include <normal_fragment_maps>",
             `#include <normal_fragment_maps>
@@ -228,17 +228,22 @@ function Nw(n, e) {
           .replace(
             "#include <lights_physical_fragment>",
             `#include <lights_physical_fragment>
-  material.specularColor = mix(material.specularColor, vec3(0.075), max(gPuddle, gSoak * 0.5));`,
+` +
+              SLLowLook.pick("", "material.specularColor = mix(material.specularColor, vec3(0.075), max(gPuddle, gSoak * 0.5));"),
           )
           .replace(
             "#include <lights_fragment_maps>",
             `#include <lights_fragment_maps>
-` + RP,
+` + SLLowLook.pick("", RP),
           )
           .replace(
             "#include <lights_fragment_end>",
             `#include <lights_fragment_end>
-  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(40.0));`,
+` +
+              SLLowLook.pick(
+                SLLowLook.GROUND_SKY,
+                "reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(40.0));",
+              ),
           )));
     }),
     (i.customProgramCacheKey = () => "saltline-apron-3"));
@@ -375,11 +380,15 @@ var CP = Og.map(
       `  slopeB += vec2(${ui(n[0])}, ${ui(n[1])}) * (${ui(n[3] * n[4])} * cos(${ui(n[4])} * dot(vec2(${ui(n[0])}, ${ui(n[1])}), sxz) - ${ui(n[5])} * uTime));`,
   ).join(`
 `),
+  ISLE_GLSL = `
+uniform vec4 uIsle;
+float wReach(vec2 p){ vec2 q = p / uIsle.xy; float a = atan(q.y, q.x); return length(q) / (1.0 + 0.05 * sin(3.0 * a + 1.0) + 0.035 * sin(7.0 * a)); }
+`,
   IP = `
 uniform float uTime, uQuay; uniform sampler2D uDetail, uDetailN; uniform vec3 uHazeA, uHazeB, uSunDirW;
 varying vec3 vGWorld; varying float vSAmp;
 float gRough; vec2 gNxz; float gOcc; float gSDist; float gSpark;
-`,
+${ISLE_GLSL}`,
   zP = `
 {
   vec2 sxz = vGWorld.xz;
@@ -397,14 +406,19 @@ ${PP}
   vec2 hq = abs(sxz - vec2(41.0, -34.5)) - vec2(4.0, 21.5);
   float dh = length(max(hq, 0.0)) + min(max(hq.x, hq.y), 0.0) - 4.0;
   float de = mix(1e3, min(dq, dh), uQuay);
+  if (uIsle.x > 0.0) de = (wReach(sxz) - uIsle.w) * min(uIsle.x, uIsle.y);
   vec4 fn = texture2D(uDetail, sxz * 0.41 + uTime * vec2(-0.012, 0.007));
   vec4 fn2 = texture2D(uDetail, sxz * 0.093 + uTime * vec2(0.004, 0.003));
   float band = 1.0 - smoothstep(0.0, 0.2 + fn2.g * fn2.g * 2.2, de);
   float foam = clamp(band * smoothstep(0.5, 0.68, fn.a * 0.55 + fn.r * 0.25 + fn2.g * 0.3 + band * 0.2), 0.0, 1.0) * step(-0.3, de);
+  if (uIsle.x > 0.0) {
+    float lap = 0.45 + fn2.g * 0.7 + 0.12 * sin(uTime * 1.3 + fn2.r * 9.0);
+    foam = (1.0 - smoothstep(lap * 0.6, lap, de)) * smoothstep(0.3, 0.55, fn.a * 0.55 + fn.r * 0.25 + fn2.g * 0.3) * step(-0.3, de);
+  }
   float scum = (1.0 - smoothstep(0.0, 5.0, de)) * smoothstep(0.4, 0.7, fn2.g);
   vec3 alb = vec3(0.0045, 0.013, 0.017);
   alb = mix(alb, vec3(0.03, 0.04, 0.034), scum * 0.6);
-  alb = mix(alb, vec3(0.3, 0.32, 0.3), foam * 0.7);
+  alb = mix(alb, uIsle.x > 0.0 ? vec3(0.85) : vec3(0.3, 0.32, 0.3), foam * (uIsle.x > 0.0 ? 1.0 : 0.7));
   diffuseColor.rgb *= alb;
   // wind structure: broad cat's-paw patches (ruffled, darker, duller) between calmer slicks, plus long swell shading
   vec4 fn3 = texture2D(uDetail, sxz * 0.0123 + uTime * vec2(0.0016, 0.0011));
@@ -415,8 +429,25 @@ ${PP}
   diffuseColor.rgb *= mix(1.0, 0.6, gust);
   gRough = mix(mix(0.1, 0.32, smoothstep(12.0, 380.0, sd)) * mix(0.62, 1.5, gust), 0.65, max(foam, scum * 0.3));
   gNxz *= 1.0 - foam * 0.6;
-  gOcc = mix(0.3, 1.0, smoothstep(0.0, 8.0, de)) * mix(0.8, 1.05, swell);
+  gOcc = (uIsle.x > 0.0 ? 1.0 : mix(0.3, 1.0, smoothstep(0.0, 8.0, de))) * mix(0.8, 1.05, swell);
 }
+`,
+  ISLE_LOW_FOAM = `
+if (uIsle.x > 0.0) {
+  vec2 foamAt = vGWorld.xz;
+  float de = (wReach(foamAt) - uIsle.w) * min(uIsle.x, uIsle.y);
+  vec4 fn = texture2D(uDetail, foamAt * 0.41 + uTime * vec2(-0.012, 0.007));
+  vec4 fn2 = texture2D(uDetail, foamAt * 0.093 + uTime * vec2(0.004, 0.003));
+  float lap = 0.45 + fn2.g * 0.7 + 0.12 * sin(uTime * 1.3 + fn2.r * 9.0);
+  float foam = (1.0 - smoothstep(lap * 0.6, lap, de)) * smoothstep(0.3, 0.55, fn.a * 0.55 + fn.r * 0.25 + fn2.g * 0.3) * step(-0.3, de);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85), foam);
+  gNxz *= 1.0 - foam * 0.6;
+  lowGloss *= 1.0 - foam;
+  gSpark = 1.0 - foam;
+}
+`,
+  ISLE_LOW_SKY = `
+  if (uIsle.x > 0.0) reflectedLight.indirectSpecular *= gSpark;
 `,
   DP = `
 {
@@ -508,6 +539,7 @@ function Ow(n, e) {
       uHazeB: { value: v },
       uSunDirW: { value: Z0.dir.clone() },
       uQuay: { value: 1 },
+      uIsle: { value: new Jt() },
     },
     b = new L0({ color: 16777215, roughness: 0.1, metalness: 0 });
   ((b.name = "sea"),
@@ -532,8 +564,8 @@ ${CP}
             `#include <common>
 ` + IP,
           )
-          .replace("#include <map_fragment>", zP)
-          .replace("#include <roughnessmap_fragment>", "float roughnessFactor = gRough;")
+          .replace("#include <map_fragment>", SLLowLook.pick(SLLowLook.SEA + ISLE_LOW_FOAM, zP))
+          .replace("#include <roughnessmap_fragment>", SLLowLook.pick("", "float roughnessFactor = gRough;"))
           .replace(
             "#include <normal_fragment_maps>",
             `#include <normal_fragment_maps>
@@ -542,16 +574,21 @@ ${CP}
           .replace(
             "#include <lights_fragment_maps>",
             `#include <lights_fragment_maps>
-  radiance *= gOcc; iblIrradiance *= gOcc;`,
+` + SLLowLook.pick("", "radiance *= gOcc; iblIrradiance *= gOcc;"),
           )
           .replace(
             "#include <lights_fragment_end>",
             `#include <lights_fragment_end>
+` +
+              SLLowLook.pick(
+                SLLowLook.SEA_SKY + ISLE_LOW_SKY,
+                `
   { // sun glitter: strongest along the sun's azimuth, calmer to the sides; broken by swell and cat's paws
     vec3 sv = normalize(vGWorld - cameraPosition);
     float az = max(dot(normalize(sv.xz + vec2(1e-5)), normalize(uSunDirW.xz)), 0.0);
     reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(40.0)) * gSpark * mix(0.3, 1.0, az * az * az);
   }`,
+              ),
           )
           .replace(
             "#include <opaque_fragment>",
@@ -575,10 +612,14 @@ ${CP}
 var Ww = `
 uniform vec3 uBoxMin[4]; uniform vec3 uBoxMax[4];
 uniform vec4 uLand; uniform vec3 uShore;
-bool wLand(vec2 p){
+${ISLE_GLSL}bool wLand(vec2 p){
   float taper = clamp((p.x - uLand.w) / (uLand.y - uLand.w), 0.0, 1.0);
   float reach = min(uLand.z * sqrt(1.0 - pow(taper, 2.1)), uShore.x + (p.x - uLand.x) * uShore.y);
   return p.x > uLand.x && p.x < uLand.y && abs(p.y) < reach;
+}
+float wGround(vec2 p){
+  if (uIsle.x > 0.0) return max(uShore.z, -SHORE_DEPTH * smoothstep(SHORE_FROM, SHORE_TO, wReach(p)));
+  return wLand(p) ? 0.0 : uShore.z;
 }
 bool wInside(vec3 p){
   for (int i = 0; i < 4; i++) { if (all(greaterThan(p, uBoxMin[i])) && all(lessThan(p, uBoxMax[i]))) return true; }
@@ -614,7 +655,7 @@ void main(){
     if (fract(aSeed.w * 7.13 + aSeed.x) > uRain) kill = 1.0;
     if (wInside(p) && !wSky(p)) kill = 1.0;
   }
-  if (p.y < (wLand(p.xz) ? 0.0 : uShore.z)) kill = 1.0;
+  if (p.y < wGround(p.xz)) kill = 1.0;
   vec3 dir = normalize(vel);
   vec3 toP = p - cameraPosition; float dist = length(toP);
   vec3 side = normalize(cross(dir, toP));
@@ -649,13 +690,15 @@ void main(){
   vec2 snap = floor(cameraPosition.xz / 4.0) * 4.0;
   vec3 p = vec3(snap.x + rr.x * 30.0, 0.0, snap.y + rr.y * 30.0);
   float kill = 0.0;
+  bool isle = uIsle.x > 0.0;
+  if (isle) p.y = wGround(p.xz);
   vec2 muv = (p.xz - uMaskRect.xy) * uMaskRect.z;
   float inM = step(0.0, muv.x) * step(muv.x, 1.0) * step(0.0, muv.y) * step(muv.y, 1.0);
   float pud = step(textureLod(uMask, muv, 0.0).r, 0.49) * inM;
   float k = fract(aSeed.w * 5.3 + cyc * 0.17);
   if (pud < 0.5 && k > 0.3) kill = 1.0;
   if (k > 0.2 + 0.8 * uRain) kill = 1.0;
-  if (!wLand(p.xz + vec2(0.3, 0.0)) || wInside(p + vec3(0.0, 0.2, 0.0))) kill = 1.0;
+  if ((!isle && !wLand(p.xz + vec2(0.3, 0.0))) || wInside(p + vec3(0.0, 0.2, 0.0))) kill = 1.0;
   float sz = mix(0.04, 0.08, aSeed.z) * mix(0.65, 1.0, pud);
   float wd = sz * (0.7 + 1.5 * life), ht = sz * (0.4 + 1.3 * sin(life * 3.14159));
   vec3 toP = p - cameraPosition; float dist = length(toP);
@@ -694,6 +737,8 @@ function Vw(n, e, t) {
     i
   );
 }
+var setIsle = (vector, isle) => vector.set(...(isle ? [isle.rx, isle.rz, isle.walk, isle.shore] : [0, 0, 0, 0]));
+var NO_LAND = { minX: 0, maxX: 0, halfZ: 0, taper: -1, stern: [0, 0] };
 function Gw(n, e) {
   let t = n.rng && n.rng.fork ? n.rng.fork() : Math.random,
     i = Math.max(0.15, n.quality.rain || 0.5),
@@ -711,11 +756,13 @@ function Gw(n, e) {
       uBoxMax: { value: l },
       uLand: { value: new Jt() },
       uShore: { value: new K() },
+      uIsle: { value: new Jt() },
       uSunDir: { value: Z0.dir.clone() },
       uSunCol: { value: c },
       uAmb: { value: u },
     },
     h = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new Jt(0, 0, -1, -1)),
+    defines = Object.fromEntries(Object.entries(SLFulmar.SHORE_FALL).map(([key, v]) => [`SHORE_${key.toUpperCase()}`, v.toFixed(3)])),
     p = {
       ...f,
       uSky: { value: h },
@@ -725,6 +772,7 @@ function Gw(n, e) {
       uBox: { value: new K(26, 15, 26) },
     },
     d = new vn({
+      defines,
       uniforms: p,
       vertexShader: LP,
       fragmentShader: FP,
@@ -742,6 +790,7 @@ function Gw(n, e) {
     (m.castShadow = m.receiveShadow = !1));
   let x = { ...f, uMask: { value: e.mask }, uMaskRect: { value: new K(Fi.x0, Fi.z0, 1 / Fi.size) } },
     v = new vn({
+      defines,
       uniforms: x,
       vertexShader: NP,
       fragmentShader: UP,
@@ -762,7 +811,8 @@ function Gw(n, e) {
     rain: m,
     splash: y,
     wind: p.uVel.value,
-    setArea({ land, seaY }) {
+    setArea({ land = NO_LAND, seaY, isle }) {
+      setIsle(f.uIsle.value, isle);
       (f.uLand.value.set(land.minX, land.maxX, land.halfZ, land.taper), f.uShore.value.set(land.stern[0], land.stern[1], seaY));
     },
     setRain(w) {
@@ -844,7 +894,7 @@ async function Vg(n) {
     g = (_, T) => _ > Fi.x0 && _ < Fi.x0 + Fi.size && T > Fi.z0 && T < Fi.z0 + Fi.size,
     E = 0,
     quaySea = x.mesh.geometry,
-    shipSea = null,
+    openSeas = new Map(),
     M = {
       root: d,
       apron: m.mesh,
@@ -891,9 +941,11 @@ async function Vg(n) {
       setArea(id, shape) {
         let yard = id === "yard";
         ((m.mesh.visible = x.skirt.visible = yard),
-          (x.mesh.geometry = yard ? quaySea : (shipSea ||= openSea(shape.seaY))),
+          (!yard && !openSeas.has(shape.seaY) && openSeas.set(shape.seaY, openSea(shape.seaY))),
+          (x.mesh.geometry = yard ? quaySea : openSeas.get(shape.seaY)),
           (x.uniforms.uQuay.value = yard ? 1 : 0),
           v.setArea(shape));
+        setIsle(x.uniforms.uIsle.value, shape.isle);
       },
       update(_) {
         ((E += _),

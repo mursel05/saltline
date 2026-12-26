@@ -10,6 +10,8 @@ var SLOperations = (() => {
     { id: "relay_s3", area: "ship", letter: "3", label: "Relay 3 \u2014 Bridge", zone: "crew", x: -23, y: 5.8, z: -9.3, rot: 0, indoor: !0 },
   ];
 
+  const JETTY_FIGHT = { type: "elim", pos: [-40, 5], radius: 9, enemies: { hound: 2, gull: 2 }, label: "jetty", enterMsg: "They hold the jetty" };
+
   const OPS = [
     {
       id: "first-light",
@@ -347,6 +349,118 @@ var SLOperations = (() => {
         done: "Breacher is clear. The Kittiwake is gone.",
       },
     },
+    {
+      id: "landfall",
+      area: "island",
+      name: "Landfall",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "08:10",
+      premise: "The Kittiwake is gone, but Fulmar Island is still signalling, and somebody there is blinking a lamp at the sea. Step onto the jetty in the quiet. The workers have their backs turned, and they are not workers. Clear the jetty, then paint the three roost masts: beach, village edge, south meadow.",
+      card: "Quiet landing \u2014 clear the jetty, paint three roosts",
+      tasks: [JETTY_FIGHT],
+      atmos: { rain: 0, exposure: 1.02, saturation: 1.04, sun: 1.15, tint: [1.02, 1, 0.94] },
+      par: [270, 390],
+      debrief: "Feet on the island",
+      radio: {
+        intro: "Control. That is Fulmar Island. Workers on the jetty, backs turned. Look again: those are not workers. Go quietly.",
+        all: "The sky is clear, and that lamp is blinking again. Three short. Get back to the boat.",
+        done: "Breacher is aboard. Machines do not blink lamps. Somebody is alive on that island.",
+      },
+    },
+    {
+      id: "three-short",
+      area: "island",
+      name: "Three Short",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "11:30",
+      premise: "Three short flashes, again and again. The lamp belongs to Noor Halden, a technician and the last person on the island. Free them in the northern hut and bring them to the generator house. Hold it for a minute while they cut the island\u2019s power, then walk them to the boat.",
+      card: "Rescue \u2014 free Noor, then hold the generator house",
+      tasks: [JETTY_FIGHT],
+      atmos: { rain: 0.35, exposure: 0.92, saturation: 0.78, sun: 0.55, tint: [0.96, 0.99, 1.03] },
+      par: [320, 460],
+      debrief: "Lights out",
+      radio: {
+        intro: "Control. The lamp is Noor Halden, a technician, locked in the northern hut. Get them to the generator house and they can cut the power.",
+        all: "Noor is talking. The Harbormaster did not go feral by itself. This island sent it an update. Get to the boat.",
+        done: "You are both off the island. Good work.",
+      },
+    },
+    {
+      id: "proving-ground",
+      area: "island",
+      name: "Proving Ground",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "14:20",
+      premise: "Noor says the port\u2019s machines were designed and built on this island, and the next models are already walking. Two prototype alphas are loose on the test range, and sniper drones watch it from above. Hunt both down before they go to the assembly line.",
+      card: "Hunt two prototypes under the drones",
+      tasks: [JETTY_FIGHT],
+      atmos: { rain: 0, exposure: 1.7, saturation: 1.05, sun: 1.4, tint: [0.97, 1.02, 1.12] },
+      mods: { variants: { sniper: 3 } },
+      par: [260, 380],
+      debrief: "Prototypes scrapped",
+      radio: {
+        intro: "Control. Two prototype alphas on the test range, and drones with long guns above it. Stay near the walls and hunt both.",
+        all: "Both prototypes are scrap. Bad news from Noor: what sank with the Kittiwake was a copy. Get to the boat.",
+        done: "Breacher is aboard. If that was a copy, the island can print another one. The assembly hall is next.",
+      },
+    },
+    {
+      id: "assembly-line",
+      area: "island",
+      name: "Assembly Line",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "18:40",
+      premise: "The assembly hall is still running. Two docks inside print Riflemen, machines in work clothes that carry guns. Wreck both, then walk the Mule and its EMP charge from the village to the core in the hall.",
+      card: "Wreck two docks, then escort the Mule to the core",
+      tasks: [JETTY_FIGHT],
+      atmos: { rain: 0, exposure: 0.85, saturation: 1.12, sun: 1, tint: [1.32, 0.86, 0.56] },
+      mods: { variants: { sniper: 4 } },
+      par: [360, 520],
+      debrief: "The line has stopped",
+      radio: {
+        intro: "Control. Noor marked two docks in the assembly hall. They print Riflemen. Wreck both, then bring the Mule up from the village.",
+        all: "The core is fried and the line has stopped. Nothing new comes out of that hall. Get to the boat.",
+        done: "Breacher is aboard. The hall is dark, but the mast on the headland is still sending.",
+      },
+    },
+    {
+      id: "last-signal",
+      area: "island",
+      name: "Last Signal",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "21:15",
+      premise: "What sank with the Kittiwake was a copy. The original Harbormaster runs in the control house on the headland, right under the mast. The Heron, a crane that learned to walk, guards the works yard below, and there is no way up the cliff. Bring the Heron down, find a way, and switch the Harbormaster off.",
+      card: "Bring down the Heron, shut the Harbormaster off, get out",
+      tasks: [
+        { type: "boss", kind: "heron", pos: [38, 12] },
+        {
+          type: "escape",
+          pos: [28, -32],
+          y: 9,
+          seconds: 45,
+          hold: 4,
+          prop: "console",
+          texts: { goal: "Shut down the Harbormaster in the control house", hold: "Shut it down", lit: "Generators overloading", bar: "Generators overloading" },
+          blasts: { at: [[-6, 21], [-5.5, 27], [1, 30.5], [10, 30.5], [7.5, 19], [1, 17.5], [-2.5, 5], [-2.5, -7], [8, -12.5], [22, -12.5], [31.5, 8], [8, 11.5], [22, 11]] },
+          lines: [
+            { at: 0.1, text: "Breacher. The gates only stayed closed because someone told me to keep the port safe." },
+            { after: 4.5, text: "There are other ports. They are louder than you think." },
+          ],
+          failText: "The generators took the island with them",
+          radio: "Its last throw landed against the cliff. Climb that container. The control house is at the top, under the mast.",
+          litRadio: "Its last order went to the generators, and they are overloading. Back to the boat. Now.",
+        },
+      ],
+      atmos: { rain: 0, exposure: 0.62, saturation: 0.8, sun: 0.25, tint: [0.72, 0.84, 1.15] },
+      mods: { maxAliveAdd: -2, pursuitAdd: -1 },
+      par: [450, 630],
+      scene: "last-signal",
+      debrief: "The signal is dead",
+      radio: {
+        intro: "Control. One light is still on out there, and it is the one on the mast. The original runs in the control house below it. Careful in the works yard. Noor says that crane is not a crane.",
+        done: "Breacher is aboard. The mast is dark, and nothing on that island is sending. Come home.",
+      },
+    },
   ];
 
   for (const op of OPS) {
@@ -365,6 +479,23 @@ var SLOperations = (() => {
   let timerEl = null;
   let expired = !1;
 
+  const walkArea = (location.search.match(/[?&]walk=([\w-]+)/) || [])[1];
+  const climbAsked = /[?&]climb=1(&|$)/.test(location.search);
+  const walkOp = {
+    id: "walk",
+    get name() {
+      return SLAreas.get(walkArea).place;
+    },
+    area: walkArea,
+    clock: "08:10",
+    card: "Walk around \u2014 nothing to do and nothing to fight",
+    tasks: [{ type: "walk" }],
+    relays: [],
+    mods: { patrol: { gull: -99, hound: -99 } },
+    radio: { intro: "Control. Take a walk. Nothing is moving out there." },
+  };
+  const walk = () => (walkArea && SLAreas.get(walkArea) ? walkOp : null);
+
   function placeRelays(t, area = "yard") {
     return RELAYS.filter((d) => (d.area || "yard") === area).map((d, k) => ({
       ...d,
@@ -374,7 +505,7 @@ var SLOperations = (() => {
   }
 
   function select(id) {
-    current = byId[id] || OPS[0];
+    current = walk() || byId[id] || OPS[0];
     return current;
   }
 
@@ -415,12 +546,13 @@ var SLOperations = (() => {
   }
 
   function applyAtmos(n, atmos) {
-    const a = { rain: base.rain, exposure: 1, saturation: 1, sun: 1, ...(atmos || {}) };
+    const a = { rain: base.rain, exposure: 1, saturation: 1, sun: 1, tint: [1, 1, 1], ...(atmos || {}) };
     try {
       n.ground && n.ground.setRain && n.ground.setRain(a.rain);
     } catch {}
     if (n.render) {
       n.render.exposure = base.exposure * a.exposure;
+      n.render.post.tint = a.tint;
       if (n.render.sun && base.sun != null) n.render.sun.intensity = base.sun * a.sun;
     }
     return a.saturation;
@@ -430,6 +562,8 @@ var SLOperations = (() => {
     captureBase(n);
     const lvl = n.level;
     if (!lvl) return;
+    lvl.climb?.set(current === walkOp && climbAsked);
+    lvl.power?.(!0);
     const all = lvl.relaysAll || lvl.objectives || [];
     expired = !1;
     thunderT = 6;
@@ -566,6 +700,9 @@ var SLOperations = (() => {
     byId,
     get current() {
       return current;
+    },
+    get walk() {
+      return walk();
     },
     get expired() {
       return expired;

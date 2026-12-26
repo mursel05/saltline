@@ -133,11 +133,10 @@ const SLGovernor = (() => {
 
   function saved() {
     const q = iL().quality;
-    if (!jr[q]) return "";
     try {
       const failed = +localStorage.getItem(BOOT_KEY) || 0;
       localStorage.setItem(BOOT_KEY, String(failed + 1));
-      return failed >= 2 ? "" : q;
+      return failed >= 2 ? "low" : q;
     } catch {
       return q;
     }

@@ -100,7 +100,7 @@ var SLMissionTypes = (() => {
     const eye = V3(pos.x, pos.y + 0.9, pos.z);
     let dmg = 0;
     for (const e of n.enemies.list) {
-      if (!e.alive || e.passive || e.isBoss) continue;
+      if (!e.alive || e.passive || e.isBoss || e.stunned) continue;
       if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
       const d = e.pos.distanceTo(pos);
       if (d > range) continue;
@@ -410,7 +410,7 @@ var SLMissionTypes = (() => {
         boxes: [],
       };
       s.boxes = solid(m.group, m.boxes, { noNav: !spec.blockPaths });
-      for (const b of s.boxes) shootables.set(b, (e) => hit(s, (n.weapon && n.weapon.damage) || 26));
+      for (const b of s.boxes) shootables.set(b, (e) => hit(s, e.damage ?? ((n.weapon && n.weapon.damage) || 26)));
       return s;
     });
     const total = sites.length;
@@ -1080,5 +1080,19 @@ var SLMissionTypes = (() => {
 
   const api = () => k.api;
 
-  return { create, shootables, chargeModel, detonatorModel };
+  function consoleModel() {
+    const g = new T.Group();
+    g.name = "console";
+    g.userData.colliders = [{ min: [-0.31, 0, -0.65], max: [0.31, 1.46, 0.65] }];
+    const dark = P.mat("steel_dark", 0x2c3036);
+    const bare = P.mat("steel_bare", 0xb4b8bb);
+    P.box(0.5, 0.92, 1.2, dark, g, 0, 0.46, 0);
+    P.box(0.62, 0.05, 1.3, bare, g, 0, 0.94, 0);
+    P.box(0.08, 0.5, 1.2, dark, g, 0.2, 1.21, 0);
+    for (const z of [-0.36, 0, 0.36]) P.box(0.012, 0.3, 0.3, P.glow(0xff3a22, 2.2), g, 0.154, 1.23, z);
+    P.box(0.2, 0.05, 0.2, P.mat("hazard_stripes", 0xd29a17), g, -0.14, 0.98, 0);
+    P.cylY(0.06, 0.07, 0.08, P.mat("paint_red", 0xa02a20), g, -0.14, 1.04, 0, 12);
+    return g;
+  }
+  return { create, shootables, chargeModel, detonatorModel, consoleModel };
 })();

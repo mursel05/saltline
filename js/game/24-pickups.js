@@ -79,8 +79,8 @@ var SLPickups = (() => {
     const s = w && w.slots && w.slots[0];
     const got = [];
     if (s && Number.isFinite(s.reserve)) {
-      const cap = Math.round((s.magSize || 30) * 8);
-      const add = Math.max(4, Math.round((s.magSize || 30) * 0.8));
+      const cap = s.carry ? s.carry.max : Math.round((s.magSize || 30) * 8);
+      const add = s.carry ? s.carry.box : Math.max(4, Math.round((s.magSize || 30) * 0.8));
       s.reserve < cap && ((s.reserve = Math.min(cap, s.reserve + add)), got.push(`+${add} ${s.name || "ammo"}`));
     }
     const nade = typeof SLThrow !== "undefined" && SLThrow.refill();

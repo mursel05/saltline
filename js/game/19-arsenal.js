@@ -205,6 +205,109 @@ var SLArsenal = (() => {
       },
     },
     {
+      id: "hp1",
+      slot: "primary",
+      rig: "rifle",
+      name: "HP-1 Gaff",
+      kind: "Harpoon Gun",
+      blurb: "One heavy bolt that goes through four enemies and any shield. Walk over it to take it back.",
+      unlockAfter: "three-short",
+      model: "harpoon",
+      def: {
+        fire: "harpoon",
+        magSize: 1,
+        reserve: 12,
+        carry: { max: 12, box: 2 },
+        rpm: 60,
+        damage: 260,
+        weak: 1.5,
+        range: 160,
+        auto: !1,
+        adsTime: 0.24,
+        reloadTime: 2.4,
+        flashLight: 10,
+        flashScale: 0.3,
+        spread: { hip: 0.02, ads: 0.0008, moveHip: 0.012, moveAds: 0.003 },
+      },
+      recoilMul: 2.6,
+      pitch: 0.55,
+      gain: 1.1,
+      mats: {
+        ano: { c: [0.02, 0.032, 0.036], r: 0.52, m: 0.5 },
+        poly: { c: [0.014, 0.014, 0.015], r: 0.72 },
+        accent: { c: [0.62, 0.17, 0.02], r: 0.45 },
+        mag: { c: [0.2, 0.22, 0.23], r: 0.34, m: 0.85 },
+        slide: { c: [0.55, 0.57, 0.6], r: 0.28, m: 0.9 },
+      },
+    },
+    {
+      id: "gl4",
+      slot: "primary",
+      rig: "rifle",
+      name: "GL-4 Depth Charge",
+      kind: "Grenade Launcher",
+      blurb: "Four grenades that bounce once. Clears what hides behind cover, and hurts you too.",
+      unlockAfter: "landfall",
+      model: "launcher",
+      def: {
+        fire: "grenade",
+        magSize: 4,
+        reserve: 12,
+        carry: { max: 12, box: 4 },
+        rpm: 75,
+        damage: 130,
+        range: 80,
+        auto: !1,
+        adsTime: 0.22,
+        flashLight: 12,
+        flashScale: 0.4,
+        spread: { hip: 0.02, ads: 0.004 },
+      },
+      recoilMul: 1.8,
+      pitch: 0.5,
+      gain: 1,
+      mats: {
+        ano: { c: [0.034, 0.038, 0.03], r: 0.55, m: 0.45 },
+        poly: { c: [0.014, 0.014, 0.015], r: 0.72 },
+        accent: { c: [0.62, 0.17, 0.02], r: 0.45 },
+        mag: { c: [0.06, 0.064, 0.068], r: 0.4, m: 0.8 },
+      },
+    },
+    {
+      id: "ac2",
+      slot: "primary",
+      rig: "rifle",
+      name: "AC-2 Livewire",
+      kind: "Arc Coil",
+      blurb: "A short arc that jumps between enemies and freezes them. Needs no ammo, but overheats.",
+      unlockAfter: "proving-ground",
+      model: "arc",
+      def: {
+        fire: "arc",
+        magSize: 30,
+        reserve: 1 / 0,
+        rpm: 600,
+        damage: 11,
+        weak: 1,
+        range: 9,
+        auto: !0,
+        adsTime: 0.16,
+        flashLight: 0,
+        flashScale: 0,
+        sound: !1,
+        hitSparks: 0.15,
+        charge: { cooldown: 2.5, refill: 12, delay: 0.5 },
+        spread: { hip: 0, ads: 0, moveHip: 0, moveAds: 0, bloomHip: 0, bloomAds: 0, air: 0, crouch: 0, shot: 0, decay: 0 },
+      },
+      recoilMul: 0.12,
+      mats: {
+        ano: { c: [0.02, 0.024, 0.03], r: 0.5, m: 0.6 },
+        poly: { c: [0.03, 0.034, 0.036], r: 0.68 },
+        accent: { c: [0.55, 0.2, 0.07], r: 0.34, m: 0.9 },
+        mag: { c: [0.05, 0.075, 0.09], r: 0.5 },
+      },
+    },
+    {
       id: "pac4",
       slot: "sidearm",
       rig: "pistol",
@@ -399,7 +502,7 @@ var SLArsenal = (() => {
     const spec = SLGunModels[gun.model]();
     const M = materialsFor(gun);
     const B = spec.B;
-    const out = { spec, groups: [] };
+    const out = { spec, groups: [], glow: spec.glow ? M[spec.glow] : null };
     const add = (parent, list, mat) => {
       const g = SLGeo.merge(list || []);
       if (!g) return;
@@ -407,9 +510,12 @@ var SLArsenal = (() => {
       m.visible = !1;
       parent.add(m);
       out.groups.push(m);
+      return m;
     };
     const root = ri.rig.root;
     for (const k of ["ano", "steel", "poly", "plain", "accent"]) add(root, B[k], M[k]);
+    out.tip = add(root, B.tip, M.slide);
+    out.tip && (out.tip.name = gun.id + "-tip");
     add(ri.magGroup, B.mag, M.mag);
     add(ri.magGroup, B.magPlain, M.magPlain);
     if (spec.shell) add(ri.magGroup, B.magRound, M.accent);
@@ -432,6 +538,11 @@ var SLArsenal = (() => {
     }
     ready.built[gun.id] = out;
     return out;
+  }
+
+  function showTip(id, visible) {
+    const built = ready && ready.built[id];
+    built && built.tip && (built.tip.visible = visible);
   }
 
   function setVisible(list, v) {
@@ -499,6 +610,7 @@ var SLArsenal = (() => {
     rig.slot.reserve = def.reserve;
     rig.slot.gunId = gun.id;
     rig.slot.resupplyScale = Number.isFinite(def.reserve) ? def.reserve / 150 : 1;
+    rig.slot.carry = def.carry || null;
   }
 
   function equip(n, primaryId, sidearmId) {
@@ -518,12 +630,14 @@ var SLArsenal = (() => {
     return { primary: p.id, sidearm: s.id };
   }
 
+  const glowOf = (id) => (ready && ready.built[id] && ready.built[id].glow) || null;
+
   function statLine(g) {
     const d = { ...(g.rig === "rifle" ? { rpm: 720, damage: 26, magSize: 30, auto: !0 } : { rpm: 420, damage: 34, magSize: 15 }), ...(g.def || {}) };
     const mode = d.burst ? d.burst + "-round burst" : d.auto ? "Full auto" : "Semi auto";
     const dmg = d.pellets ? `${d.pellets}\xD7${d.damage}` : String(d.damage);
-    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak ? ` \xB7 ${d.weak}\xD7 weak point` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.magSize} rd`;
+    return `${g.kind} \xB7 ${mode} \xB7 ${dmg} dmg${d.weak > 1 ? ` \xB7 ${d.weak}\xD7 weak point` : ""} \xB7 ${d.rpm} rpm \xB7 ${d.charge ? "No ammo" : d.magSize + " rd"}`;
   }
 
-  return { GUNS, byId, equip, init, statLine };
+  return { GUNS, byId, equip, init, statLine, showTip, glowOf };
 })();

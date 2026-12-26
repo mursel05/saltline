@@ -48,6 +48,14 @@ function step() {
   }
   if (t === "escape") {
     const m = T.marker("detonator");
+    if (m && m.pos.y > 5) {
+      T.place(m.pos.x - 1.4, m.pos.y, m.pos.z);
+      T.god();
+      window.__hold = true;
+      T.sim(90);
+      window.__hold = false;
+      return "light";
+    }
     if (m) return T.holdAt(m.pos, 1.7), "light";
     const { x, z } = G.level.extraction.pos;
     T.tp(x - 1, z);
@@ -103,11 +111,8 @@ function step() {
   if (t === "boss") {
     const B = SLBosses.list[0];
     if (!B) return T.tick(5), "wait-boss";
-    for (let i = 0; i < 400 && B.state === "intro"; i++) B._update(0.05);
-    for (let i = 0; i < 40 && B.alive; i++) {
-      B.shield && (B.shield = !1);
-      B.damage(B.maxHp * 0.2, B.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
-    }
+    B.hitParts && T.tp(B.pos.x - 8, B.pos.z + 4.5);
+    T.killBoss(B);
     T.tick(10);
     return "boss:" + B.kind;
   }

@@ -1695,6 +1695,35 @@ function alarmKlaxon(n) {
   }
   return i;
 }
+function heronHorn(n) {
+  const out = new Float32Array(Math.floor(n * 1.7));
+  const tones = [92.5, 116.5, 185.8];
+  const phases = [0, 0, 0];
+  for (let i = 0; i < out.length; i++) {
+    const t = i / n;
+    const bend = 0.94 + 0.06 * Math.min(1, t / 0.18);
+    let sum = 0;
+    for (let k = 0; k < 3; k++) {
+      phases[k] = (phases[k] + (tones[k] * bend) / n) % 1;
+      sum += (2 * phases[k] - 1) * (k === 2 ? 0.35 : 0.6);
+    }
+    out[i] = Math.tanh(sum * 1.8) * Math.min(1, t / 0.05) * Math.min(1, Math.max(0, 1.7 - t) / 0.5);
+  }
+  kt(out, "lp", 1400, 0.7, n);
+  return out;
+}
+function gateAlarm(n) {
+  const out = new Float32Array(Math.floor(n * 1.9));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / n;
+    const beat = t % 0.38;
+    phase += (2 * Math.PI * (Math.floor(t / 0.38) % 2 ? 587 : 784)) / n;
+    const gate = Math.min(1, beat / 0.01) * Math.min(1, Math.max(0, 0.33 - beat) / 0.05);
+    out[i] = Math.tanh(2.2 * (Math.sin(phase) + 0.4 * Math.sin(phase * 2.01))) * gate * 0.8;
+  }
+  return out;
+}
 function* z6(n, e, t) {
   let i = it(n, 4.2),
     s = t ? 0.93 : 1,
@@ -4335,6 +4364,8 @@ var hn = 44100,
     explosion: { gen: I6, n: 2, sr: hn, peak: 0.95, bus: "world", max: 3, pri: 10, ref: 12, roll: 0.5 },
     explosion_big: { gen: z6, n: 2, sr: _n, peak: 0.97, bus: "world", max: 2, pri: 11, ref: 16, roll: 0.45 },
     alarm: { gen: alarmKlaxon, n: 1, sr: _n, peak: 0.5, bus: "world", max: 1, pri: 9, ref: 6, roll: 0.5 },
+    heron_horn: { gen: heronHorn, n: 1, sr: _n, peak: 0.7, bus: "world", max: 1, pri: 10, ref: 14, roll: 0.45 },
+    gate_alarm: { gen: gateAlarm, n: 1, sr: _n, peak: 0.45, bus: "world", max: 1, pri: 9, ref: 12, roll: 0.5 },
     relay_cut: { gen: rz, n: 1, sr: _n, peak: 0.75, bus: "world", max: 2, pri: 8, ref: 6, roll: 0.5 },
     thunder: { gen: az, n: 2, sr: wu, peak: 0.8, bus: "dry", max: 2, pri: 6 },
     foghorn: { gen: lz, n: 1, sr: wu, peak: 0.5, bus: "world", max: 1, pri: 2 },

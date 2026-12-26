@@ -598,6 +598,8 @@ html, body { overscroll-behavior: none; }
 .sl-map svg { display: block; width: 100%; height: auto; }
 .sl-map-ground { fill: #1a1f22; }
 .sl-map-yard rect { fill: #4a5257; }
+.sl-map-jetty rect { fill: #2e3538; }
+.sl-map-cliff { fill: #343b40; }
 .sl-map-area { fill: rgba(255, 179, 71, .1); stroke: rgba(255, 179, 71, .5); stroke-width: .35; stroke-dasharray: 1.2 1; }
 .sl-map-route { stroke: var(--signal); stroke-width: .6; stroke-dasharray: 1.6 1.2; }
 .sl-map-pin circle { fill: var(--signal); stroke: #0b0d0f; stroke-width: .5; }
@@ -646,6 +648,7 @@ html, body { overscroll-behavior: none; }
 .sl-scene { position: absolute; inset: 0; z-index: 20; pointer-events: auto; cursor: none; touch-action: none; }
 .sl-scene[hidden] { display: none; }
 .sl-scene p { position: absolute; right: max(24px, var(--sar)); bottom: calc(20px + var(--sab)); font: 500 14px/1 var(--f-label); letter-spacing: .06em; color: var(--bone); text-shadow: var(--shadow); opacity: .8; }
+.sl-scene .sl-scene-text { inset: 0; display: flex; align-items: center; justify-content: center; font: 500 clamp(30px, 6vw, 60px)/1 var(--f-mono); letter-spacing: .08em; opacity: 1; }
 .sl-install { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(6, 8, 10, .72); pointer-events: auto; }
 .sl-install[hidden] { display: none; }
 .sl-install > div { display: flex; flex-direction: column; gap: 14px; max-width: 380px; padding: 20px 22px; background: #14181b; border: 1px solid rgba(232, 228, 218, .22); color: var(--bone); }

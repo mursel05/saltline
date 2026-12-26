@@ -3,6 +3,7 @@ var SLCampaign = (() => {
   const OPS = SLOperations.OPS;
   const unlockAll = /[?&]unlockall=1\b/.test(location.search);
   const VERSION = 3;
+  const ENDING = "Campaign complete. The Harbormaster is off.";
   const V2_ORDER = ["first-light", "dry-tanks", "dockworker", "last-light", "kennel-master", "storm-surge", "blackout", "iron-gulls", "black-water", "quiet-boarding", "passenger", "sink-the-signal", "saltline-zero"];
   const CUT_OPS = ["last-light", "blackout"];
   const CHANGED_OPS = ["kennel-master", "saltline-zero", "black-water", "sink-the-signal"];
@@ -18,9 +19,10 @@ var SLCampaign = (() => {
       card: "MV Kittiwake \u00B7 Open sea \u00B7 05:42",
     },
   };
+  const BOSSES = { mastiff: ["Mastiff", "heavy walker"], albatross: ["Albatross", "gunship"], heron: ["Heron", "walking crane"] };
   const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4", holdoutArea: "yard", gunCredit: 0 });
   const STORY =
-    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Thirteen operations to take the harbor back and hunt it down at sea.";
+    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Eighteen operations to take the harbor back, hunt it down at sea and follow its signal to land.";
   let st = load();
   let menu = null;
   let els = null;
@@ -78,8 +80,11 @@ var SLCampaign = (() => {
     const i = opIndex(op.id);
     return unlockAll || i === 0 || (i > 0 && st.cleared.includes(OPS[i - 1].id)) || st.open.includes(op.id);
   };
-  const gunUnlocked = (g) => unlockAll || clearedCount() + st.gunCredit >= (g.unlock || 0);
-  const guns = (slot) => SLArsenal.GUNS.filter((g) => g.slot === slot);
+  const gatingOp = (g) => OPS.find((o) => o.id === g.unlockAfter);
+  const gunListed = (g) => unlockAll || !g.unlockAfter || !!gatingOp(g);
+  const gunUnlocked = (g) =>
+    unlockAll || (g.unlockAfter ? st.cleared.includes(g.unlockAfter) : clearedCount() + st.gunCredit >= (g.unlock || 0));
+  const guns = (slot) => SLArsenal.GUNS.filter((g) => g.slot === slot && gunListed(g));
   const unlockedGuns = (slot) => guns(slot).filter(gunUnlocked);
   const unlockedOps = () => OPS.filter(opUnlocked);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -148,8 +153,8 @@ var SLCampaign = (() => {
       else if (t.type === "uplink")
         out.push(`${t.holdText || "Hold the uplink zone"} for ${t.seconds || 45}s`);
       else if (t.type === "charges") out.push(t.arm ? `Plant ${t.targets.length} charges in the ${t.unit || "hull"}` : `Plant charges on ${t.targets.length} generators`);
-      else if (t.type === "escape") out.push("Light the fuses and get off the ship");
-      else if (t.type === "boss") out.push(t.kind === "albatross" ? "Destroy the Albatross gunship" : "Destroy the Mastiff heavy walker");
+      else if (t.type === "escape") out.push(t.texts ? `${t.texts.goal}, then get out` : "Light the fuses and get off the ship");
+      else if (t.type === "boss") out.push(`Destroy the ${BOSSES[t.kind].join(" ")}`);
       else if (t.type === "elim") out.push(`Clear the ${t.label || "area"} of hostiles`);
       else if (t.type === "hunt") {
         const name = (t.name || "alpha").toLowerCase();
@@ -174,7 +179,7 @@ var SLCampaign = (() => {
     const out = [];
     out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : "Gulls and Hounds");
     const boss = (SLOperations.tasksOf(op) || []).find((t) => t.type === "boss");
-    boss && out.push(boss.kind === "albatross" ? "Boss: Albatross" : "Boss: Mastiff");
+    boss && out.push(`Boss: ${BOSSES[boss.kind][0]}`);
     for (const k of Object.keys(m.variants || {})) SLVariants.SPEC[k] && out.push(SLVariants.SPEC[k].label + "s");
     (m.maxAliveAdd || 0) > 0 && out.push("Heavier waves");
     return out;
@@ -191,6 +196,7 @@ var SLCampaign = (() => {
   }
 
   function gunLock(g) {
+    if (g.unlockAfter) return `Unlocks after ${gatingOp(g).name}`;
     const need = g.unlock - st.gunCredit;
     return `Unlocks after ${need} op${need > 1 ? "s" : ""} cleared`;
   }
@@ -496,7 +502,9 @@ var SLCampaign = (() => {
     const holdout = (menu.settings && menu.settings.mode) === "holdout";
     const nx = OPS.find((o) => opUnlocked(o) && !st.cleared.includes(o.id));
     els.premise.textContent = STORY;
-    els.hint.innerHTML =
+    const done = OPS.every((o) => st.cleared.includes(o.id));
+    if (done) els.hint.textContent = ENDING;
+    else els.hint.innerHTML =
       `<b>Campaign</b> ${clearedCount()}/${OPS.length} cleared` +
       (nx ? ` · next: Op ${num(nx)} ${esc(nx.name)}` : " · complete") +
       ` <span>—</span> <b>Holdout</b> endless waves, score attack`;
@@ -543,7 +551,7 @@ var SLCampaign = (() => {
     els.unlockLine.textContent = lastUnlocks.length
       ? `Unlocked: ${lastUnlocks.join(" · ")}`
       : ended
-        ? "Campaign complete. The Kittiwake is on the seabed, but something on the island is still signalling."
+        ? ENDING
         : "";
     els.unlockLine.hidden = !els.unlockLine.textContent;
   }

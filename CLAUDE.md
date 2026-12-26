@@ -26,6 +26,7 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `node tools/boss-shots.js <outDir> [names...]` | Boss screenshots with the AI frozen |
 | `node tools/analyze.js <log.json> [--diff=hard]` | Balance report from a log exported on the in-game Stats screen |
 | `node tools/icons.js` | Renders the app icons |
+| `node tools/frame-time.js <area> [area...] [--q=low] [--climb]` | Frame time of the named areas (`yard`, `ship`, `island`) on the real graphics chip, in a visible window with the screen's frame limit off. `--climb` shows the fallen container |
 
 - Don't take screenshots or measure speed while specs run: both get slow enough to time out.
 - Specs read the files as they are on disk. To keep editing during a long run, copy the project and test the copy.
@@ -39,6 +40,8 @@ README.md is for players and visitors. Technical details go here. This repositor
 | `?autostart=1` | Skips the title screen |
 | `?noaudio=1` | Mutes audio |
 | `?q=low` | Sets the graphics preset |
+| `?walk=island` | Deploying starts a walk on Fulmar Island: no tasks, no enemies, nothing saved or logged. An unknown area name is ignored. |
+| `?walk=island&climb=1` | The same, with the fallen container that leads up to the headland |
 
 `window.__G` is the game context: `game` (the director: `start({skipIntro, mode})`, `debugCut()`, `run`), `weapon`, `level`, `player`, `enemies`, `render`.
 
@@ -49,7 +52,8 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | File | What it holds | Key symbols |
 |---|---|---|
 | `css/ui.css` | All menu and HUD styles; campaign styles at the end | `.sl-*` |
-| `00-render.js` | Renderer, post-processing, sky, exposure, thunder flash | `render.exposure`, `render.sun`, `render.post.saturation` |
+| `00-low-look.js` | The short shader pieces of the Low preset, and the flat light of each room on Low | `SLLowLook.pick(low, full)`, `lightRoom` |
+| `00-render.js` | Renderer, post-processing, sky, exposure, thunder flash, switching between the Low look and the full one | `render.exposure`, `render.sun`, `render.post.saturation`, `prepareLook`, `changeLook`, `followShadow` |
 | `01-materials.js` | Procedural textures, decals, material library | `$i` (prop collider) |
 | `02-props.js` | Containers, cranes, props, relay node | `G_` relay with `userData.setState("live"\|"cutting"\|"cut")` |
 | `03-level.js` | Port layout, relay placement, spawns, extraction | `Pg` (level build), `objectives`, `relaysAll` |
@@ -66,12 +70,12 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `14-hud.js` | HUD, settings storage | `setRelays`, `setTally`, `setMarkers` |
 | `15-menu.js` | Menu screens; tuning constants | `hT` menu; constants below |
 | `16-director.js` | Mission/holdout flow, waves, relay cutting, debrief; binds `SLMissions` | `pT`, `finishObjectives`, `missionFail` |
-| `18-gun-models.js` | Procedural models for the 7 new guns | `SLGeo`, `SLGunModels` |
+| `18-gun-models.js` | Procedural models for the guns unlocked in the campaign | `SLGeo`, `SLGunModels` |
 | `19-arsenal.js` | Gun table (stats, model, tint, unlock) and equip logic | `SLArsenal.GUNS`, `equip` |
-| `20-operations.js` | 13 operations (area, tasks, weather, enemy mix, par, time limit), extra relay sites D–H in the yard and 1–3 on the ship, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
+| `20-operations.js` | 17 operations (area, tasks, weather, enemy mix, par, time limit), extra relay sites D–H in the yard and 1–3 on the ship, top HUD container | `SLOperations.OPS`, `RELAYS`, `tasksOf`, `hudTop` |
 | `21-campaign.js` | Progress (localStorage `saltline.campaign.v1`) and its migration, unlocks, home screen, operation select, loadout, debrief | `SLCampaign` |
 | `22-missions.js` | Task runner and the original task types: relays, fuel, hostage, uplink/defend, charges, boss, escape | `SLMissions` |
-| `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses | `SLBosses` |
+| `23-bosses.js` | Mastiff (heavy walker) and Albatross (shielded gunship) bosses. `register(kind, make)` adds one. A boss with `hitParts()`, a list of `{part, center, radius, open}`, is hit only there: closed parts give a spark and no damage, for every weapon (`enemies.nearestPart`) | `SLBosses` |
 | `24-pickups.js` | Ammo and health drops from kills | `SLPickups` |
 | `25-mobile.js` | Touch layout editor and presets, fullscreen on deploy, landscape lock, rotate-to-landscape pause | `SLMobile` |
 | `26-boss-models.js` | Custom Mastiff and Albatross models, hit zones, shared model helpers (`parts`) | `SLBossModels` |
@@ -83,17 +87,27 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `32-stealth.js` | Stealth opener: sight, hearing, bodies, the alarm and its response wave, HUD state | `SLStealth` |
 | `36-install.js` | Install app button and the steps for browsers without a prompt | `SLInstall` |
 | `37-people.js` | Hostage models (head, face texture, body) | `SLPeople.build` |
-| `38-governor.js` | Measures the screen's refresh rate and adjusts resolution and preset to hold it; loads the saved preset at boot | `SLGovernor` |
-| `39-briefing.js` | Map on the op card for both areas: the yard from the level boxes, the ship from `SLShip.outline()`, pins numbered like the objectives | `SLBriefing` |
+| `38-governor.js` | Measures the screen's refresh rate and adjusts resolution and preset to hold it; at boot, loads the saved preset, or Low when the last two starts failed | `SLGovernor` |
+| `39-briefing.js` | Map on the op card for all three areas: the yard from the level boxes, the ship from `SLShip.outline()`, the island from `SLFulmar.outline()`, pins numbered like the objectives | `SLBriefing` |
 | `40-cues.js` | Boss music loop, a cue for the next objective, hostage voices (all synthesised) | `SLCues` |
 | `41-weld.js` | Merges identical vertices after static geometry, enemies and the skyline are built | `SLWeld` |
 | `42-scope.js` | Magnifying scope: view angle, aim speed, scope picture, when the gun model hides | `SLScope` |
-| `43-areas.js` | The two play areas and the swap between them: one is built at a time, the other is disposed. A failed build brings the previous area back | `SLAreas.ensure(id)`, `register`, `current`, `exit` |
+| `43-areas.js` | The three play areas and the swap between them: one is built at a time, the previous one is disposed. A failed build brings the previous area back | `SLAreas.ensure(id)`, `register`, `current`, `exit` |
 | `44-ship-deck.js` | The Kittiwake: hull, containers, crane, rails, spawns, nav shape, sway. `SLShip.lean` adds degrees of starboard list to the camera only: the deck never moves during play, and turning sway off removes the lean too. The `escape` task sets it and resets it to 0 when it ends for any reason; after a death the director eases it out | `SLShip`, `SPOTS`, `outline`, `lean` |
 | `45-ship-interior.js` | Crew block of the ship: rooms, doors, stairs, bridge | `SLShipInterior.build` |
 | `46-frame-cost.js` | Depth-only first pass, so hidden surfaces are not shaded (desktop only), and the warm-up that draws everything once behind the loading screen so no shader compiles during play | `SLDepthFirst`, `SLWarmup` |
 | `47-island.js` | The island east of the ship: outline, fade, size and signal light. It hangs in the scene, not in the level, so an area swap or a sinking ship does not move it. Every run, quit and area swap resets it | `SLIsland.begin(mode)`, `set(0..1)`, `signal(on)`, `lampAt()` |
 | `48-scenes.js` | Short camera scenes between the exit and the results (game state `scene`): player, skipping, `departure` (the boat leaves the quay) and `sinking` (the ship goes down, the island signals). A scene can be skipped at any moment, so `end` has to restore everything `frame` moves: `sinking` puts back the ship, the barrels and the sea outline | `SLScenes.register`, `play`, `stop` |
+| `49-fulmar-shape.js` | Fulmar Island's outline and layout numbers, without any three.js objects. Collision, visible ground, sea foam, rain and the map all read them, so change sizes here | `SLFulmar`: `reach`, `ISLE`, `BLOCKS`, `HEADLAND`, `runs`, `shape`, `outline` |
+| `50-fulmar-land.js` | Island ground, shore, cliffs, guards, stairs and the fallen container | `SLFulmarLand.build`, `container` (shown with `level.climb.set(on)`) |
+| `51-fulmar-works.js` | Jetty, village, range, generator house, hall, works yard, mast, lamps | `SLFulmarWorks.build` |
+| `52-fulmar.js` | Puts the island level together (spawns, zones, cover, camera path) and registers the area | `SLAreas.register("island", ...)` |
+| `53-special-fire.js` | Registry for guns that do not fire bullets: a gun with `def.fire` hands its shot to the fire registered under that name, which hurts enemies with `combat.hitEnemy`. `fly` moves a projectile and reports the walls, enemies, mines and sea in its path | `SLSpecialFire`, `fly` |
+| `54-harpoon.js` | HP-1 Gaff bolts: flight, piercing, sticking, falling and picking them up | `SLHarpoon.bolts`, `SPEC` |
+| `55-launcher.js` | GL-4 Depth Charge grenades: flight, one bounce, fuse and blast (through `SLThrow.blast`). A direct hit on a boss costs it the full damage | `SLLauncher.grenades`, `SPEC` |
+| `56-arc-coil.js` | AC-2 Livewire beam: target, jumps to nearby enemies, the contact time that stuns, arc meshes, hum and coil glow | `SLArcCoil.SPEC` |
+| `60-level-cells.js` | On Low, skips the parts of the level outside the view: sorts each merged mesh by 8 m cells and draws only the visible ranges | `SLLevelCells` |
+| `62-heron-model.js` | The Heron's body: rails, legs, neck, doors, core, container. `pose` sets several values at once; the arm lifts itself over buildings | `SLHeronModel.build`, `CONTAINER` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 Tuning constants in `15-menu.js`:
@@ -107,15 +121,21 @@ Tuning constants in `15-menu.js`:
 
 The bot's skill is the `LIM` object at the top of `tools/bot/player.js` (reaction, turn speed, aim error, bursts, when it retreats). `--careful` makes it clear enemies before moving a hostage.
 
-Grenades, enemy variants and stealth keep their numbers in a `SPEC` object at the top of `29-throwables.js`, `30-variants.js` and `32-stealth.js`. Melee uses `MELEE` in `12-weapons.js`.
+Grenades, enemy variants, stealth and the three special guns keep their numbers in a `SPEC` object at the top of `29-throwables.js`, `30-variants.js`, `32-stealth.js` and `54-harpoon.js` to `56-arc-coil.js`. Melee uses `MELEE` in `12-weapons.js`.
 
 ## How it fits together
 
-- **Areas:** only one area exists at a time. `SLAreas.ensure(id)` disposes the current one and builds the other behind the loading screen. If the build fails, the previous area comes back and the menu shows a message. Read `n.level` when you need it and don't keep a copy, because it is replaced on every swap.
+- **Areas:** only one area exists at a time. `SLAreas.ensure(id)` disposes the current one and builds the one asked for behind the loading screen. If the build fails, the previous area comes back and the menu shows a message. Read `n.level` when you need it and don't keep a copy, because it is replaced on every swap.
+- **Area shapes:** what an area gives `register` as `shape` sets the nav grid, the bounds, the ground (`landHeight`, the height of the land at a point, when it is not flat) and the sea (`seaY`). The island also sets `isle`, the ellipse that the sea foam and the rain are cut to (`reach` in `49-fulmar-shape.js`, repeated as `wReach` in `05-water-weather.js`), and `pathLimit`, how many cells a path search may visit before it gives up: its grid is larger than the 9,000 default allows. With `walkFrom` (a point), ground that no path from there reaches counts as blocked, so an enemy heads for the nearest place it can reach instead of searching the whole grid again and again.
+- **Shadows:** the sun's shadow covers a fixed rectangle in the yard and on the ship. An area registered with `followShadow: true` (the island) moves it with the camera, also on the title screen, in whole shadow-map pixels, so edges don't crawl. Above Low it is redrawn on the normal schedule, every second frame, and moving it forces no extra redraw. Low draws the map only when it is stale, so there the shadow area moves in steps of 6 m and each step draws it again. Anything that shows or hides level geometry during play emits `shadows:stale`.
 - **Saves:** `localStorage`, under `saltline.campaign.v1`, `saltline.settings.v1`, `saltline.runs` and `saltline.holdout.best` (`.ship` for the ship). Old saves must keep working. The campaign save is at version 3. On load, `migrate` in `21-campaign.js` turns versions 1 and 2 into it: operations that were unlocked in the old order stay unlocked through the `open` list, cleared ones stay cleared, and best times go for the four operations whose content changed (`CHANGED_OPS`). `gunCredit` counts the removed operations (`CUT_OPS`) the player had cleared. If you remove, move or rebuild an operation, raise the version and extend `migrate`.
 - **Variants:** `SLVariants.assign` turns every Nth spawn of the base type into a variant, from `mods.variants` in an operation (`{ shield: 3 }` is every third Hound) or from `HOLDOUT` by wave.
-- **Graphics:** the governor aims at the screen's refresh rate. It lowers the resolution first (down to 65%), then settles for 60 FPS, then drops the preset. Texture size is fixed at start, so a preset change can need a restart.
-- **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`. Compile shaders together before drawing with them (`compileFor` in `00-render.js`, `compileBakers` in `01-materials.js`): one at a time, a first visit takes over 30 seconds. Texture shaders write one output per pass, because Direct3D compiles shaders with several outputs a second time on first draw. Mark a texture set `rare` in `p_` if neither area uses it; the `startup-shaders` spec checks this.
+- **Graphics:** the governor aims at the screen's refresh rate. It lowers the resolution first (down to 65%), then settles for 60 FPS, then drops the preset. Texture size is fixed at start, so a preset change can need a restart. The game starts on Low until the player picks a preset (`quality` in `tL`, `14-hud.js`), and the governor never raises one. On Low the canvas is as small as the scene, at most one megapixel: weak chips need milliseconds to fill a bigger one, and it shows no more detail.
+- **Low look:** on weak chips most of a frame goes into light, so Low has its own short shaders: the sun, one light from the sky, and in the first box of `interiorBoxes` a flat light plus four lamps taken from `shedLights` (`lightRoom`). It has no point lights, so gunfire and explosions light nothing, and no reflections, puddle mirrors, ambient occlusion or light shafts. The hemisphere light `sky-light` is only on in Low, and `NUM_HEMI_LIGHTS > 0` picks the short path in every shader, so put both versions of new shader code through `SLLowLook.pick(low, full)`. The shadow map is drawn once per area, and again when a barrel blows up or comes back or something emits `shadows:stale`. On the island it is also redrawn each time the camera has moved 6 m, because the shadow area moves with it there. It holds only the level, the backdrop and the barrels, so nothing that moves has a shadow on Low.
+- **Switching presets:** Low and the other presets use different shaders, and both sets must be compiled and drawn once before play. A start on Medium or higher prepares Low as well (`prepareLook`), because the governor can drop to it in a fight. A start on Low prepares only Low; the first switch to a higher preset loads the rest behind the loading screen (`changeLook`).
+- **Stun:** `enemies.stun(enemy, seconds)` returns false for bosses, dead or passive enemies and while immune (4 s after a stun ends). A stunned enemy (`enemy.stunned`) does not move, watch or shoot, drops its attack token and its warning eye, and does not store up the push of the hits it takes. The body and footstep checks in `32-stealth.js` do not look at `stunned`: a stunned enemy can still find a body, which starts the countdown to the alarm, and footsteps can send a Hound that was on patrol to investigate once it wakes. A countdown that was already running goes on too. Code that lets an enemy hurt something on its own has to check `stunned`.
+- **Shaders:** every shader must exist before play starts, because compiling one mid-fight freezes the game. `SLWarmup` draws all objects plus a set of sample meshes behind the loading screen. If the `first-use` spec reports a late shader, add a matching sample to `samples()` in `46-frame-cost.js`. Compile shaders together before drawing with them (`compileFor` in `00-render.js`, `compileBakers` in `01-materials.js`): one at a time, a first visit takes over 30 seconds. Texture shaders write one output per pass, because Direct3D compiles shaders with several outputs a second time on first draw. Mark a texture set `rare` in `p_` if the yard and the ship don't use it; the `startup-shaders` spec checks this.
+- **Passes:** a frame draws the scene several times (depth, world, gun, shadows, reflection). Positions are worked out once, at the start of `frame()`. The gun is drawn through `gunScene`, the same scene with its own set of lights: when both shared one set, Three.js checked about 100 materials again in every frame. Point lights run in a loop that skips the ones that do not reach a surface. A shader then holds the light code once instead of once per light, which makes a first visit load faster, but point lights cannot cast shadows. The number of lights is part of every shader, so give a new area four lamps like the others; otherwise a swap between areas compiles all shaders again.
 - **Phones:** the first tap enters full screen and locks landscape. iPhone Safari has no full-screen API for pages, so it needs Add to Home Screen.
 - **Campaign hooks:** the director calls into the campaign at these points.
 
@@ -146,11 +166,11 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 |---|---|
 | `id`, `name`, `clock` | Identity and in-game time |
 | `tasks` | Ordered list of task specs (see below) |
-| `area` (optional) | `"ship"`; the yard when left out |
+| `area` (optional) | `"ship"` or `"island"`; the yard when left out |
 | `premise`, `card`, `brief` | Briefing text |
 | `par` | `[fastSeconds, okSeconds]` |
 | `debrief` | Debrief title |
-| `atmos` (optional) | `{rain, exposure, saturation, sun, thunder}` |
+| `atmos` (optional) | `{rain, exposure, saturation, sun, thunder, tint}`. `tint` is `[r, g, b]`, multiplied over the finished picture; `[1, 1, 1]` when left out |
 | `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound", gullShare, maxAliveAdd, pursuitAdd, hpMul, dmgMul}` |
 | `timeLimit` (optional) | Seconds |
 | `scene` (optional) | Id of a scene in `48-scenes.js` that plays before the results |
@@ -166,8 +186,8 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 |---|---|
 | `relays` | `{type: "relays", ids: ["relay_a", ...]}` |
 | `fuel` | `{type: "fuel", cans: [[x, z], ...]}`: carry each can (sidearm only, slower) and pour it at the boat |
-| `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; enemies with line of sight and explosions hurt them |
-| `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio, loud, afterEscort}`: hold the zone. `loud: true` ends the quiet part when the hold starts, without an alarm. With `afterEscort`, the hold does not start, sends no waves and shows that text while a freed hostage is still walking to the exit |
+| `hostage` | `{type: "hostage", pos: [x, z], rot, name, where, freed}`: free them, then they follow you; enemies with line of sight and explosions hurt them. With `shelter: {pos: [x, z], radius, inside: [x, z], text}` they walk to `inside` once they are within `radius` of `pos`, and nothing hurts them there. They walk about 2.4 m behind the player, so keep `radius` large enough |
+| `uplink` | `{type: "uplink", pos: [x, z], radius, seconds, waveEvery, mast, label, short, reachText, holdText, barText, pausedText, radio, loud, afterEscort}`: hold the zone. `loud: true` ends the quiet part when the hold starts, without an alarm. With `afterEscort`, the hold does not start, sends no waves and shows that text while a freed hostage is still walking to the exit. `awaitShelter` (a text) does the same until they are sheltered, `releases: true` lets them follow again after the hold, and `calm` is how many seconds no waves or pursuit come then, or until they are aboard |
 | `charges` | `{type: "charges", targets: [[x, z, rot], ...], fuse}`. With `arm: true` there are no generators, no fuse and no explosion: the task ends when every charge is planted, and the charges stay in view. `unit` is where they go in the texts (`"hull"`) |
 | `boss` | `{type: "boss", kind: "mastiff" \| "albatross", pos: [x, z], yaw, wake}`. With `wake`, the Mastiff stands still until the player is within that many metres or shoots it |
 | `escape` | `{type: "escape", pos: [x, z], seconds, lean, failText, radio, litRadio}`: hold at the detonator to light the fuses, then reach the exit before the countdown ends. Harmless explosions follow the player and the view leans up to `lean` degrees. `litRadio` replaces any queued radio line when the fuses are lit. An operation that ends with this task does not get the generic `radio.all` line about the quay ladder, because the player is already at the exit. A `radio.all` of its own still plays. Ship only |
@@ -180,6 +200,13 @@ Tasks run in order. The op finishes when the last task is done and any freed hos
 
 ## Add a gun
 
-Append an entry to `GUNS` in `19-arsenal.js`. Use `def` to override the base rifle or pistol stats. It supports `pellets`, `falloff`, `burst`, `burstGap`, `auto`, `rpm`, `damage`, `magSize`, `reserve`, `spread` and `zoom` (a magnifying scope: `zoom: 3` shows the target 3× larger than from the hip).
+Append an entry to `GUNS` in `19-arsenal.js`. Use `def` to override the base rifle or pistol stats. It supports `pellets`, `falloff`, `burst`, `burstGap`, `auto`, `rpm`, `damage`, `magSize`, `reserve`, `spread` and `zoom` (a magnifying scope: `zoom: 3` shows the target 3× larger than from the hip). `fire` names a special fire in `SLSpecialFire` that replaces the bullets, `reloadTime` stretches the reload to that many seconds and pressing fire cannot cut it short, `charge: {cooldown, refill, delay}` turns the magazine into heat (no reload: it refills at `refill` a second once `delay` s have passed without a shot, and at 0 the gun is off for `cooldown` s and then full), and `carry: {max, box}` sets the most spare ammo and what an ammo box gives. `sound: false` leaves the shot silent while enemies still hear it, and `hitSparks` (0 to 1) thins the sparks a hit throws, for a gun that hits many times a second. A gun with `unlockAfter` (an operation id) instead of `unlock` opens when that operation is cleared, and stays out of the loadout while no such operation exists.
 
-For a new model, add a builder to `SLGunModels` that returns `{B: buckets, muzzle}`. Keep every part below the sight line (rifle y 0.069, pistol y 0.0165) so ADS stays clear. A gun with `zoom` hides its model behind the scope picture; return `ownSight: true` from its builder to drop the glowing dot.
+For a gun that does not fire bullets:
+
+1. Add a file after `53-special-fire.js` that calls `SLSpecialFire.register(name, {init, fire, update, clear})`, and list it in `index.html` before `99-boot.js`.
+2. `fire(shot)` gets `{id, gun, ads, origin, dir, muzzle, def}`. Pass `shot` on to `combat.hitEnemy` (or `SLThrow.blast`), so hits count for that gun even after a swap.
+3. Move projectiles with `SLSpecialFire.fly`, and make `clear` remove everything and stop every sound: it runs on restart, quit and area swaps.
+4. Give the gun `def.fire: name`, and add a spec and its name in `tools/test/groups.js`.
+
+For a new model, add a builder to `SLGunModels` that returns `{B: buckets, muzzle}`. Keep every part below the sight line (rifle y 0.069, pistol y 0.0165) so ADS stays clear. A `B.tip` bucket becomes a mesh named `<id>-tip` that `SLArsenal.showTip` hides, for a gun whose loaded round shows. A gun with `zoom` hides its model behind the scope picture; return `ownSight: true` from its builder to drop the glowing dot.

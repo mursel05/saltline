@@ -116,6 +116,8 @@ var aE = {
     "halyard",
     "foghorn",
     "container_bang",
+    "heron_horn",
+    "gate_alarm",
   ];
 function Sz() {
   let n = () => {},
@@ -125,6 +127,7 @@ function Sz() {
     update: n,
     resume: n,
     play: n,
+    stop: n,
     loop: () => e,
     setIntensity: n,
     setInterior: n,
@@ -380,6 +383,15 @@ function uE(n, e, t) {
     return Me || (Ye && Ye.pri <= pe.pri ? Ye : null);
   }
   let ke = (ie, ae) => !!je(ie, ae);
+  function stopNamed(name) {
+    for (const voice of Object.values(le).flat()) {
+      if (voice.name !== name || voice.end <= e.currentTime || !voice.src) continue;
+      voice.g.gain.cancelScheduledValues(e.currentTime);
+      voice.g.gain.setTargetAtTime(0, e.currentTime, 0.02);
+      voice.src.stop(e.currentTime + 0.1);
+      voice.end = e.currentTime + 0.1;
+    }
+  }
   function je(ie, ae) {
     ((ae = ae || {}),
       (ie = $6[ie] || ie),
@@ -745,7 +757,7 @@ function uE(n, e, t) {
       });
   };
   (Fe("weapon:fire", (ie) => {
-    o() && Le(be(ie), ie);
+    o() && ie.sound !== !1 && Le(be(ie), ie);
   }),
     Fe("weapon:dry", (ie) => ke(be(ie) === "pistol" ? "pistol_dry" : "rifle_dry", { gain: 1, jitter: 0.02 })));
   let He = {
@@ -1213,6 +1225,7 @@ function uE(n, e, t) {
       ctx: e,
       resume: ve,
       play: ke,
+      stop: stopNamed,
       loop: Ke,
       update: we,
       ready: v,

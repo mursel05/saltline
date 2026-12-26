@@ -1,3 +1,5 @@
+const fs = require("fs");
+const http = require("http");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { chromium } = require("playwright-core");
@@ -22,13 +24,40 @@ function gameUrl({ build = process.env.SALTLINE_BUILD || "source", params = {} }
   return `${pathToFileURL(file).href}?${q}`;
 }
 
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json" };
+let siteOrigin = null;
+
+function serveProject() {
+  siteOrigin ||= new Promise((resolve, reject) => {
+    const server = http.createServer((request, response) => {
+      const file = path.join(root, decodeURIComponent(new URL(request.url, "http://localhost").pathname));
+      if (!file.startsWith(root + path.sep)) return response.writeHead(403).end();
+      fs.readFile(file, (error, data) => {
+        response.writeHead(error ? 404 : 200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream", "cache-control": "no-store" });
+        response.end(error ? "" : data);
+      });
+    });
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${server.address().port}`));
+    server.unref();
+  });
+  return siteOrigin;
+}
+
+async function servedUrl(options) {
+  const file = new URL(gameUrl(options));
+  const inProject = file.pathname.slice(pathToFileURL(root).pathname.length);
+  return `${await serveProject()}${inProject}${file.search}`;
+}
+
 async function openGame(browser, { build, params = {}, viewport = { width: 960, height: 540 }, storage = null, touch = false } = {}) {
   const page = await browser.newPage(touch ? { viewport, hasTouch: true, isMobile: true } : { viewport });
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text().slice(0, 300)}`));
-  page.on("request", (r) => /^(https?|wss?):/.test(r.url()) && errors.push(`outside request: ${r.url()}`));
-  const url = gameUrl({ build, params });
+  const url = await (build === "dist" ? gameUrl : servedUrl)({ build, params });
+  const { origin } = new URL(url);
+  page.on("request", (r) => /^(https?|wss?):/.test(r.url()) && new URL(r.url()).origin !== origin && errors.push(`outside request: ${r.url()}`));
   if (storage) {
     await page.addInitScript((s) => {
       if (!sessionStorage.getItem("__seeded")) {
@@ -115,7 +144,7 @@ async function installHelpers(page) {
         const dt = 1 / 60;
         const arrived = [];
         P.enabled = true;
-        G.input.pressed = (k) => (k === "jump" ? jump : false);
+        G.input.pressed = (k) => k === "jump" && (typeof jump === "function" ? jump() : jump);
         G.input.update = function (step) {
           read.call(this, step);
           this.move.x = 0;
@@ -145,9 +174,14 @@ async function installHelpers(page) {
       },
       killBoss(boss) {
         for (let i = 0; i < 400 && boss.state === "intro"; i++) boss._update(0.05);
-        for (let i = 0; i < 40 && boss.alive; i++) {
+        for (let i = 0; i < (boss.hitParts ? 600 : 40) && boss.alive; i++) {
+          const part = boss.hitParts?.().find((p) => p.open)?.part;
+          if (boss.hitParts && !part) {
+            boss._update(0.05);
+            continue;
+          }
           boss.shield = false;
-          boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), "weak");
+          boss.damage(boss.maxHp * 0.2, boss.pos.clone(), new G.THREE.Vector3(0, 0, -1), part || "weak");
         }
       },
       marker(prefix) {
