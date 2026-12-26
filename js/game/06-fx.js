@@ -469,7 +469,7 @@ function XP() {
   }
   return ((n = n.toNonIndexed()), n.computeVertexNormals(), n);
 }
-var PLATE_VIEW = 0.3;
+var PLATE_VIEW = 0.18;
 var jg = class {
     constructor(e, t = 256, plates = null) {
       ((this.G = e), (this.cap = t), (this.next = 0), (this.live = 0), (this.plates = !!plates));

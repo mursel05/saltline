@@ -341,7 +341,7 @@ function sT(n) {
           }
         }
         ((sn = Math.round((ce.x * 0.5 + 0.5) * G)), (P0 = Math.round((-ce.y * 0.5 + 0.5) * te)));
-        let corner = (oe.corner ||= u.getBoundingClientRect());
+        let corner = (oe.corner ||= c.getBoundingClientRect());
         if (le && sn < corner.right + 32 && sn > corner.left - 32 && P0 < corner.bottom + 27 && P0 > corner.top - 24) P0 = Math.round(corner.bottom + 27);
         let Sn = !$t && Math.hypot(ce.x, ce.y * 0.6) < 0.16,
           bi = sn + "," + P0 + ($t ? "o" : "") + (vi < 3 ? "n" : "") + (Sn ? "d" : "");

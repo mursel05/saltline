@@ -352,7 +352,7 @@ async function markers(page, notes) {
           player.pitch = pitch;
           T.sim(1);
           hud.update(0.05);
-          const box = rect(document.querySelector(".h-obj-t"));
+          const box = rect(document.querySelector(".h-obj"));
           for (const part of document.querySelectorAll(".h-wm i, .h-wm b, .h-wm span")) {
             const at = rect(part);
             if (!at.width) continue;

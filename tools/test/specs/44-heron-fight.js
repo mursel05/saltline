@@ -1361,7 +1361,7 @@ async function plates(page, notes) {
   assert.ok(r.live >= 30, `${r.live} plates`);
   assert.equal(r.round, 0, "a thrown container breaks into round pieces");
   assert.ok(r.thick < 0.5, `a plate is ${r.thick} as thick as wide`);
-  assert.ok(r.widest <= 0.4, `a plate ${r.widest} times as wide as its distance fills the view`);
+  assert.ok(r.widest <= 0.2, `a plate ${r.widest} times as wide as its distance fills the view`);
   notes.push(`a thrown container breaks into ${r.live} flat plates, the widest ${r.widest.toFixed(2)} of its distance from the eye`);
 }
 
