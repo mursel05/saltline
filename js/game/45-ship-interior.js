@@ -13,6 +13,7 @@ const SLShipInterior = (() => {
   const WELL = { minX: -23.2, maxX: -20.9, minZ: 8.82, maxZ: halfZ };
   const OUTSIDE = { foot: -19.2, top: -25.5, z: 10.5, width: 1, openFrom: -22.6 };
   const LAMP_COLOR = 16761994;
+  const NECK = 5.4;
   const LANDING = { foot: -19.5, top: -23.6, z: 7.75 };
 
   function levels() {
@@ -21,10 +22,11 @@ const SLShipInterior = (() => {
     const edge = OUTSIDE.z + OUTSIDE.width / 2;
     const both = (near, far, x0, x1) => [[x0, x1, near, far], [x0, x1, -far, -near]];
     const { foot, top, z } = STAIR;
-    const flight = (base, floors) => ({
+    const flight = (base, floors, neck) => ({
       floors,
-      room: [LANDING.top - 0.7, maxX - SKIN, LANDING.z - 0.3, halfZ],
+      room: [LANDING.top - 0.7, maxX - SKIN, neck - 0.3, halfZ],
       line: [
+        ...(neck < LANDING.z ? [[foot - 0.35, base, neck]] : []),
         [foot - 0.35, base, LANDING.z],
         [LANDING.foot, base, LANDING.z + 0.7],
         [LANDING.foot, base, z - 0.3],
@@ -52,7 +54,7 @@ const SLShipInterior = (() => {
         { y: DECK, rects: [inside], holes: [well] },
         { y: BRIDGE, rects: [inside, ...both(halfZ, WING, minX, maxX)], holes: [well, ...both(halfZ, edge, OUTSIDE.top, OUTSIDE.openFrom)] },
       ],
-      stairs: [flight(0, [0, 1]), flight(DECK, [1, 2]), outside(-1), outside(1)],
+      stairs: [flight(0, [0, 1], NECK), flight(DECK, [1, 2], LANDING.z), outside(-1), outside(1)],
     };
   }
   Object.assign(SLShip.shape, levels());

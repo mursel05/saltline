@@ -248,8 +248,9 @@ const SLStealth = (() => {
     const speed = p.vel ? Math.hypot(p.vel.x, p.vel.z) : 0;
     if (p.crouching || speed < 1.5) return;
     const r = p.sprinting ? SPEC.sprint : SPEC.walk;
+    const { nav } = n.physics;
     for (const e of n.enemies.list)
-      e.alive && !e.passive && !e.isBoss && e.mode === "patrol" && SLKinds[e.type]?.ground && e.pos.distanceTo(p.pos) < r && investigate(e, p.pos, 7);
+      e.alive && !e.passive && !e.isBoss && e.mode === "patrol" && SLKinds[e.type]?.ground && e.pos.distanceTo(p.pos) < (nav.floor(e.pos) === nav.floor(p.pos) ? r : r / 2) && investigate(e, p.pos, 7);
   }
 
   function findBodies(dt) {

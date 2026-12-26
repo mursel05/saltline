@@ -105,6 +105,137 @@ function checkFloors(r) {
   assert.deepEqual(r.onStair.down.end, r.onStair.middle);
 }
 
+const houndHelpers = () => {
+  const G = __G;
+  const { V, nav } = N;
+  const solid = G.physics.boxes.filter((b) => !b.bulletOnly && !b.playerOnly);
+  window.H = {
+    faults: new Set(),
+    hits: [],
+    clear() {
+      G.enemies.clear();
+      G.game.run.queue.length = 0;
+      H.faults.clear();
+      H.hits.length = 0;
+      H.stand(null);
+    },
+    stand(at) {
+      H.at = at;
+      T.god();
+      at ? G.player.pos.copy(at) : G.player.pos.set(38, 0, 0);
+      G.player.hitPos && G.player.hitPos.copy(G.player.pos);
+      G.player.eye.copy(G.player.pos).y += 1.6;
+      G.player.vel.set(0, 0, 0);
+    },
+    hound: (at, more = {}) => G.enemies.spawn("hound", at, { state: "alert", ...more }),
+    check(e) {
+      if (!e.alive) return;
+      const { x, y, z } = e.pos;
+      const say = (what) => H.faults.size < 6 && H.faults.add(`${what} ${N.round(e.pos)}`);
+      for (const b of solid) if (b.max.y > y + 0.7 && b.min.y < y + 1 && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z) say("in a wall");
+      const ground = G.physics.groundHeight(x, z, y + 0.6);
+      if (Math.abs(ground - y) > 0.5) say("in the air");
+      if (y > 0.6 && !nav.stairAt(e.pos).stair && Math.abs(y - [0, 2.9, 5.8][nav.floor(e.pos)]) > 0.35) say("between floors");
+    },
+    run(seconds, until = () => false) {
+      for (let t = 0; t < seconds; t += 0.05) {
+        H.stand(H.at);
+        G.game.run.queue.length = 0;
+        G.enemies.update(0.05);
+        G.enemies.list.forEach(H.check);
+        if (until()) return +t.toFixed(1);
+      }
+      return null;
+    },
+    floor: (e) => (nav.stairAt(e.pos).stair ? -1 : nav.floor(e.pos)),
+  };
+  G.events.on("enemy:melee", ({ enemy }) => H.hits.push(["bite", Math.abs(enemy.pos.y - G.player.pos.y)]));
+  G.events.on("enemy:fire", ({ enemy, type }) => type === "hound" && H.hits.push(["shot", nav.floor(enemy.pos)]));
+};
+
+const climbs = () => {
+  const { places, V } = N;
+  const out = {};
+  for (const [name, from, to, more] of [
+    ["deck", V(-21.3, 0, 4), places.deck],
+    ["captain", V(-28, 0, 0), V(-28, 2.9, -5)],
+    ["bridge", V(-21.3, 0, 4), places.bridge],
+    ["port", V(-14, 0, -11.5), places.port],
+    ["starboard", V(-14, 0, 11.5), places.starboard],
+    ["shield on the bridge", V(-21.3, 0, 4), places.bridge, { variant: "shield" }],
+    ["shield outside", V(-14, 0, 11.5), places.starboard, { variant: "shield" }],
+  ]) {
+    H.clear();
+    H.stand(to);
+    const e = H.hound(from, { target: to, ...more });
+    const level = N.nav.floor(to);
+    const arrived = H.run(30, () => H.floor(e) === level);
+    H.run(14);
+    const fought = H.hits.length;
+    H.stand(null);
+    const back = H.run(60, () => H.floor(e) === 0);
+    out[name] = { arrived, fought, back, floor: level, bites: H.hits.filter(([how, gap]) => how === "bite" && gap > 1.3).length, faults: [...H.faults] };
+  }
+  return out;
+};
+
+const crowds = () => {
+  const { places, V } = N;
+  const out = {};
+  H.clear();
+  H.stand(places.bridge);
+  const pack = [[-21.3, 4], [-21, 2.8], [-27.6, 0], [-29, 0], [-36, 0]].map(([x, z]) => H.hound(V(x, 0, z), { target: places.bridge }));
+  let killed = null;
+  H.run(60, () => {
+    killed ||= pack.find((e) => e.alive && e.pos.y > 0.8 && N.nav.stairAt(e.pos).stair?.id === 0);
+    if (killed?.alive) killed.damage(1e5, killed.pos.clone(), V(0, 0, 1), "body");
+    return pack.every((e) => !e.alive || H.floor(e) === 2);
+  });
+  out.pack = { killed: killed && N.round(killed.pos), up: pack.filter((e) => e.alive && H.floor(e) === 2).length, faults: [...H.faults] };
+  out.meeting = [["inside", V(-21.3, 0, 4), places.deck], ["outside", V(-14, 0, 11.5), places.starboard]].map(([name, low, high]) => {
+    H.clear();
+    const up = [low, low.clone().add(V(0.9, 0, -1.4))].map((at) => H.hound(at, { target: high }));
+    const down = [high, high.clone().add(V(1.2, 0, 0))].map((at) => H.hound(at, { target: low }));
+    for (const e of [...up, ...down]) e.modeT = 999;
+    const reached = new Set();
+    const time = H.run(60, () => {
+      for (const e of up) H.floor(e) === N.nav.floor(high) && reached.add(e);
+      for (const e of down) H.floor(e) === 0 && reached.add(e);
+      return reached.size === 4;
+    });
+    return { name, time, faults: [...H.faults], at: [...up, ...down].map((e) => N.round(e.pos)) };
+  });
+  return out;
+};
+
+const quiet = () => {
+  const { places, V } = N;
+  const heard = (from, at) => {
+    H.clear();
+    const e = H.hound(from, { state: "patrol" });
+    e.yaw = 0;
+    H.stand(at);
+    const seen = __G.enemies.list.length && H.run(2, () => e.los);
+    return seen;
+  };
+  return { above: heard(V(-28, 0, 5), V(-28, 2.9, 7)), below: heard(V(-28, 2.9, 5), V(-28, 0, 7)), same: heard(V(-28, 2.9, 4), V(-28, 2.9, 7)) };
+};
+
+function checkHounds(climb, crowd, seen) {
+  for (const [name, r] of Object.entries(climb)) {
+    const all = `${name}: ${JSON.stringify(r)}`;
+    assert.ok(r.arrived !== null, `a Hound does not come up to ${all}`);
+    assert.ok(r.fought > 0, `a Hound does not fight at ${all}`);
+    assert.ok(r.back !== null, `a Hound stays up at ${all}`);
+    assert.deepEqual([r.bites, r.faults], [0, []], all);
+  }
+  assert.ok(crowd.pack.killed, "no Hound was shot on the stairs");
+  assert.deepEqual([crowd.pack.up, crowd.pack.faults], [4, []], `a dead Hound blocks the stairs: ${JSON.stringify(crowd.pack)}`);
+  for (const r of crowd.meeting) assert.ok(r.time !== null && !r.faults.length, `Hounds jam on the ${r.name} stairs: ${JSON.stringify(r)}`);
+  assert.deepEqual([seen.above, seen.below], [null, null], "a Hound sees through a floor");
+  assert.ok(seen.same !== null, "a Hound sees nobody on its own floor");
+}
+
 module.exports = {
   name: "ship-stairs",
   async run(browser) {
@@ -115,8 +246,10 @@ module.exports = {
     }
     await page.evaluate(helpers);
     checkFloors(await page.evaluate(floors));
+    await page.evaluate(houndHelpers);
+    checkHounds(await page.evaluate(climbs), await page.evaluate(crowds), await page.evaluate(quiet));
     assert.deepEqual(errors, []);
     await page.close();
-    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs"];
+    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other"];
   },
 };

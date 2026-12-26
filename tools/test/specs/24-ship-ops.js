@@ -331,7 +331,7 @@ const houndsByTheStairs = () => {
         for (const e of G.enemies.list) {
           if (!e.alive || e.type !== "hound") continue;
           e.es === "lunge" && out.lunges++;
-          nav.isWalkable(e.pos.x, e.pos.z) || out.inside.length > 5 || out.inside.push(e.pos.toArray().map((v) => +v.toFixed(2)));
+          nav.isWalkable(e.pos.x, e.pos.z, e.pos.y) || e.ride.stair || out.inside.length > 5 || out.inside.push(e.pos.toArray().map((v) => +v.toFixed(2)));
         }
       }
     }
@@ -340,7 +340,7 @@ const houndsByTheStairs = () => {
     T.place(x, y, z);
     const feet = G.player.pos.y;
     let bites = 0;
-    const bite = () => bites++;
+    const bite = ({ enemy }) => Math.abs(enemy.pos.y - feet) > (name === "stairs" ? 1.3 : -1) && bites++;
     G.events.on("enemy:melee", bite);
     for (const [hx, hz] of [[-24.5, 11.6], [-23.5, 12.2], [-25.5, 11.8]]) G.enemies.spawn("hound", new G.THREE.Vector3(hx, 0, hz), { state: "alert" });
     for (let i = 0; i < 600; i++) {

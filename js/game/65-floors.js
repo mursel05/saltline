@@ -1,5 +1,5 @@
 const SLFloors = (() => {
-  const SPEC = { below: 0.6, above: 2.2, grip: 0.7, end: 0.05 };
+  const SPEC = { below: 0.6, above: 2.2, grip: 0.7, end: 0.05, ahead: 0.25, settle: 6 };
 
   const within = (r, x, z) => x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3];
 
@@ -151,5 +151,38 @@ const SLFloors = (() => {
     return way;
   }
 
-  return { SPEC, create, route };
+  function rider(pos) {
+    const line = new K();
+    const off = new K();
+    return {
+      stair: null,
+      s: 0,
+      dir: 1,
+      board(stair, s, dir) {
+        this.stair = stair;
+        this.s = s;
+        this.dir = dir;
+        off.subVectors(pos, stair.at(s, line));
+      },
+      leave() {
+        this.stair = null;
+      },
+      get nearEnd() {
+        return this.s < this.stair.length / 2 ? 0 : this.stair.length;
+      },
+      get yaw() {
+        return this.stair.heading(this.s + this.dir * SPEC.ahead) + (this.dir < 0 ? Math.PI : 0);
+      },
+      move(target, step, dt) {
+        const left = target - this.s;
+        this.s += Math.sign(left) * Math.min(Math.abs(left), step);
+        off.multiplyScalar(Math.exp(-SPEC.settle * dt));
+        this.stair.at(this.s, line);
+        pos.x = line.x + off.x;
+        pos.z = line.z + off.z;
+      },
+    };
+  }
+
+  return { SPEC, create, route, rider };
 })();
