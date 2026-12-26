@@ -555,6 +555,7 @@ var SLOperations = (() => {
 
   const walkArea = (location.search.match(/[?&]walk=([\w-]+)/) || [])[1];
   const climbAsked = /[?&]climb=1(&|$)/.test(location.search);
+  const fightAsked = new URLSearchParams(location.search).get("fight");
   const walkOp = {
     id: "walk",
     get name() {
@@ -563,10 +564,12 @@ var SLOperations = (() => {
     area: walkArea,
     clock: "08:10",
     card: "Walk around \u2014 nothing to do and nothing to fight",
-    tasks: [{ type: "walk" }],
+    tasks: [{ type: "walk", fight: fightAsked }],
     relays: [],
     mods: { patrol: { gull: -99, hound: -99 } },
-    radio: { intro: "Control. Take a walk. Nothing is moving out there." },
+    get radio() {
+      return { intro: SLStevedores.roster(fightAsked).length ? "Control. Robots are moving out there." : "Control. Take a walk. Nothing is moving out there." };
+    },
   };
   const walk = () => (walkArea && SLAreas.get(walkArea) ? walkOp : null);
 

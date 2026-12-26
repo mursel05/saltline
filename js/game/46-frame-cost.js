@@ -157,5 +157,13 @@ const SLWarmup = (() => {
     }
   }
 
-  return { run, programsReady };
+  function searchPath({ level, physics }) {
+    const from = level.playerStart?.pos;
+    if (!from) return;
+    const away = ({ pos }) => Math.hypot(pos.x - from.x, pos.z - from.z);
+    const [far] = (level.enemySpawns || []).filter((spawn) => spawn.type === "ground").sort((a, b) => away(b) - away(a));
+    far && physics.nav.findPath(from, far.pos);
+  }
+
+  return { run, programsReady, searchPath };
 })();

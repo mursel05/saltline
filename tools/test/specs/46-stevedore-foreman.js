@@ -481,6 +481,7 @@ async function shrugsOffAHeadHit({ page }, notes) {
 async function looksHeavy({ page }, notes) {
   const got = await page.evaluate(() => {
     const G = __G;
+    const P = G.player;
     const V = S.V;
     S.clear();
     S.stand();
@@ -490,12 +491,15 @@ async function looksHeavy({ page }, notes) {
       T.sim(60, 1 / 60);
       const mesh = e.body.group.children.find((child) => child.isSkinnedMesh);
       const { position, color } = mesh.geometry.attributes;
-      const face = mesh.geometry.groups[3];
+      const slot = e.body.strips ? mesh.material.indexOf(e.body.strips.material) : -1;
+      const lit = mesh.geometry.groups.find((g) => g.materialIndex === slot);
       const index = mesh.geometry.index;
       let strips = 0;
-      for (let i = face.start; i < face.start + face.count; i++) {
+      let strip = null;
+      for (let i = lit?.start; i < lit?.start + lit?.count; i++) {
         const at = index ? index.getX(i) : i;
-        if (color.getX(at) > 2 * color.getY(at) && color.getY(at) > 4 * color.getZ(at)) strips++;
+        strip ||= [color.getX(at), color.getY(at), color.getZ(at)];
+        strips++;
       }
       const right = new V(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
       let low = 0;
@@ -515,37 +519,65 @@ async function looksHeavy({ page }, notes) {
         const hit = G.enemies.raycast(from, at.sub(from).normalize(), 40);
         return hit && hit.enemy === e ? hit.part : null;
       });
-      return { e, strips, width: high - low, shoulders, side };
+      return { e, strips, strip, width: high - low, shoulders, side };
     };
     const rifleman = measure("rifleman");
     delete rifleman.e;
     const foreman = measure("foreman");
     const { e } = foreman;
     delete foreman.e;
-    const { material } = e.body.face;
-    const plain = material.isMeshBasicMaterial && material.vertexColors && !Object.hasOwn(material, "onBeforeCompile") && !Object.hasOwn(material, "customProgramCacheKey");
-    const glow = () => Math.max(material.color.r, material.color.g, material.color.b);
-    const lit = [glow()];
+    const material = e.body.strips.material;
+    const plain = [material, e.body.face.material].every((m) => m.isMeshBasicMaterial && m.vertexColors && !Object.hasOwn(m, "onBeforeCompile") && !Object.hasOwn(m, "customProgramCacheKey"));
+    const shown = () => [material.color.r * foreman.strip[0], material.color.g * foreman.strip[1], material.color.b * foreman.strip[2]];
+    const moods = Object.fromEntries(Object.keys(SLStevedoreModel.MOODS).map((mood) => (e.body.face.set(mood), [mood, shown()])));
+    e.body.face.set("fight");
+    const lit = [shown()];
     e.hp = 5000;
     e.damage(10, e.pos.clone().setY(e.pos.y + 1.4), S.way(e, 180), "battery");
-    lit.push(glow());
+    lit.push(shown());
     T.sim(60, 1 / 60);
-    lit.push(glow());
+    lit.push(shown());
     e.damage(1e5, e.pos.clone().setY(e.pos.y + 1.4), S.way(e, 180), "battery");
-    lit.push(glow());
+    lit.push(shown());
     S.clear();
-    const next = S.put(6, { role: "foreman" }).body.face.material.color;
-    lit.push(Math.max(next.r, next.g, next.b));
-    return { rifleman, foreman, lit, plain };
+    const next = S.put(6, { role: "foreman" }).body.strips.material.color;
+    const reborn = [next.r * foreman.strip[0], next.g * foreman.strip[1], next.b * foreman.strip[2]];
+
+    S.clear();
+    S.stand();
+    P.invulnerable = true;
+    const fighter = S.put(8, { role: "foreman", passive: false });
+    fighter.hp = 5000;
+    const own = fighter.body.strips.material;
+    const glow = () => own.color.r * foreman.strip[0];
+    let warned = null;
+    for (let i = 0; i < 900 && !warned; i++) {
+      S.alive();
+      T.sim(1, 1 / 60);
+      if (fighter.es !== "warn") continue;
+      T.sim(3, 1 / 60);
+      const before = glow();
+      fighter.damage(10, fighter.pos.clone().setY(fighter.pos.y + 1.4), S.way(fighter, 180), "battery");
+      const hit = glow();
+      T.sim(20, 1 / 60);
+      warned = [before, hit, glow()];
+    }
+    return { rifleman, foreman, lit, moods, reborn, warned, plain };
   });
-  const { rifleman, foreman, lit, plain } = got;
+  const { rifleman, foreman, lit, moods, reborn, warned, plain } = got;
   assert.ok(plain, "the face has a shader of its own");
   assert.ok(foreman.shoulders / rifleman.shoulders >= 1.35, `shoulders ${foreman.shoulders.toFixed(2)} against ${rifleman.shoulders.toFixed(2)} m`);
   assert.ok(foreman.width / rifleman.width >= 1.3 && foreman.width <= 1.2, `${foreman.width.toFixed(2)} m wide against ${rifleman.width.toFixed(2)}`);
   assert.ok(foreman.strips > 0 && rifleman.strips === 0, `strip vertices ${foreman.strips} and ${rifleman.strips}`);
   assert.ok(foreman.side.includes("body") && foreman.side.every(Boolean), `the sides of its chest: ${foreman.side}`);
-  const [rest, hit, after, dead, again] = lit;
-  assert.ok(rest > 1 && hit > 2 * rest && after === rest && dead < 0.1 && again === rest, `strips glow ${lit}`);
+  const [rest, hit, after, dead] = lit.map((rgb) => Math.max(...rgb));
+  assert.ok(rest > 1.5 && hit > 2 * rest && after === rest && dead < 0.1, `strips glow ${[rest, hit, after, dead]}`);
+  for (const [mood, [r, g, b]] of Object.entries(moods)) {
+    assert.ok(r > 8 * g && g > 8 * b, `${mood} strips are not orange: ${[r, g, b]}`);
+    mood !== "fight" && assert.ok(r < moods.fight[0], `${mood} strips are as bright as in a fight: ${r} against ${moods.fight[0]}`);
+  }
+  assert.ok(reborn[0] > 1 && reborn.every((v, i) => v === moods.patrol[i]), `a new Foreman after a death: ${reborn}`);
+  assert.ok(warned && warned[0] > 1.5 && warned[1] > 2 * warned[0] && warned[2] === warned[0], `hit during a warning: ${warned}`);
   notes.push(`${foreman.width.toFixed(2)} m wide against ${rifleman.width.toFixed(2)}, strips brighten when hit`);
 }
 async function walksAtThePlayer({ page }, notes, seed = "") {

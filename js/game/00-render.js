@@ -1510,6 +1510,7 @@ async function ov(n) {
         ready.clear();
         wantsLow() || (await prepareLook(!0));
         await prepareLook(wantsLow());
+        SLWarmup.searchPath(n);
         (i.setRenderTarget(null), S.restart());
       },
       adaptAtOnce: () => E && E.adaptAtOnce(),

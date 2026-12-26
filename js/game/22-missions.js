@@ -126,10 +126,16 @@ var SLMissions = (() => {
 
   const makers = {
     walk(spec) {
+      const fighting = SLStevedores.roster(spec.fight).length > 0;
+      let wait = 0;
       return {
         spec,
         text: () => "Look around",
-        update() {},
+        update(dt) {
+          if (!fighting) return;
+          if (n.enemies.list.some((e) => e.alive && e.type === "stevedore")) return void (wait = 3);
+          (wait -= dt) <= 0 && SLStevedores.muster(spec.fight);
+        },
         markers: () => [],
         dispose() {},
       };
@@ -402,7 +408,7 @@ var SLMissions = (() => {
           try {
             los = n.physics.lineOfSight(V3(e.pos.x, e.pos.y + 1, e.pos.z), eye);
           } catch {}
-          los && (dmg += (SLKinds[e.type]?.ground ? 2.4 : 1.6) * (d < 8 ? 1.5 : 1));
+          los && (dmg += (SLKinds[e.type]?.ground ? 2.4 : 1.6) * (d < 8 ? 1.5 : 1) * (e.numbers?.escortMul || 1));
         }
         dmg && hurt(dmg * (api.hostageDamageMul ? api.hostageDamageMul() : 1));
       }
