@@ -16,14 +16,17 @@ window.BOT = (() => {
     log = { steps: [], dmg: {}, minHp: 100, lowHits: 0, low: false, stuck: 0, stuckAt: [], hostMin: null, muleMin: null, bossT: {}, fragged: 0, hpAtStep: [], bombs: [], kills: 0, covers: 0, still: 0, dist: 0 };
   }
   fresh();
-  G.events.on("player:hit", (e) => { if (!s) return; log.dmg[e.src] = (log.dmg[e.src] || 0) + e.amount; s.hitFrom = e.fromPos ? e.fromPos.clone() : null; s.hitT = s.t; s.hitSrc = e.src; });
+  G.events.on("player:hit", (e) => { if (!s) return; const from = e.src === "heron" ? (heron()?.state === "sweep" ? "heron swing" : "heron throw") : e.src; log.dmg[from] = (log.dmg[from] || 0) + e.amount; s.hitFrom = e.fromPos ? e.fromPos.clone() : null; s.hitT = s.t; s.hitSrc = e.src; });
   G.events.on("enemy:killed", () => log && log.kills++);
   G.events.on("objective:done", (e) => { log && log.steps.push([+G.game.run.time.toFixed(1), `${e.id}${e.index}/${e.total}`, Math.round(P.health), log.stepMin ?? 100]); if (log) log.stepMin = P.health; if (e.id === "defuse") log.bombs.push(s.bombLeft); });
   G.events.on("objective:all", () => log && log.steps.push([+G.game.run.time.toFixed(1), "all", Math.round(P.health), log.stepMin ?? 100]));
   G.events.on("stealth:alarm", (e) => log && (log.alarm = [+G.game.run.time.toFixed(1), e.reason]));
 
   const center = (e) => e.isBoss ? bossAim(e) : V(e.pos.x, e.pos.y + (e.type === "hound" ? 0.72 : e.type === "stevedore" ? 1.15 : 0), e.pos.z);
+  const heron = () => SLBosses.list.find((b) => b.kind === "heron" && b.active);
+  const openPart = (b, eye = P.eye) => { const found = G.enemies.nearestPart(b, eye, LIM.sight); return found && found.open ? found : null; };
   function bossAim(b) {
+    if (b.kind === "heron") return openPart(b)?.point || V(b.pos.x, b.pos.y + 7, b.pos.z);
     if (b.kind === "albatross") return b.core.getWorldPosition(V());
     const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
     const dx = P.pos.x - b.pos.x, dz = P.pos.z - b.pos.z, L = Math.hypot(dx, dz) || 1;
@@ -45,7 +48,7 @@ window.BOT = (() => {
       let r = s.seen.get(e);
       const dx = c.x - P.eye.x, dz = c.z - P.eye.z, L = Math.hypot(dx, dz) || 1, fl = Math.hypot(f.x, f.z) || 1;
       const inView = (dx * f.x + dz * f.z) / (L * fl) > Math.cos(LIM.fov * DEG);
-      const vis = d < LIM.sight && (inView || d < 5) && los(P.eye, c);
+      const vis = d < LIM.sight && (inView || d < 5) && (e.kind === "heron" ? !!openPart(e) : los(P.eye, c));
       if (!r) { if (!vis) continue; r = { first: s.t, react: rnd(...LIM.react) * (inView && (dx*f.x+dz*f.z)/(L*fl) > .85 ? 1 : 1.3), last: s.t }; s.seen.set(e, r); }
       if (vis) { if (s.t - r.last > 2.5) { r.first = s.t; r.react = rnd(...LIM.react); } r.last = s.t; }
       r.vis = vis; r.d = d;
@@ -88,7 +91,27 @@ window.BOT = (() => {
     s.wantMove = true;
   }
   const LV = [0, 5.8, 5.8, 5.8, 5.8];
+  const HEADLAND = 6;
+  function headland(goal) {
+    const { CONTAINER: { low, along, length }, STAIR } = SLFulmar;
+    const at = (d, jump) => ({ x: low[0] + along[0] * d, z: low[1] + along[1] * d, jump });
+    const way = [at(-2), at(-0.4), at(1.4, true), at(length / 2), { x: 29.3, z: -19.3, stop: true }, { x: STAIR.foot - STAIR.step - 0.5, z: STAIR.z - 0.3, jump: true }, { x: 21, z: STAIR.z }, { x: 20, z: -21 }, { x: 24, z: -27 }, { x: 24.2, z: -32 }];
+    const up = goal.y > HEADLAND;
+    if (s.climbUp !== up) (s.climbUp = up), (s.climb = up ? 0 : way.length - 1);
+    if (up && s.climb > 2 && P.pos.y < 0.3) s.climb = 0;
+    if (up && s.climb === way.length) return goal;
+    if (!up && s.climb < 0) return pathTo(goal);
+    const next = way[s.climb], near = d2(P.pos, next);
+    if (up && s.climb === 0 && near > 1) return pathTo(V(next.x, 0, next.z));
+    const speed = Math.hypot(P.vel.x, P.vel.z) * near || 1;
+    const aligned = (P.vel.x * (next.x - P.pos.x) + P.vel.z * (next.z - P.pos.z)) / speed > 0.95 && speed > 3 * near;
+    if (up && next.jump && P.onGround && !s.leapt && aligned) { press.add("jump"); s.leapt = true; }
+    if (up && next.stop && near < 0.35 && Math.hypot(P.vel.x, P.vel.z) > 0.8) return P.pos.clone();
+    if (near < 0.4 && !(next.jump && up && !P.onGround)) { s.climb += up ? 1 : -1; s.leapt = false; }
+    const q = V(next.x, P.pos.y, next.z); q.stairs = true; return q;
+  }
   function route(goal) {
+    if (SLAreas.current === "island" && G.level.climb.object.visible && (goal.y > HEADLAND || P.pos.y > HEADLAND || (s.climbUp === false && s.climb >= 0))) return headland(goal);
     if (SLAreas.current === "ship" && (P.pos.x < -18 || goal.y > 2.5)) {
       const up = goal.y > 2.5, high = P.pos.y > 0.35;
       if (up || high) {
@@ -122,7 +145,7 @@ window.BOT = (() => {
   function pathLen(goal) { try { const p = nav.findPath(P.pos, goal); if (!p) return d2(P.pos, goal); let L = 0, a = P.pos; for (const q of p) (L += d2(a, q)), (a = q); return L; } catch { return d2(P.pos, goal); } }
 
   function findCover(list) {
-    const eyes = [...s.seen].filter(([e, r]) => s.t - r.last < 6).map(([e]) => V(e.pos.x, e.pos.y + (e.type === "hound" ? 0.9 : e.type === "stevedore" ? 1.6 : e.isBoss ? 1.8 : 0), e.pos.z));
+    const eyes = [...s.seen].filter(([e, r]) => s.t - r.last < 6 && e.kind !== "heron").map(([e]) => V(e.pos.x, e.pos.y + (e.type === "hound" ? 0.9 : e.type === "stevedore" ? 1.6 : e.isBoss ? 1.8 : 0), e.pos.z));
     if (s.hitFrom && s.t - s.hitT < 2) eyes.push(s.hitFrom.clone());
     if (!eyes.length) return null;
     let best = null, bs = 1e9;
@@ -130,7 +153,8 @@ window.BOT = (() => {
       const a = Math.random() * 6.283, r = rnd(2, LIM.coverMax);
       const x = P.pos.x + Math.cos(a) * r, z = P.pos.z + Math.sin(a) * r;
       if (!nav.isWalkable(x, z)) continue;
-      const at = V(x, 1.4, z), low = V(x, 0.8, z);
+      const at = V(x, 1.4, z), low = V(x, 0.8, z), crane = heron();
+      if (crane && d2(crane.pos, at) < HERON.near) continue;
       if (eyes.some((e) => los(e, at) || los(e, low))) continue;
       const L = pathLen(at) + (eyes.some((e) => d2(e, at) < 5) ? 8 : 0);
       if (L < bs && L < 20) (bs = L), (best = at.setY(0));
@@ -194,14 +218,82 @@ window.BOT = (() => {
     const push = V();
     for (const m of SLVariants.mines) { const d = d2(m.pos, P.pos); if (d < 4 && d > 0.05 && los(P.eye, V(m.pos.x, m.pos.y + 0.1, m.pos.z))) push.add(V(P.pos.x - m.pos.x, 0, P.pos.z - m.pos.z).multiplyScalar((4 - d) / d * 1.3)); }
     const root = G.scene.getObjectByName("bosses");
-    for (const o of root.children) if (o.geometry && o.geometry.type === "RingGeometry" && o.geometry.parameters.outerRadius > 2) { const d = Math.max(0.1, d2(o.position, P.pos)); if (d < 4.2) push.add(V(P.pos.x - o.position.x + 0.01, 0, P.pos.z - o.position.z).multiplyScalar(3 / d)); }
+    for (const o of root.children) if (o.geometry && o.geometry.type === "RingGeometry" && o.geometry.parameters.outerRadius > 2 && o.visible) { const d = Math.max(0.1, d2(o.position, P.pos)); if (d < 4.2) push.add(V(P.pos.x - o.position.x + 0.01, 0, P.pos.z - o.position.z).multiplyScalar(3 / d)); }
     return push;
+  }
+
+  const HERON = { near: 17, far: 30, ring: 4.4 };
+  function flee(b) {
+    const ring = G.scene.getObjectByName("heron-ring");
+    const marked = ring && ring.visible && d2(ring.position, P.pos) < HERON.ring;
+    const swung = (b.state === "back" || b.state === "sweep") && d2(b.pos, P.pos) < HERON.near;
+    s.warned = marked || swung ? (s.warned ?? s.t) : null;
+    if (s.warned === null || s.t - s.warned < LIM.react[1]) return null;
+    let best = null, bs = -1e9;
+    for (let a = 0; a < 6.28; a += 0.39) {
+      const dir = V(Math.cos(a), 0, Math.sin(a));
+      const free = [1, 2, 3, 4.5].filter((r) => nav.isWalkable(P.pos.x + dir.x * r, P.pos.z + dir.z * r)).length;
+      const to = P.pos.clone().addScaledVector(dir, 4.5);
+      const score = free * 2 + (marked ? d2(to, ring.position) : 0) + Math.min(HERON.near, d2(to, b.pos)) * (swung ? 1 : 0.3);
+      if (score > bs) (bs = score), (best = dir);
+    }
+    return best;
+  }
+  function perch(b) {
+    let best = null, bs = 1e9;
+    for (let i = 0; i < 30; i++) {
+      const a = Math.random() * 6.283, r = rnd(HERON.near + 1, HERON.far);
+      const x = b.pos.x + Math.cos(a) * r, z = b.pos.z + Math.sin(a) * r;
+      if (!nav.isWalkable(x, z) || SLFulmar.ROOMS.some((q) => Math.abs(x - q.x) < q.w / 2 && Math.abs(z - q.z) < q.d / 2)) continue;
+      const d = Math.hypot(x - P.pos.x, z - P.pos.z);
+      if (d < bs && openPart(b, V(x, 1.62, z))) (bs = d), (best = V(x, 0, z));
+    }
+    return best;
+  }
+  function heronFight(b, tgt, dt, vis) {
+    const d = d2(b.pos, P.pos), add = tgt && !tgt.isBoss;
+    let look = null, move = null, sprint = false;
+    if (add || tgt === b) aimShoot(tgt, dt);
+    else if (s.hitFrom && s.t - s.hitT > 0.3 && s.t - s.hitT < 1.6) look = s.hitFrom.clone();
+    if (cur().ammo < cur().magSize * 0.5 && !tgt) press.add("reload");
+    s.unseen = vis ? 0 : (s.unseen || 0) + dt;
+    if (b.hitParts().some((p) => p.open) && (d > HERON.far || s.unseen > 0.8)) {
+      if (!s.perch || s.t > s.perchT || d2(P.pos, s.perch) < 0.6) { s.perch = perch(b); s.perchT = s.t + 6; }
+    } else if (vis) s.perch = null;
+    const low = W.slots[0].reserve < 90 || P.health < 70;
+    let bag = null, bd = 22;
+    if (low) for (const o of G.scene.getObjectByName("pickups").children) { const q = d2(o.position, P.pos); const hp = o.children.length > 2; if ((hp ? P.health < 85 : W.slots[0].reserve < 200) && q < bd && d2(o.position, b.pos) > HERON.near && nav.isWalkable(o.position.x, o.position.z)) (bd = q), (bag = o.position); }
+    const to = bag || s.perch || (d > HERON.far ? b.pos : null);
+    if (to) {
+      const wp = pathTo(V(to.x, 0, to.z));
+      move = V(wp.x - P.pos.x, 0, wp.z - P.pos.z);
+      sprint = !tgt && !look;
+      look = look || (tgt ? null : V(wp.x, P.eye.y, wp.z));
+    } else {
+      s.strafeT -= dt; if (s.strafeT <= 0) { s.strafeT = rnd(1.2, 2.6); if (Math.random() < 0.6) s.strafe *= -1; }
+      const tx = b.pos.x - P.pos.x, tz = b.pos.z - P.pos.z;
+      move = V(-tz * s.strafe, 0, tx * s.strafe).normalize();
+      if (d < HERON.near) move.add(V(-tx, 0, -tz).normalize().multiplyScalar(1.5));
+      if (!look && !tgt) look = V(b.pos.x, P.eye.y + 2, b.pos.z);
+    }
+    return finish(move, sprint, dt, look);
+  }
+  function phase() {
+    const b = heron(), type = SLMissions.taskType;
+    const left = type === "escape" && /(\d+)s$/.exec(SLMissions.text);
+    if (left) log.left = +left[1];
+    let name = null;
+    if (b && b.alive) { const joints = b.hitParts().filter((p) => p.part.startsWith("joint")).length; name = b.state === "last" ? "last throw" : b.state === "sink" ? "opens" : joints ? `${joints} joints` : log.at?.[0] === "opens" || log.at?.[0] === "core" ? "core" : null; if (d2(b.pos, P.pos) > 45 && joints === 2 && !log.at) name = "way there"; }
+    else if (type === "escape") name = left ? "run" : "climb";
+    if (!name || name === log.at?.[0]) return;
+    log.at = [name, G.game.run.time];
+    (log.phases ||= []).push([name, +G.game.run.time.toFixed(1), Math.round(P.health)]);
   }
 
   function think(dt) {
     I.move.x = I.move.y = 0; I.look.dx = I.look.dy = 0; I.fire = I.ads = I.sprint = I.crouch = false; press.clear(); __hold = false; s.wantMove = false;
     if (G.game.state !== "playing" || !P.alive) return;
-    s.t += dt; sense(dt);
+    s.t += dt; sense(dt); phase();
     const tl = threats(), g = plan();
     const hostEl = document.querySelector(".sl-bar.hostage i");
     if (hostEl && SLMissions.escortPending) { const h = parseFloat(hostEl.style.width); if (!isNaN(h) && hostEl.style.width) log.hostMin = Math.min(log.hostMin ?? 100, h); }
@@ -214,6 +306,9 @@ window.BOT = (() => {
     const cur = W.current === "rifle" ? slot : W.slots[1];
     let tgt = tl.length ? pick(tl) : null;
     let look = null, move = null, sprint = false, wantAds = false;
+    const crane = heron();
+    const away = crane && crane.alive && flee(crane);
+    if (away) { s.cover = null; return finish(away, true, dt, P.eye.clone().addScaledVector(away, 6)); }
 
     const inDanger = tl.length || s.t - s.hitT < 1.5;
     const pinned = g && g.critical;
@@ -260,6 +355,7 @@ window.BOT = (() => {
       if (tgt && pinned === false) aimShoot(tgt, dt); else if (g.relay) look = V(g.pos.x, P.eye.y - 0.3, g.pos.z);
       return finish(null, false, dt, look);
     }
+    if (boss && boss.kind === "heron") return heronFight(boss, tgt, dt, !!s.seen.get(boss)?.vis);
     if (boss) return bossFight(boss, tgt, dt, g);
     if (tgt && !(g && g.critical && tgt.pos.distanceTo(P.pos) > 4)) {
       s.fightT += dt;
@@ -330,7 +426,7 @@ window.BOT = (() => {
     const rx = (c.z - P.eye.z) / d, rz = -(c.x - P.eye.x) / d;
     const a = lookAt(V(s.lagPos.x + rx * ey, s.lagPos.y + ep, s.lagPos.z + rz * ey), dt);
     I.ads = d > 13;
-    const size = Math.atan((e.isBoss ? 1.3 : 0.45) / d);
+    const size = Math.atan((e.kind === "heron" ? 0.8 : e.isBoss ? 1.3 : 0.45) / d);
     if (a < Math.max(2 * DEG, size) && d < 56) trigger(dt); else { I.fire = false; }
   }
   function bossFight(b, tgt, dt, g) {
@@ -369,7 +465,7 @@ window.BOT = (() => {
         m.normalize();
         if (s.unT > 0) { s.unT -= dt; m.set(m.x * 0.3 - m.z * s.unDir, 0, m.z * 0.3 + m.x * s.unDir).normalize(); }
         const nx = P.pos.x + m.x * 0.8, nz = P.pos.z + m.z * 0.8;
-        if (!phys.area.groundAt(nx, nz)) { s.strafe *= -1; m.negate(); }
+        if (P.pos.y < 2 && !phys.area.groundAt(nx, nz)) { s.strafe *= -1; m.negate(); }
         else if ((tl0() || P.ads > 0.3) && !nav.isWalkable(nx, nz) && P.pos.y < 0.5) { s.strafe *= -1; s.strafeT = 0.8; }
         walk(m);
       }
