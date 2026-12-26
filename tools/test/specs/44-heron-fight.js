@@ -52,6 +52,16 @@ function helpers() {
       F.quiet();
       return F.hits.filter((h) => h.amount === 45).length;
     },
+    behindWall(x, z) {
+      const { x: bx, z: bz } = F.boss.pos;
+      const length = Math.hypot(x - bx, z - bz);
+      const walls = physics.boxes.filter((b) => !F.boss.boxes.includes(b) && b.min.y < 1.2 && b.max.y > 1.2);
+      for (let d = SLHeronModel.REACH.min; d <= length; d += 0.02) {
+        const [px, pz] = [bx + ((x - bx) * d) / length, bz + ((z - bz) * d) / length];
+        if (walls.some(({ min, max }) => px > min.x && px < max.x && pz > min.z && pz < max.z)) return true;
+      }
+      return false;
+    },
     away(d) {
       const { x, z } = F.boss.pos;
       F.stand(x - 0.87 * d, z + 0.49 * d);
@@ -197,8 +207,8 @@ async function sweep(page, notes) {
 }
 
 async function yard(page, notes) {
-  const r = await page.evaluate(() => {
-    const boss = F.fight();
+  const all = await page.evaluate(() => {
+    F.fight();
     const out = [];
     for (let a = 0; a < 48; a++)
       for (const d of [6, 9, 12]) {
@@ -206,11 +216,14 @@ async function yard(page, notes) {
         if (!__G.physics.nav.isWalkable(x, z) || SLFulmar.ROOMS.some((b) => Math.abs(b.x - x) < b.w / 2 && Math.abs(b.z - z) < b.d / 2)) continue;
         F.stand(x, z);
         F.forget();
-        if (boss.covered()) continue;
-        out.push([+x.toFixed(1), +z.toFixed(1), F.swing()]);
+        out.push([+x.toFixed(1), +z.toFixed(1), F.swing(), F.behindWall(x, z)]);
       }
     return out;
   });
+  const r = all.filter(([, , , hidden]) => !hidden);
+  const behind = all.filter(([, , , hidden]) => hidden);
+  assert.ok(behind.length > 5, `only ${behind.length} covered spots`);
+  assert.deepEqual(behind.filter(([, , hits]) => hits), [], "the swing hits through a wall");
   const east = r.filter(([x]) => x > 42).length;
   assert.ok(east > 4, `the forklift under the crane covers the east side: ${east} open spots`);
   const missed = r.filter(([, , hits]) => !hits);
@@ -254,7 +267,7 @@ async function beside(page, notes) {
 async function follows(page, notes) {
   const r = await page.evaluate(() => {
     const steps = {};
-    for (const [name, by] of [["towards", -1.1], ["away", 1.1], ["still", 0]]) {
+    for (const [name, by] of [["towards", -2.4], ["away", 2.4], ["still", 0]]) {
       const boss = F.fight();
       F.away(9);
       F.forget();
@@ -262,8 +275,8 @@ async function follows(page, notes) {
       F.until(() => boss.state === "sweep");
       F.quiet();
       const { x, z } = __G.player.pos;
-      for (let i = 1; i <= 15; i++) {
-        __G.player.pos.set(x - (0.87 * by * i) / 15, 0, z + (0.49 * by * i) / 15);
+      for (let i = 1; i <= 24; i++) {
+        __G.player.pos.set(x - (0.87 * by * i) / 24, 0, z + (0.49 * by * i) / 24);
         F.step();
       }
       F.until(() => boss.state === "idle");
@@ -272,7 +285,7 @@ async function follows(page, notes) {
     return steps;
   });
   assert.deepEqual(r, { towards: [45], away: [45], still: [45] }, "one step dodges the swing");
-  notes.push("a step of 1.1 m towards or away does not dodge the swing");
+  notes.push("running 2.4 m towards or away does not dodge the swing");
 }
 
 async function reaches(page, notes) {
@@ -362,7 +375,10 @@ async function hidden(page, notes) {
         F.run(0.2);
         player.health = 100;
       }
-      return { rings: F.at("telegraph").length, came: helper ? from - helper.pos.distanceTo(player.pos) : null };
+      const eye = F.V(player.pos.x, 1.62, player.pos.z);
+      const before = b.hp;
+      for (const { center } of b.hitParts()) __G.combat.playerShot(eye, center.clone().sub(eye).normalize(), { damage: 50 });
+      return { hurt: before - b.hp, open: b.hitParts().filter((p) => p.open).length, rings: F.at("telegraph").length, came: helper ? from - helper.pos.distanceTo(player.pos) : null };
     };
     out.inside = quiet(4, -8);
     out.away = quiet(-46, 5);
@@ -370,6 +386,7 @@ async function hidden(page, notes) {
     return out;
   });
   assert.deepEqual([r.inside.rings, r.away.rings], [0, 0], "it throws at a player out of reach");
+  assert.deepEqual([r.inside.hurt, r.inside.open, r.away.hurt, r.away.open], [0, 0, 0, 0], "it can be hurt from a place it cannot throw at");
   for (const one of [r.inside, r.away]) assert.ok(one.came > 8, `the helpers do not look for the player: ${JSON.stringify(r)}`);
   assert.ok(r.near > 5 && r.closed > 5, `it can be hurt from ${r.near} places in the hall, not from ${r.closed}`);
   assert.deepEqual(r.deep, [], "it can be hurt from a place in the hall that no throw reaches");
@@ -413,6 +430,47 @@ async function digs(page, notes) {
   notes.push(`it takes ${r.filter((one) => one.stack < 1.2).length} of ${r.length} containers from the stack and digs the others out`);
 }
 
+async function distance(page, notes) {
+  const r = await page.evaluate(() => {
+    const { physics, combat, enemies, hud } = __G;
+    const said = [];
+    const radio = hud.radio;
+    hud.radio = (text, ...rest) => (said.push(text), radio.call(hud, text, ...rest));
+    const shoot = (away) => {
+      const out = { places: 0, hurt: 0, rings: 0 };
+      for (let a = 0; a < 360 && out.places < 6; a += 3) {
+        const [x, z] = [38 + Math.sin((a * Math.PI) / 180) * away, 12 + Math.cos((a * Math.PI) / 180) * away];
+        if (!physics.nav.isWalkable(x, z) || SLFulmar.ROOMS.some((b) => Math.abs(b.x - x) < b.w / 2 && Math.abs(b.z - z) < b.d / 2)) continue;
+        const boss = F.fight();
+        F.stand(x, z);
+        F.run(0.5);
+        const eye = F.V(x, player().y + 1.62, z);
+        const found = enemies.nearestPart(boss, eye, 90);
+        if (!found) continue;
+        out.places++;
+        const before = boss.hp;
+        combat.playerShot(eye, found.point.clone().sub(eye).normalize(), { damage: 50, range: 300 });
+        out.hurt += boss.hp < before;
+      }
+      return out;
+    };
+    const player = () => __G.player.pos;
+    const out = { near: shoot(55), saidNear: said.length };
+    out.far = shoot(65);
+    out.said = said.slice();
+    hud.radio = radio;
+    enemies.clear();
+    return out;
+  });
+  assert.ok(r.near.places > 0 && r.far.places > 0, JSON.stringify(r));
+  assert.equal(r.near.hurt, r.near.places, `at 55 m: ${JSON.stringify(r.near)}`);
+  assert.equal(r.far.hurt, 0, `it is hurt from 65 m: ${JSON.stringify(r.far)}`);
+  assert.equal(r.saidNear, 0);
+  assert.equal(r.said.length, r.far.places, "one hint per fight");
+  assert.match(r.said[0], /too far/i);
+  notes.push(`it is hurt from ${r.near.places} places 55 m away and from none of ${r.far.places} at 65 m, where the radio says so`);
+}
+
 async function interrupted(page, notes) {
   const r = await page.evaluate(() => {
     const lose = (state) => {
@@ -435,9 +493,29 @@ async function interrupted(page, notes) {
       F.until(() => !F.named("heron-ring").visible);
       return { calm, flies, down: F.t - from, hits: F.hits.length };
     };
-    return { grab: lose("grab"), carry: lose("carry"), ring: lose("ring"), flight: lose("flight") };
+    const first = [];
+    for (const rail of [-5, -2.5, 0, 2.5, 5]) {
+      const boss = F.fight();
+      F.run(1);
+      boss.moveTo(rail);
+      F.stand(24, 20);
+      boss.wait.throw = 0;
+      F.until(() => boss.state === "grab");
+      F.quiet();
+      const box = F.onHook();
+      F.run(0.05);
+      const early = !box.visible;
+      F.lose(0);
+      F.until(() => box.visible, 6);
+      const at = box.children[0].getWorldPosition(F.V());
+      const landed = F.until(() => F.at("container_bang").length > 1, 8);
+      first.push({ rail, early, seen: box.visible || landed !== null, top: +(at.y + 2.59).toFixed(2), stack: +Math.hypot(at.x - 43, at.z - 1.5).toFixed(2) });
+    }
+    return { first, grab: lose("grab"), carry: lose("carry"), ring: lose("ring"), flight: lose("flight") };
   });
-  for (const [when, one] of Object.entries(r)) {
+  const { first, ...second } = r;
+  for (const one of first) assert.ok(one.early && one.seen && (one.top <= 0.3 || one.stack < 1.2), `the first joint lost during a grab: a container appears from nothing: ${JSON.stringify(first)}`);
+  for (const [when, one] of Object.entries(second)) {
     assert.deepEqual(one.calm, [false, false, false, "idle", true], `a joint lost during ${when} leaves something`);
     assert.ok(near(one.flies, 0.7, 0.05) && near(one.down, 1.6, 0.05), `the next throw after ${when}: ${JSON.stringify(one)}`);
   }
@@ -832,11 +910,23 @@ async function frames(page, notes) {
     const boss = F.fight();
     const lists = [boss.hitParts(), boss.hitParts()];
     const same = lists[0] === lists[1] && lists[0].every((p, i) => p === lists[1][i] && p.center === lists[1][i].center);
+    F.stand(4, -8);
+    F.run(0.5);
+    const shut = [boss.hitParts(), boss.hitParts()];
+    const closed = shut[0] === shut[1] && shut[0].length === 3 && shut[0].every((p, i) => !p.open && p.center === lists[0][i].center && p.part === lists[0][i].part);
+    F.stand(29.7, 16.7);
+    F.run(0.5);
+    F.lose(0);
+    F.stand(4, -8);
+    F.run(0.5);
+    const left = [boss.hitParts().map((p) => p.part).join(), boss.hitParts() === shut[0]];
     const lights = [];
     boss.group.parent.traverse((o) => o.isLight && lights.push(o));
-    return { same, lights: lights.length };
+    return { same, closed, left, lights: lights.length };
   });
   assert.equal(r.same, true, "hitParts() makes new objects");
+  assert.equal(r.closed, true, "hitParts() makes new objects while closed");
+  assert.deepEqual(r.left, ["joint1,core", true]);
   assert.equal(r.lights, 0);
   notes.push("hitParts() reuses its objects; no lights");
 }
@@ -875,8 +965,15 @@ async function lastThrow(page, notes) {
     const start = F.t;
     out.ringAfter = F.until(ring);
     out.ringAt = F.named("heron-ring").position.distanceTo(F.V(spot.x, 0, spot.z));
-    F.until(flying);
+    const held = F.named("heron-thrown");
+    let up = null;
+    F.until(() => {
+      if (up === null && F.onHook().visible && boss.hookAt.y > 9) up = F.t;
+      return flying();
+    });
     out.lifted = F.t - start;
+    out.ringUp = up === null ? 0 : F.t - up;
+
     const flown = F.t;
     let before = null;
     F.until(() => {
@@ -900,6 +997,24 @@ async function lastThrow(page, notes) {
     climb.set(false);
     enemies.clear();
     out.clean = F.left();
+
+    out.digs = [-5, 0, 5].map((rail) => {
+      climb.set(false);
+      const last = ending();
+      last.moveTo(rail);
+      F.stand(24, 20);
+      finish();
+      let since = null;
+      F.until(() => {
+        if (since === null && F.onHook().visible && last.hookAt.y > 9) since = F.t;
+        return flying();
+      });
+      const from = +F.named("heron-thrown").getWorldPosition(F.V()).y.toFixed(1);
+      const one = { rail, from, up: since === null ? 0 : +(F.t - since).toFixed(2) };
+      F.until(() => climb.object.visible);
+      F.run(5);
+      return one;
+    });
 
     ending();
     F.stand(24, 20);
@@ -949,7 +1064,8 @@ async function lastThrow(page, notes) {
     return out;
   });
   assert.deepEqual([r.killedAtOnce, r.again, r.hp, r.aliveAtFirst, r.parts], [false, false, 0, true, 0], "it does not live until its last throw");
-  assert.ok(near(r.lifted, 1.6, 0.05) && near(r.flight, 1.2, 0.05), `ring ${r.lifted} s, flight ${r.flight} s`);
+  assert.ok(r.ringUp >= 1.5 && r.lifted < 6 && near(r.flight, 1.2, 0.05), `ring ${r.lifted} s, ${r.ringUp} s of it with the arm up, flight ${r.flight} s`);
+  assert.ok(r.digs.every((d) => d.from > 5 && d.up >= 1.5), `the container leaves before the arm lifts it: ${JSON.stringify(r.digs)}`);
   assert.ok(r.ringAfter < 0.1 && r.ringAt < 0.2, `the ring is ${r.ringAt} m off after ${r.ringAfter} s`);
   assert.ok(r.off < 0.6 && r.turned < 0.08, `one frame before the impact the container is ${r.off} m and ${r.turned} rad beside its place`);
   assert.deepEqual([r.aliveInFlight, r.aliveAfter, r.open], [true, false, true], "it dies before the impact or the way stays closed");
@@ -973,7 +1089,7 @@ async function lastThrow(page, notes) {
   }).then(() => page.evaluate(fulmar.climbRoute));
   assert.deepEqual([climbed.onContainer, climbed.onStairs, climbed.onTop, climbed.end], [true, true, true, 9], `no climb after the throw: ${JSON.stringify(climbed)}`);
   await page.evaluate(() => __G.level.climb.set(false));
-  notes.push(`last throw: ring ${r.lifted.toFixed(2)} s, flight ${r.flight.toFixed(2)} s, then the climb to 9 m works; it waits for a player ${r.nearBy.toFixed(1)} m away`);
+  notes.push(`last throw: ${r.lifted.toFixed(1)} s from the last hit, ${r.ringUp.toFixed(2)} s of it with the arm up, flight ${r.flight.toFixed(2)} s, then the climb to 9 m works; it waits for a player ${r.nearBy.toFixed(1)} m away`);
 }
 
 async function closes(page, notes) {
@@ -1042,7 +1158,7 @@ module.exports = {
     });
     await page.evaluate(parts.helpers);
     await page.evaluate(helpers);
-    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, interrupted, stuckThings, thrown, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, leaves, closes]) await part(page, notes);
+    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, distance, interrupted, stuckThings, thrown, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, leaves, closes]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

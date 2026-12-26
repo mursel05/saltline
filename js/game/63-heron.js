@@ -6,14 +6,14 @@ const SLHeron = (() => {
     railSpeed: 1.4,
     reach: { min: SLHeronModel.REACH.min, perJoint: 4 },
     sweep: { reach: 14, back: 1.1, turn: 1.2, arc: 1.1, slower: 0.25, damage: 45, every: [6, 8], width: 1.25, height: 2.4, low: 0.8, arm: 3, follow: 1.7, push: 6.5 },
-    throw: { grab: 1.1, carry: 0.7, ring: 1.6, release: 0.7, radius: 3.2, damage: 60, every: [5, 7], everyOpen: [3.5, 5], range: 60, memory: 0.6, outside: 0.9, tell: 3, text: "Control: your rounds just glance off from in there. Get to the door." },
+    throw: { grab: 1.1, carry: 0.7, ring: 1.6, release: 0.7, radius: 3.2, damage: 60, every: [5, 7], everyOpen: [3.5, 5], range: 60, memory: 0.6, outside: 0.9, tell: 3, text: "Control: your rounds just glance off from in there. Get to the door.", far: "Control: you are too far out. Your rounds do nothing from there. Get closer." },
     call: { type: "stevedore", until: "hound", count: 2, every: 22, after: 2, maxAlive: 4, seek: 2, door: [[28.4, -2.4], [28.4, 0.4]] },
     stun: { pause: 0.8, immune: 4 },
     sink: { down: 1.6, open: 0.8 },
     cover: 1.2,
     hit: { joint: [1.05, 0.95], shell: 1.5, core: 0.95 },
     wreck: 4,
-    last: { ring: 1.6, flight: 1.2, clear: 4, tell: 3, rise: 6, lift: 12, beside: 0.5, text: "Control: it has one throw left, and you are standing where it lands. Get away from the cliff." },
+    last: { ring: 1.6, flight: 1.2, clear: 4, tell: 3, rise: 6, lift: 12, up: 11, beside: 0.5, text: "Control: it has one throw left, and you are standing where it lands. Get away from the cliff." },
   };
   const STACK = [43, 1.5];
   const HIP_Z = 1.9;
@@ -87,6 +87,7 @@ const SLHeron = (() => {
     const joints = SPEC.hit.joint.map((radius, i) => ({ part: `joint${i}`, center: V(), radius, open: true, hp: jointHp, i }));
     const core = { part: "core", center: V(), radius: SPEC.hit.shell, open: false };
     const parts = [...joints, core];
+    const shut = parts.map(({ part, center, radius }) => ({ part, center, radius, open: false }));
     const stumps = [];
     const wait = { sweep: 3, throw: 4.5, call: SPEC.call.every };
     const hookAt = V();
@@ -111,6 +112,8 @@ const SLHeron = (() => {
     let look = 0;
     let seek = 0;
     let deep = false;
+    let tooFar = false;
+    let toldFar = false;
     let glance = 0;
     let smoke = 0;
     let wreck = 0;
@@ -204,6 +207,15 @@ const SLHeron = (() => {
       return spot.set(eye.x + dx * out, p.y, eye.z + dz * out);
     }
 
+    const isClosed = () => deep || tooFar;
+
+    function onImpact({ box, enemy, part }) {
+      if (box && box.moves && boxes.includes(box)) fx.eraseDecals(box);
+      if (!tooFar || toldFar || last || enemy !== b || part !== "shield") return;
+      toldFar = true;
+      n.hud && n.hud.radio && n.hud.radio(SPEC.throw.far, 4);
+    }
+
     function watch(dt) {
       seen.age += dt;
       look -= dt;
@@ -211,6 +223,7 @@ const SLHeron = (() => {
       look = 0.2;
       const at = throwAt();
       const p = n.player.pos;
+      tooFar = !roomOf(p) && !at;
       deep = !!roomOf(p) && !(at && Math.hypot(at.x - p.x, at.z - p.z) <= SPEC.throw.radius);
       if (deep && at && !last && glance >= 0 && (glance += 0.2) >= SPEC.throw.tell) {
         glance = -1;
@@ -223,7 +236,7 @@ const SLHeron = (() => {
 
     function sendLooking(dt) {
       seek -= dt;
-      if (seek > 0 || (!deep && seen.age < SPEC.throw.memory) || !n.player.alive) return;
+      if (seek > 0 || (!isClosed() && seen.age < SPEC.throw.memory) || !n.player.alive) return;
       seek = SPEC.call.seek;
       for (const { enemy, id } of called) {
         if (!enemy.alive || enemy.id !== id || enemy.mode === "engage") continue;
@@ -398,7 +411,11 @@ const SLHeron = (() => {
     }
 
     function startThrow() {
-      if (!findSource()) return void (wait.throw = DIG.again);
+      if (!findSource()) {
+        wait.throw = DIG.again;
+        if (b.state === "grab") enter("idle");
+        return;
+      }
       wait.throw = between(core.open ? SPEC.throw.everyOpen : SPEC.throw.every);
       enter("grab");
     }
@@ -527,7 +544,7 @@ const SLHeron = (() => {
       fitBoxes();
       if (pose.open < 1) return;
       core.open = true;
-      core.radius = SPEC.hit.core;
+      core.radius = shut.at(-1).radius = SPEC.hit.core;
       enter("idle");
     }
 
@@ -596,7 +613,7 @@ const SLHeron = (() => {
       thrown.rotation.set(0, 0, 0);
       cancelFlight();
       coming = 0;
-      parts.length = 0;
+      parts.length = shut.length = 0;
       model.container.children[0].visible = false;
       model.container.add(thrown);
       if (!findSource(true)) source.turn = arm.turn;
@@ -679,9 +696,9 @@ const SLHeron = (() => {
         return;
       }
       glow.opacity = 0.45 + 0.55 * Math.abs(Math.sin(b.t * 9));
-      if (waitForRoom(dt)) return;
+      if (waitForRoom(dt) || !pose.held || arm.lift < SPEC.last.up) return;
       last.ring += dt;
-      if (last.ring >= SPEC.last.ring - 1e-6 && pose.held) letGo();
+      if (last.ring >= SPEC.last.ring - 1e-6) letGo();
     }
 
     const canOpenTheWay = () => spec.lastThrow !== false && !!n.level.climb && !n.level.climb.object.visible;
@@ -696,21 +713,23 @@ const SLHeron = (() => {
     function loseJoint(joint) {
       const { center, i } = joint;
       joint.hp = 0;
-      parts.splice(parts.indexOf(joint), 1);
+      const at = parts.indexOf(joint);
+      parts.splice(at, 1);
+      shut.splice(at, 1);
       stumps.push(joint);
       model.loseJoint(i);
       for (const spread of [[0, 1, 0], [1, 0.2, 0], [-1, 0.2, 0], [0, 0.2, 1]]) fx.sparks(center, spot.set(...spread), 40);
       fx.smoke(center, { size: 3.2, life: 2.4, color: 0x141416, rise: 1, count: 8, alpha: 0.8 });
       fx.debris(center, { count: 18, color: 0xa3120c, size: 0.2, speed: 8, spread: 2 });
       kit.play("explosion", center, 1);
-      if (stumps.length < joints.length) return;
+      if (stumps.length < joints.length) return void (b.state === "grab" && !pose.held && startThrow());
       flight.released ? (pose.held = false) : cancelFlight();
       kit.play("container_bang", b.pos, 1.5, 0.5);
       enter("sink");
     }
 
     function damage(amount, point, dir, name) {
-      if (!b.alive || last) return false;
+      if (!b.alive || last || isClosed()) return false;
       const part = parts.find((p) => p.part === name) || parts[0];
       if (!part.open) return false;
       if (part === core) b.hp = Math.max(0, b.hp - amount);
@@ -730,7 +749,7 @@ const SLHeron = (() => {
       return true;
     }
 
-    const forget = n.events.on("impact", ({ box }) => box && box.moves && boxes.includes(box) && fx.eraseDecals(box));
+    const forget = n.events.on("impact", onImpact);
 
     b.stateT = -1.5;
     Object.assign(b, {
@@ -743,7 +762,7 @@ const SLHeron = (() => {
       moveTo,
       sinkTo,
       damage,
-      hitParts: () => (deep ? parts.map((p) => ({ ...p, open: false })) : parts),
+      hitParts: () => (isClosed() ? shut : parts),
       stun() {
         if (immune > 0) return false;
         hold = SPEC.stun.pause;
