@@ -1016,7 +1016,7 @@ var n_ = 2,
   i_ = 1;
 const SKY_LIGHT = { color: 0x9fb4c8, ground: 0x5a4c3c, intensity: 4.2 };
 const ROOM_LIGHT = { color: 0xc9b498, ground: 0x6a5a48, intensity: 3.1 };
-const FIXED_SHADOWS = ["level", "backdrop", "explosives"];
+const FIXED_SHADOWS = ["level", "backdrop", "explosives", "quay"];
 async function ov(n) {
   let e = n.params || {},
     t = document.getElementById("view"),
@@ -1501,14 +1501,18 @@ async function ov(n) {
         }
       },
       async onLevelReady() {
-        ready.clear();
         SLLowLook.lightRoom(n.level);
         SLLevelCells.build(n.level, i);
         SLDepthFirst.mark(n.level, r);
+        await this.warmAgain();
+      },
+      async warmAgain() {
+        ready.clear();
         wantsLow() || (await prepareLook(!0));
         await prepareLook(wantsLow());
         (i.setRenderTarget(null), S.restart());
       },
+      adaptAtOnce: () => E && E.adaptAtOnce(),
       setQuality(G, auto = !1) {
         n.quality = G;
         auto || S.restart(2);

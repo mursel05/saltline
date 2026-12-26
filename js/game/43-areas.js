@@ -35,13 +35,27 @@ const SLAreas = (() => {
     }
   }
 
-  async function swap(id) {
+  async function dress(scene) {
+    bootCover(!0);
+    try {
+      await fa(areas.get(current).label, 0.4);
+      SLScenes.stage(scene);
+      await fa(areas.get(current).label, 0.7);
+      await n.render.warmAgain();
+      return !0;
+    } finally {
+      bootCover(!1);
+    }
+  }
+
+  async function swap(id, scene) {
     const previous = current;
     const { label } = areas.get(id);
     bootCover(!0);
     try {
       await fa(label, 0.1);
       n.game.clearField();
+      SLScenes.unstage();
       n.explosives.dispose();
       disposeLevel(n.level);
       let ok = !0;
@@ -52,6 +66,7 @@ const SLAreas = (() => {
         ok = !1;
         await build(previous);
       }
+      ok && SLScenes.stage(scene);
       await fa(label, 0.7);
       await n.render.onLevelReady();
       n.game.areaChanged();
@@ -61,10 +76,17 @@ const SLAreas = (() => {
     }
   }
 
-  function ensure(id) {
-    if (pending) return pending.id === id ? pending.done : pending.done.then(() => ensure(id));
-    if (id === current) return Promise.resolve(!0);
-    pending = { id, done: swap(id).finally(() => (pending = null)) };
+  function isReady(id, scene = null) {
+    if (pending || id !== current) return !1;
+    SLScenes.isStaged(scene) || SLScenes.unstage();
+    return SLScenes.isStaged(scene);
+  }
+
+  function ensure(id, scene = null) {
+    if (pending) return pending.id === id && pending.scene === scene ? pending.done : pending.done.then(() => ensure(id, scene));
+    if (isReady(id, scene)) return Promise.resolve(!0);
+    const work = id === current ? dress(scene) : swap(id, scene);
+    pending = { id, scene, done: work.finally(() => (pending = null)) };
     return pending.done;
   }
 
@@ -76,6 +98,7 @@ const SLAreas = (() => {
     get: (id) => areas.get(id),
     exit: (id = current) => areas.get(id).exit,
     ensure,
+    isReady,
     dispose,
     get current() {
       return current;

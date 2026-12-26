@@ -1651,7 +1651,7 @@ async function f1(n) {
     h.add(j, O);
   }
   let Z = { pos: new K(), size: 1 };
-  function Q(j, O = 1) {
+  function Q(j, O = 1, { silent = !1 } = {}) {
     let q = Math.max(0.4, Math.min(O, 4)),
       ue = j.x,
       de = j.y,
@@ -1814,7 +1814,7 @@ async function f1(n) {
       R(jo, Ri, Math.round(13 + 6 * q), 4, 13 * se, 0.04, 0.13, 0.025, 0.08, 0.04, 0.13, 0.07, 0.066, 0.062, 1.1, fe),
       Z.pos.copy(j),
       (Z.size = O),
-      n.events.emit("explosion", Z));
+      silent || n.events.emit("explosion", Z));
   }
   let W = [];
   for (let j = 0; j < 24; j++) {

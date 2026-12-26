@@ -96,7 +96,19 @@ const SLFulmarWorks = (() => {
         t.cyl("wood_dark", 0.2, 5.4, x, -2.35, z, { seg: 10 });
         t.cyl("rope", 0.23, 0.14, x, 0.2, z, { seg: 10 });
       }
+    mooredBoat(t);
+  }
+
+  function mooredBoat(t) {
+    const before = new Set(t.staticRoot.children);
     boat(t);
+    const own = new t.THREE.Group();
+    for (const o of t.staticRoot.children.filter((o) => !before.has(o))) own.add(o);
+    own.updateMatrixWorld(true);
+    const moored = SLWeld.weld(t.THREE, ig(own));
+    moored.name = "moored-boat";
+    moored.userData.noMerge = true;
+    t.staticRoot.add(moored);
   }
 
   function boat(t) {
@@ -559,8 +571,8 @@ const SLFulmarWorks = (() => {
     });
   }
 
-  function switchOf(lights) {
-    const full = switched.map((material) => ({ material, color: material.color.clone(), emissive: material.emissive?.clone() }));
+  function switchOf(name, lights = []) {
+    const full = switched.filter((material) => material.name === name).map((material) => ({ material, color: material.color.clone(), emissive: material.emissive?.clone() }));
     const powers = lights.map((lamp) => lamp.intensity);
     return (on) => {
       const share = on ? 1 : 0;
@@ -569,6 +581,20 @@ const SLFulmarWorks = (() => {
         emissive && material.emissive.copy(emissive).multiplyScalar(share);
       }
       lights.forEach((lamp, i) => (lamp.intensity = powers[i] * share));
+    };
+  }
+
+  function mastSwitch() {
+    const turn = switchOf("mast-light");
+    let share = 1;
+    return {
+      set(next) {
+        next === share || turn(next);
+        share = next;
+      },
+      get share() {
+        return share;
+      },
     };
   }
 
@@ -585,7 +611,8 @@ const SLFulmarWorks = (() => {
       box: volume(hallRoom, hallRoom.h + HALL_RIDGE),
       shelters: [...roomsOf("hut"), ...roomsOf("generator")].map((room) => volume(room, room.h)),
       lights,
-      power: switchOf(lights),
+      mast: mastSwitch(),
+      power: switchOf("hall-lamps", lights),
       materials: switched,
     };
   }

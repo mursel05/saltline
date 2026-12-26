@@ -114,8 +114,10 @@
     const level = {
       root,
       climb,
+      mast: works.mast,
       power(on) {
         works.power(on);
+        works.mast.set(on ? 1 : 0);
         SLLowLook.lightRoom(level);
       },
       playerStart: { pos: at(START.x, 0, START.z), yaw: -Math.PI / 2 },

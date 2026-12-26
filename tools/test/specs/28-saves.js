@@ -177,7 +177,7 @@ module.exports = {
         return line.hidden ? "" : line.textContent;
       }, ids);
     assert.equal(await endingAfter(NEW.filter((id) => !["bad-cargo", "dead-drift"].includes(id))), "", "the campaign is called complete with two operations left");
-    assert.equal(await endingAfter(NEW), "Campaign complete. The mast is dark, and the Harbormaster is off.");
+    assert.equal(await endingAfter(NEW), "Campaign complete. The Harbormaster is off.");
 
     await page.evaluate(() => {
       const gun = (id, unlockAfter) => {

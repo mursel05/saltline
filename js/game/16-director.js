@@ -367,9 +367,9 @@ function pT(n) {
   }
   function launch(options = {}) {
     if (loading) return loading;
-    const area = modeOf(options) === "holdout" ? SLCampaign.holdoutArea : SLCampaign.operation().area;
-    if (area === SLAreas.current && !SLAreas.busy) return G(options);
-    loading = SLAreas.ensure(area)
+    const { area, scene } = modeOf(options) === "holdout" ? { area: SLCampaign.holdoutArea } : SLCampaign.operation();
+    if (SLAreas.isReady(area, scene)) return G(options);
+    loading = SLAreas.ensure(area, scene)
       .then((ready) => (ready ? G(options) : stayOnTitle(area)), yT)
       .finally(() => (loading = null));
     return loading;

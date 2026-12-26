@@ -8,6 +8,8 @@ const LINES = [
   "There are other ports. They are louder than you think.",
 ];
 const DARK = { rain: 0, exposure: 0.62, saturation: 0.8, sun: 0.25, tint: [0.72, 0.84, 1.15] };
+const ENDING = "Campaign complete. The Harbormaster is off.";
+const CREW = ["Mara", "Ilya", "Edda", "Noor"];
 const viewport = { width: 480, height: 270 };
 
 const helpers = () => {
@@ -131,6 +133,14 @@ async function entry(page, notes) {
       SLCampaign.complete(300, "Clean");
       return document.querySelector(".sl-unlocks").textContent;
     };
+    const home = (done) => {
+      SLCampaign.state.cleared = done;
+      SLCampaign.home();
+      SLCampaign.render();
+      return document.querySelector(".sl-home-hint").textContent;
+    };
+    out.home17 = home([...before]);
+    out.home18 = home([...before, id]);
     out.after17 = ending([...before], "assembly-line");
     out.after18 = ending([...before, id], id);
     SLCampaign.state.cleared = cleared;
@@ -141,7 +151,9 @@ async function entry(page, notes) {
   assert.doesNotMatch(card.detail, /Mastiff|fuses|ship/i, "the card talks about another boss or the ship");
   assert.deepEqual(card.pins, [[38, 12], [-60.4, 5]], "the pins of the operation");
   assert.doesNotMatch(card.after17, /campaign complete/i);
-  assert.match(card.after18, /^Campaign complete\./);
+  assert.equal(card.after18, ENDING);
+  assert.equal(card.home18, ENDING, "the home screen after all operations");
+  assert.doesNotMatch(card.home17, /campaign complete/i);
   notes.push("operation 18 opens after 17, with its own card and pins; the campaign is complete after 18 only");
 }
 
@@ -313,7 +325,7 @@ async function countdown(page, notes) {
   assert.deepEqual(r.skipped, [0, 0], "a spot next to a barrel is used");
   assert.deepEqual([r.failed.state, r.failed.reason], ["dead", wanted.failText]);
   assert.ok(Math.abs(r.failed.secs - 45) < 0.4, `it fails after ${r.failed.secs} s`);
-  assert.ok(["complete", "scene"].includes(r.won.state), `reaching the jetty: ${JSON.stringify(r.won)}`);
+  assert.equal(r.won.state, "scene", `reaching the jetty: ${JSON.stringify(r.won)}`);
   notes.push(`it fails after 45 s with its own text, the jetty wins, ${r.blasts.length} explosions in 30 s around the generator house and the hall`);
 }
 
@@ -467,7 +479,335 @@ async function shipAsBefore(page, notes) {
   notes.push("the ship's escape has the same texts, hold, lean and explosions as before");
 }
 
-const parts = [entry, bossFirst, holds, countdown, leaving, wayBack, shipAsBefore];
+async function installEnding(page) {
+  await page.evaluate(() => {
+    const G = __G;
+    const round = (v) => +v.toFixed(4);
+    const names = (o) => o.children.map((c) => [c.name || c.type, c.visible]);
+    window.E = {
+      look() {
+        const { camera, render, level, backdrop, ground, explosives } = G;
+        const boat = backdrop.boat;
+        const set = G.scene.getObjectByName("quay");
+        return {
+          fov: camera.fov,
+          exposure: render.exposure,
+          tint: render.post.tint.slice(),
+          saturation: +render.post.saturation.toFixed(1),
+          sun: round(render.sun.intensity),
+          land: ground.rain.material.uniforms.uLand.value.toArray(),
+          isle: ground.rain.material.uniforms.uIsle.value.toArray(),
+          shown: [level.root.visible, explosives.root.visible, backdrop.root.visible, ...names(backdrop.root).map(([, on]) => on)],
+          moored: level.root.getObjectByName("moored-boat")?.visible,
+          boat: [boat.position.x, boat.position.z, ...boat.rotation.toArray().slice(0, 3)].map(round),
+          ropes: boat.getObjectByName("mooring").visible,
+          set: set?.visible ?? null,
+          people: set ? CREW_OF(set).map((o) => [...o.position.toArray(), o.rotation.y].map(round)) : null,
+          island: SLIsland.amount,
+          caption: document.querySelector(".sl-scene-text")?.textContent || "",
+          fogged: G.scene.children.filter((o) => o.isLight).map((o) => [o.name || o.type, o.visible]),
+        };
+      },
+      async toJetty() {
+        await L.toEscape();
+        L.light();
+        const before = E.look();
+        const { x, z } = G.level.extraction.pos;
+        T.place(x + 1, 0.6, z);
+        T.god();
+        blown.length = 0;
+        E.bangs = L.blasts.length;
+        for (let i = 0; i < 20 && G.game.state === "playing"; i++) T.sim(1, 0.02);
+        return before;
+      },
+      at(time) {
+        const steps = Math.round((time - E.time) / 0.05);
+        T.sim(steps);
+        E.time += steps * 0.05;
+      },
+      time: 0,
+      bangs: 0,
+    };
+    const blown = L.blown;
+    window.CREW_OF = (set) => ["Mara", "Ilya", "Edda", "Noor"].map((name) => set.getObjectByName(name));
+  });
+}
+
+async function ending(page, notes) {
+  await installEnding(page);
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const out = {};
+    const V = G.THREE.Vector3;
+    const states = [];
+    G.events.on("game:state", ({ state }) => states.push(state));
+    const before = await E.toJetty();
+    out.start = G.game.state;
+    out.scene = SLScenes.active;
+    const set = G.scene.getObjectByName("quay");
+    out.hidden = before.set;
+    let triangles = 0;
+    let lights = 0;
+    set.traverse((o) => {
+      if (o.isLight) lights++;
+      if (o.isMesh) triangles += ((o.geometry.index || o.geometry.attributes.position).count / 3) * (o.count ?? 1);
+    });
+    out.triangles = triangles;
+    out.lights = lights;
+    E.time = 0;
+    const mast = [];
+    const spot = new V(21.5, 29, -31);
+    const house = new V(1, 3, 24);
+    const inView = (at) => {
+      G.camera.updateMatrixWorld();
+      const p = at.clone().project(G.camera);
+      return Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1;
+    };
+    out.sees = [];
+    const explosions = [];
+    const { explosion } = G.fx;
+    G.fx.explosion = (at, size, ...rest) => (explosions.push([E.time, at.distanceTo(house)]), explosion.call(G.fx, at, size, ...rest));
+    for (let i = 0; i < 86; i++) {
+      E.at(E.time + 0.05);
+      mast.push([E.time, L.power()["mast-light"]]);
+      i % 20 === 10 && out.sees.push(inView(spot) && inView(house));
+    }
+    G.fx.explosion = explosion;
+    out.explosions = explosions;
+    out.mast = mast;
+    out.hall = L.power()["hall-lamps"];
+    out.dark = [before.exposure, G.render.exposure];
+    out.moored = E.look().moored;
+    E.at(4.85);
+    out.black = { fade: G.render.post.fade, text: document.querySelector(".sl-scene-text").textContent, shown: document.querySelector(".sl-scene-text").getClientRects().length };
+    E.at(5.9);
+    out.day = { ...E.look(), fade: G.render.post.fade };
+    out.met = {};
+    const at = new V();
+    while (E.time < 11.05) {
+      E.at(E.time + 0.1);
+      for (const [i, one] of CREW_OF(set).entries()) {
+        const face = one.getObjectByName("face").getWorldPosition(at).clone();
+        const towards = one.getObjectByName("face").getWorldDirection(new V());
+        const facing = towards.dot(G.camera.position.clone().sub(face).normalize());
+        inView(face) && facing > 0.3 && face.distanceTo(G.camera.position) < 6 && (out.met[i] ??= +E.time.toFixed(1));
+      }
+    }
+    const far = set.getObjectByName("far-boat");
+    out.far = [];
+    for (const time of [11.8, 12.4, 13]) {
+      E.at(time);
+      far.getWorldPosition(at);
+      out.far.push([inView(at), +at.distanceTo(G.camera.position).toFixed(0), CREW_OF(set).some((one) => inView(one.getObjectByName("face").getWorldPosition(new V())))]);
+    }
+    out.glow = 0;
+    far.traverse((o) => {
+      if (o.isLight) out.glow++;
+      if (o.isMesh) out.glow += Math.max(...(o.material.emissive ? o.material.emissive.toArray() : [0]), o.material.isMeshBasicMaterial ? Math.max(...o.material.color.toArray()) - 0.1 : 0) > 0 ? 1 : 0;
+    });
+    E.at(13.9);
+    out.lateFade = G.render.post.fade;
+    out.still = G.game.state;
+    E.at(14.1);
+    out.after = G.game.state;
+    out.states = states.slice();
+    out.restored = E.look();
+    out.before = before;
+    out.blown = L.blown.length;
+    out.events = L.blasts.length - E.bangs;
+    T.sim(80);
+    out.screen = T.screen();
+    out.said = L.said.slice();
+    return out;
+  });
+  assert.deepEqual([r.start, r.scene, r.hidden], ["scene", ID, false], "the scene after the escape");
+  assert.ok(r.triangles > 2000 && r.triangles <= 60000, `the quay set has ${r.triangles} triangles`);
+  assert.equal(r.lights, 0, "a light in the set");
+  assert.deepEqual(r.sees, Array(r.sees.length).fill(true), "the mast light or the generator house is out of the picture");
+  const first = Math.min(...r.explosions.map(([time]) => time));
+  assert.ok(first > 0.8 && first < 3 && r.explosions.every(([, off]) => off < 7), JSON.stringify(r.explosions));
+  const lit = r.mast.filter(([time, on]) => time < first && on > 0);
+  const out = r.mast.filter(([time, on]) => time < first && on === 0);
+  assert.ok(lit.length > 5 && out.length > 3, `the mast light does not flicker: ${lit.length} on, ${out.length} off`);
+  assert.deepEqual(r.mast.filter(([time, on]) => time > first + 1 && on > 0), [], "the mast light comes back");
+  assert.equal(r.hall, 0, "the hall lamps are on");
+  assert.ok(r.dark[1] < r.dark[0] * 0.75, "the island does not go dark");
+  assert.equal(r.moored, false, "the boat is still at the jetty");
+  assert.deepEqual(r.black, { fade: 1, text: "05:42", shown: 1 });
+  assert.equal(r.day.caption, "");
+  assert.ok(r.day.fade < 0.2 && r.day.exposure > r.before.exposure && r.day.set === true, JSON.stringify(r.day));
+  assert.deepEqual([r.day.shown[0], r.day.isle[0]], [false, 0], "the island is still there at the port");
+  const met = Object.values(r.met);
+  assert.deepEqual(Object.keys(r.met), ["0", "1", "2", "3"], `faces seen: ${JSON.stringify(r.met)}`);
+  assert.deepEqual(met, [...met].sort((a, b) => a - b), "the order on the quay");
+  assert.ok(r.far.every(([seen, away, people]) => seen && away > 100 && !people), `the other boat: ${JSON.stringify(r.far)}`);
+  assert.equal(r.glow, 0, "the other boat shows a light");
+  assert.ok(r.lateFade > 0.85);
+  assert.deepEqual([r.still, r.after, r.states.slice(-2)], ["scene", "complete", ["scene", "complete"]]);
+  assert.deepEqual(r.restored, r.before, "after the whole scene");
+  assert.deepEqual([r.blown, r.events], [0, 0], "the scene sets off barrels or sends an explosion event");
+  assert.equal(r.screen, "complete");
+  notes.push(`the ending: ${r.triangles} triangles, faces at ${met.join(", ")} s, the other boat ${r.far[0][1]} m away without a light`);
+}
+
+async function endingSkipped(page, notes) {
+  const small = page.viewportSize();
+  const skipped = [];
+  for (const time of [0.2, 5, 9, 13.9, "resized"]) {
+    const before = await page.evaluate(async (time) => {
+      const look = await E.toJetty();
+      E.time = 0;
+      E.at(time === "resized" ? 7 : time);
+      return look;
+    }, time);
+    if (time === "resized") {
+      await page.setViewportSize({ width: 620, height: 270 });
+      await page.waitForFunction(() => Math.abs(__G.camera.aspect - 620 / 270) < 0.02);
+      await page.evaluate(() => T.sim(10));
+    }
+    await page.keyboard.press("Space");
+    const after = await page.evaluate(() => {
+      const state = __G.game.state;
+      const look = E.look();
+      const shown = document.querySelector(".sl-scene").hidden;
+      T.sim(80);
+      return { state, look, shown, screen: T.screen(), power: L.power() };
+    });
+    assert.deepEqual([after.state, after.shown, after.screen], ["complete", true, "complete"], `skipping at ${time}`);
+    assert.deepEqual(after.look, before, `skipped at ${time}`);
+    assert.equal(after.power["mast-light"], 0, "the mast light is on in the results");
+    skipped.push(time);
+  }
+  await page.setViewportSize(small);
+  await page.waitForFunction(() => Math.abs(__G.camera.aspect - 480 / 270) < 0.02);
+
+  const died = await page.evaluate(async () => {
+    await L.toEscape();
+    L.light();
+    __G.player.invulnerable = false;
+    __G.player.damage(1e4, null, "fail");
+    const seen = new Set();
+    for (let i = 0; i < 120; i++) {
+      T.sim(1);
+      seen.add(SLScenes.active);
+    }
+    return [T.screen(), ...seen];
+  });
+  assert.deepEqual(died, ["dead", null], "dying plays the scene");
+  notes.push(`skipped at ${skipped.join(", ")}: everything is back; dying plays no scene`);
+}
+
+async function endingLeavesNothing(page, notes) {
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const run = async (id) => {
+      await T.start(id, { quiet: true });
+      T.finishIntro();
+      const { fogged, ...look } = E.look();
+      const root = G.level.root;
+      let meshes = 0;
+      for (const part of G.scene.children) ["enemies", "variants"].includes(part.name) || part.traverse((o) => o.isMesh && meshes++);
+      return { ...look, fogged, people: null, area: SLAreas.current, root: root.visible, meshes, power: L.power() };
+    };
+    const out = { island: [], yard: [], ship: [] };
+    out.yard.push(await run("first-light"));
+    out.ship.push(await run("quiet-boarding"));
+    out.island.push(await run("assembly-line"));
+    await E.toJetty();
+    out.built = E.look().set;
+    E.time = 0;
+    E.at(9);
+    SLScenes.skip();
+    out.island.push(await run("assembly-line"));
+    await E.toJetty();
+    E.time = 0;
+    E.at(7);
+    out.freed = 0;
+    for (const name of ["Mara", "Ilya", "Edda", "Noor"])
+      G.scene.getObjectByName("quay").getObjectByName(name).getObjectByName("face").material.map.addEventListener("dispose", () => out.freed++);
+    out.yard.push(await run("first-light"));
+    out.ship.push(await run("quiet-boarding"));
+    await E.toJetty();
+    E.time = 0;
+    E.at(3);
+    out.again = await run("last-signal");
+    return out;
+  });
+  assert.equal(r.built, false, "the quay set is not hidden before the scene");
+  for (const area of ["yard", "ship", "island"]) {
+    assert.equal(r[area][0].set, null, `the quay set exists in another operation (${area})`);
+    assert.deepEqual(r[area][1], r[area][0], `the ${area} after the ending`);
+  }
+  assert.equal(r.freed, 4, "the face textures of the quay set stay in memory");
+  assert.equal(r.again.set, false);
+  assert.ok(r.again.power["mast-light"] > 0 && r.again.power["hall-lamps"] > 0, "the power is off in the next run");
+  notes.push("the yard, the ship and the island look the same before and after the ending, and the set exists in operation 18 only");
+}
+
+async function crew(page, notes) {
+  const r = await page.evaluate(async (names) => {
+    const { THREE } = __G;
+    await L.open();
+    const set = __G.scene.getObjectByName("quay");
+    const look = (one) => {
+      const materials = new Set();
+      const colors = [];
+      one.traverse((o) => o.isMesh && materials.add(o.material));
+      for (const m of materials) colors.push(m.color.getHex());
+      const face = one.getObjectByName("face");
+      const { data } = face.material.map.image.getContext("2d").getImageData(320 - 160, 130, 320, 200);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 97) sum = (sum * 31 + data[i]) >>> 0;
+      return { face: sum, shape: Array.from(face.geometry.attributes.position.array.slice(9000, 9060)).map((v) => v.toFixed(4)).join(), hat: !!one.getObjectByName("hat"), vest: colors.includes(0xff7a12), blue: colors.includes(0x1d2a44) };
+    };
+    return { quay: names.map((name) => look(set.getObjectByName(name))), hostages: names.map((name) => look(SLPeople.build(THREE, name))) };
+  }, CREW);
+  for (const [where, list] of Object.entries(r)) {
+    assert.equal(new Set(list.map((p) => p.face)).size, 4, `${where}: two faces look the same`);
+    assert.deepEqual([list[3].hat, list[3].vest, list[3].blue], [false, false, true], `${where}: what Noor wears`);
+  }
+  for (const one of r.hostages.slice(0, 3)) assert.deepEqual([one.hat, one.vest, one.blue], [true, true, false], "the older hostages changed");
+  notes.push("four people with different faces; Noor wears a plain dark blue jacket and no helmet, also as a hostage");
+}
+
+async function endingShaders(browser, notes) {
+  const { page, errors } = await openGame(browser, { params: { unlockall: "1", q: "low" }, viewport });
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const programs = () => G.renderer.info.programs.map((p) => p.cacheKey);
+    const frames = async (count) => {
+      const giveUp = performance.now() + 60000;
+      for (const until = window.__frames + count; window.__frames < until; ) {
+        if (performance.now() > giveUp) throw new Error("the scene stopped drawing");
+        await new Promise((done) => setTimeout(done, 30));
+      }
+    };
+    await T.start("last-signal", { quiet: true });
+    await frames(3);
+    const seen = new Set(programs());
+    const requests = performance.getEntriesByType("resource").length;
+    while (SLMissions.active) SLMissions.debugSkip();
+    G.enemies.clear();
+    const { x, z } = G.level.extraction.pos;
+    T.place(x + 1, 0.6, z);
+    T.god();
+    for (let i = 0; i < 40 && G.game.state === "playing"; i++) T.sim(1);
+    const played = SLScenes.active;
+    const textures = [];
+    for (const steps of [20, 30, 20, 36, 30, 50, 40, 20]) {
+      T.sim(steps);
+      await frames(2);
+      textures.push(G.renderer.info.memory.textures);
+    }
+    return { played, state: G.game.state, late: programs().filter((key) => !seen.has(key)).length, loaded: performance.getEntriesByType("resource").length - requests, textures };
+  });
+  assert.deepEqual([r.played, r.state, r.late, r.loaded], [ID, "scene", 0, 0], "a shader or a file comes during the ending");
+  assert.deepEqual(errors, []);
+  await page.close();
+  notes.push("no shader and no file loads during the ending on Low");
+}
+
+const parts = [entry, bossFirst, holds, countdown, leaving, wayBack, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
 
 module.exports = {
   name: "last-signal",
@@ -478,6 +818,7 @@ module.exports = {
     for (const part of parts) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
+    await endingShaders(browser, notes);
     return notes;
   },
 };

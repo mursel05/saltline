@@ -3,6 +3,7 @@ var SLCampaign = (() => {
   const OPS = SLOperations.OPS;
   const unlockAll = /[?&]unlockall=1\b/.test(location.search);
   const VERSION = 3;
+  const ENDING = "Campaign complete. The Harbormaster is off.";
   const V2_ORDER = ["first-light", "dry-tanks", "dockworker", "last-light", "kennel-master", "storm-surge", "blackout", "iron-gulls", "black-water", "quiet-boarding", "passenger", "sink-the-signal", "saltline-zero"];
   const CUT_OPS = ["last-light", "blackout"];
   const CHANGED_OPS = ["kennel-master", "saltline-zero", "black-water", "sink-the-signal"];
@@ -501,7 +502,9 @@ var SLCampaign = (() => {
     const holdout = (menu.settings && menu.settings.mode) === "holdout";
     const nx = OPS.find((o) => opUnlocked(o) && !st.cleared.includes(o.id));
     els.premise.textContent = STORY;
-    els.hint.innerHTML =
+    const done = OPS.every((o) => st.cleared.includes(o.id));
+    if (done) els.hint.textContent = ENDING;
+    else els.hint.innerHTML =
       `<b>Campaign</b> ${clearedCount()}/${OPS.length} cleared` +
       (nx ? ` · next: Op ${num(nx)} ${esc(nx.name)}` : " · complete") +
       ` <span>—</span> <b>Holdout</b> endless waves, score attack`;
@@ -548,7 +551,7 @@ var SLCampaign = (() => {
     els.unlockLine.textContent = lastUnlocks.length
       ? `Unlocked: ${lastUnlocks.join(" · ")}`
       : ended
-        ? "Campaign complete. The mast is dark, and the Harbormaster is off."
+        ? ENDING
         : "";
     els.unlockLine.hidden = !els.unlockLine.textContent;
   }

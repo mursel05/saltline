@@ -118,6 +118,11 @@ async function shadersCompiledInPlay(page) {
     await check("island signal", 3);
     const island = { amount: SLIsland.amount, shown: G.scene.getObjectByName("island").visible };
     scenes.push(await sceneSteps("sink-the-signal", [12, 40, 60, 90]));
+
+    await T.start("last-signal");
+    for (const p of G.renderer.info.programs) seen.add(p.cacheKey);
+    await check("last signal", 3);
+    scenes.push(await sceneSteps("last-signal", [20, 30, 36, 40, 50, 60]));
     return { loaded, launched, island, scenes, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
   });
 }
@@ -137,7 +142,7 @@ module.exports = {
       assert.deepEqual(r.launched, { harpoon: true, grenade: true }, `${device}: a gun never fired ${JSON.stringify(r.launched)}`);
       assert.equal(r.late, "", `${device}: shaders compiled during play, which freezes the game`);
       assert.deepEqual(r.island, { amount: 1, shown: true }, `${device}: the reveal did not play`);
-      assert.deepEqual(r.scenes, ["departure", "sinking"], `${device}: a scene did not play`);
+      assert.deepEqual(r.scenes, ["departure", "sinking", "last-signal"], `${device}: a scene did not play`);
       assert.deepEqual(errors, []);
       notes.push(`${device}: ${r.loaded} shaders ready after loading, none compiled in a fight while the island appears or in a scene`);
       await page.close();

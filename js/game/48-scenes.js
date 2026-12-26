@@ -9,7 +9,9 @@ const SLScenes = (() => {
   let n = null;
   let cover = null;
   let hint = null;
+  let words = null;
   let playing = null;
+  let staged = null;
 
   function init(game) {
     n = game;
@@ -17,7 +19,9 @@ const SLScenes = (() => {
     cover.className = "sl-scene";
     cover.hidden = !0;
     hint = document.createElement("p");
-    cover.append(hint);
+    words = document.createElement("p");
+    words.className = "sl-scene-text";
+    cover.append(hint, words);
     document.getElementById("ui").append(cover);
     for (const type of ["click", "contextmenu"]) cover.addEventListener(type, consumeAndSkip);
     cover.addEventListener("touchend", consumeAndSkip, { passive: !1 });
@@ -88,6 +92,7 @@ const SLScenes = (() => {
     const { id, scene, view } = playing;
     playing = null;
     cover.hidden = !0;
+    caption("");
     try {
       scene.end(n);
     } catch (e) {
@@ -106,7 +111,36 @@ const SLScenes = (() => {
     onDone();
   }
 
-  const canSkip = () => playing.time >= SKIP_AFTER;
+  const canSkip = () => playing.time >= (playing.scene.skipAfter ?? SKIP_AFTER);
+
+  function caption(text) {
+    words.textContent === text || (words.textContent = text);
+  }
+
+  const setOf = (id) => (scenes.get(id)?.build ? id : null);
+  const isStaged = (id) => (staged && staged.id) === setOf(id);
+
+  function unstage() {
+    if (!staged) return;
+    stop();
+    if (staged.set) {
+      scenes.get(staged.id).free?.(staged.set);
+      SLAreas.dispose(staged.set);
+    }
+    staged = null;
+  }
+
+  function stage(id) {
+    if (isStaged(id)) return;
+    unstage();
+    if (!setOf(id)) return;
+    staged = { id, set: null };
+    try {
+      staged.set = scenes.get(id).build(n);
+    } catch (e) {
+      console.error(`[scenes] the set of "${id}" failed`, e);
+    }
+  }
 
   function skip() {
     if (!playing || !canSkip()) return !1;
@@ -127,6 +161,10 @@ const SLScenes = (() => {
     skip,
     stop,
     setFov,
+    caption,
+    stage,
+    unstage,
+    isStaged,
     get active() {
       return playing && playing.id;
     },

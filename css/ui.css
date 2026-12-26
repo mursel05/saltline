@@ -648,6 +648,7 @@ html, body { overscroll-behavior: none; }
 .sl-scene { position: absolute; inset: 0; z-index: 20; pointer-events: auto; cursor: none; touch-action: none; }
 .sl-scene[hidden] { display: none; }
 .sl-scene p { position: absolute; right: max(24px, var(--sar)); bottom: calc(20px + var(--sab)); font: 500 14px/1 var(--f-label); letter-spacing: .06em; color: var(--bone); text-shadow: var(--shadow); opacity: .8; }
+.sl-scene .sl-scene-text { inset: 0; display: flex; align-items: center; justify-content: center; font: 500 clamp(30px, 6vw, 60px)/1 var(--f-mono); letter-spacing: .08em; opacity: 1; }
 .sl-install { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(6, 8, 10, .72); pointer-events: auto; }
 .sl-install[hidden] { display: none; }
 .sl-install > div { display: flex; flex-direction: column; gap: 14px; max-width: 380px; padding: 20px 22px; background: #14181b; border: 1px solid rgba(232, 228, 218, .22); color: var(--bone); }
