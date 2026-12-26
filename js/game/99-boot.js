@@ -173,7 +173,7 @@ async function cL() {
       }
       let p = performance.now(),
         d = (p - l) / 1e3;
-      if (SLAreas.busy) {
+      if (SLAreas.busy || t.render.busy) {
         l = p;
         return;
       }
@@ -208,7 +208,7 @@ async function cL() {
           ((u += ((b ? 1.1 : 1.1 + 0.6 * E * E) - u) * Math.min(1, m * 2.5)), (t.render.viewFill = u));
         }
       }
-      (t.game.state !== "paused" && (h("fx", m), h("ground", m), h("level", m), h("backdrop", m), h("mats", m)),
+      (t.game.state !== "paused" && (h("fx", m), h("ground", m), h("level", m), h("backdrop", m), h("mats", m), h("render", m)),
         h("audio", m),
         h("hud", m),
         s && (t.camera.position.copy(s.pos), t.camera.lookAt(s.look)),

@@ -28,6 +28,7 @@ const SLAreas = (() => {
       n.physics.build();
       n.explosives = yE(n);
       current = id;
+      n.render.followShadow(!!area.followShadow);
     } catch (e) {
       n.scene.children.filter((c) => !before.has(c)).forEach(dispose);
       throw e;

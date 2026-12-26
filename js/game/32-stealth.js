@@ -45,7 +45,7 @@ const SLStealth = (() => {
 
   const op = () => SLOperations.current;
   const quiet = () => phase === "quiet";
-  const supports = (o) => !LOUD.has((SLOperations.tasksOf(o)[0] || {}).type);
+  const supports = (o) => o.id !== "walk" && !LOUD.has((SLOperations.tasksOf(o)[0] || {}).type);
   const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => LOUD.has(t.type) || (t.type === "charges" && !t.arm) || t.type === "recon");
 
   function init(game) {
