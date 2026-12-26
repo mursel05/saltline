@@ -278,12 +278,17 @@ const SLHeronModel = (() => {
     return p;
   }
 
+  function floor() {
+    const p = piece();
+    p.paint(DARK, block(5.9, 0.08, 2.3, 0, 0.16, 0));
+    for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) p.paint(DEEP, block(0.14, 0.12, 2.3, x, 0.07, 0));
+    return p;
+  }
+
   function spreader() {
     const p = piece();
     const y = -BOX.drop + 0.16;
     p.paint(YELLOW, girder([-2.9, y, 0], [2.9, y, 0], [0.26, 0.5], [0.26, 0.5], 0.14, UP));
-    p.paint(DARK, block(5.9, 0.08, 2.3, 0, 0.16 - BOX.drop - BOX.height, 0));
-    for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) p.paint(DEEP, block(0.14, 0.12, 2.3, x, 0.07 - BOX.drop - BOX.height, 0));
     for (const x of [-2.9, 2.9]) p.paint(DARK, block(0.3, 0.3, 2.3, x, y, 0));
     for (const x of [-2, 2]) for (const z of [-0.2, 0.2]) p.paint(DARK, rod([0, -0.18, 0], [x, y, z], 0.035, 6));
     return p;
@@ -348,7 +353,7 @@ const SLHeronModel = (() => {
     const container = node(hook, "heron-container");
     const box = A_(__G, BOX.name, { color: BOX.color, seed: BOX.seed, wear: BOX.wear });
     box.position.y = -BOX.drop - BOX.height;
-    container.add(box);
+    container.add(put(floor(), box));
     const frame = put(spreader(), node(hook, "heron-spreader"));
 
     const state = { rail: 0, yaw: 0, reach: 9, lift: 9, sink: 0, open: 0, held: false, dig: false };

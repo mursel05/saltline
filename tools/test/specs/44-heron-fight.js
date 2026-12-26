@@ -1191,6 +1191,39 @@ async function lowCover(page, notes) {
   notes.push("an object of 1.2 m or more between the player and a thrown container stops it, standing or crouched; one of 0.8 m does not");
 }
 
+async function floor(page, notes) {
+  const r = await page.evaluate(() => {
+    const { THREE } = __G;
+    const seen = (object) => {
+      const meshes = [];
+      object.updateWorldMatrix(true, true);
+      object.traverseVisible((o) => o.isMesh && meshes.push(o));
+      const ray = new THREE.Raycaster();
+      const { height, hang } = SLHeronModel.CONTAINER;
+      const spots = [-2.5, -1.3, 0.1, 1.3, 2.5].flatMap((x) => [-0.9, 0.1, 0.9].map((z) => [x, z]));
+      return spots.filter(([x, z]) => {
+        const from = object.localToWorld(F.V(x, -hang - height - 2, z));
+        const to = object.localToWorld(F.V(x, -hang - height / 2, z));
+        ray.set(from, to.clone().sub(from).normalize());
+        ray.far = from.distanceTo(to);
+        return ray.intersectObjects(meshes, false).length > 0;
+      }).length;
+    };
+    const boss = F.fight();
+    F.stand(24, 20);
+    boss.wait.throw = 0;
+    F.until(() => F.onHook().visible, 15);
+    const held = seen(F.onHook().parent);
+    F.until(() => F.named("heron-flying").visible, 15);
+    F.run(0.3);
+    const flying = seen(F.named("heron-flying").children[0]);
+    __G.enemies.clear();
+    return { held, flying };
+  });
+  assert.deepEqual(r, { held: 15, flying: 15 }, "places of 15 where the container has a floor, on the hook and in the air");
+  notes.push("the container has its floor on the hook and in the air");
+}
+
 async function crushes(page, notes) {
   const r = await page.evaluate(() => {
     const { enemies, level, player } = __G;
@@ -1232,7 +1265,7 @@ module.exports = {
     });
     await page.evaluate(parts.helpers);
     await page.evaluate(helpers);
-    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, distance, interrupted, stuckThings, thrown, lowCover, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, crushes, leaves, closes]) await part(page, notes);
+    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, distance, interrupted, stuckThings, thrown, floor, lowCover, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, crushes, leaves, closes]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;
