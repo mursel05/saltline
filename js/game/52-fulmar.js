@@ -48,7 +48,7 @@
     ];
   }
 
-  const COVER = { lowGap: 1.1, tallGap: 1, spacing: 2.1, inset: 0.6, deepInset: 3.4, doorInset: 1.6, tall: 1.4, thin: 1, leanedAround: 1.5, long: 12, apart: 1.5 };
+  const COVER = { lowGap: 1.1, tallGap: 1, spacing: 2.1, inset: 0.6, deepInset: 3.4, doorInset: 1.6, tall: 1.4, thin: 1, leanedAround: 1.5, long: 12, apart: 1.5, offExplosive: 1.1 };
 
   function alongFace(length, tall, isRoom) {
     const { spacing, inset, deepInset, leanedAround, long } = COVER;
@@ -81,7 +81,7 @@
     return [-1, 1].flatMap((sx) => [-1, 1].map((sz) => [x + sx * dx, z + sz * dz]));
   }
 
-  function coverPoints(nav, at) {
+  function coverPoints(nav, explosives, at) {
     const standing = (list) => list.filter((b) => !b.y);
     const of = (list, kind) => list.filter((b) => b.kind === kind);
     const rooms = standing(SLFulmar.ROOMS);
@@ -94,7 +94,8 @@
     const kept = [];
     for (const [x, z] of wanted) {
       const taken = kept.some(([kx, kz]) => Math.hypot(kx - x, kz - z) < COVER.apart);
-      if (nav.isWalkable(x, z) && !taken) kept.push([x, z]);
+      const onExplosive = explosives.some((e) => Math.hypot(e.x - x, e.z - z) < COVER.offExplosive);
+      if (nav.isWalkable(x, z) && !taken && !onExplosive) kept.push([x, z]);
     }
     return kept.map(([x, z]) => at(x, 0, z));
   }
@@ -136,7 +137,7 @@
       shelters: works.shelters,
       rooms: [],
       cinematicPath: CINEMATIC,
-      coverPoints: coverPoints(n.physics.nav, at),
+      coverPoints: coverPoints(n.physics.nav, t.explosives, at),
       skylights: [],
       shedLights: works.lights,
       barrelSpots: [],

@@ -1,8 +1,8 @@
 module.exports = [
-  ["ship-ops", "scenes", "storyline", "harpoon", "launcher", "island-ops"],
+  ["ship-ops", "scenes", "storyline", "harpoon", "launcher", "island-ops", "heron-fight"],
   ["first-use", "startup-shaders", "stealth", "ship"],
-  ["mobile", "player-reports", "ui", "low-end", "last-signal"],
-  ["melee-stats", "throwables", "areas", "fulmar", "fulmar-weather"],
-  ["holdout-bosses", "accuracy", "mission-types", "variants", "briefing", "cues", "weld", "scope", "arc-coil", "squad", "heron", "boss-parts", "heron-fight"],
-  ["missions", "saves", "bosses", "failures", "systems", "regressions", "low-look", "dist", "site"],
+  ["mobile", "player-reports", "ui", "low-end", "stevedore-fight", "stevedore-repair", "stevedore-foreman"],
+  ["areas", "fulmar", "fulmar-weather"],
+  ["holdout-bosses", "accuracy", "mission-types", "variants", "briefing", "cues", "weld", "scope", "arc-coil", "squad", "stevedores", "heron", "boss-parts", "melee-stats", "throwables"],
+  ["missions", "saves", "bosses", "failures", "systems", "regressions", "low-look", "last-signal", "dist", "site"],
 ];

@@ -72,7 +72,7 @@ var SLMissionTypes = (() => {
 
   function spawnAt(type, x, z, opts = {}) {
     const p = V3(x, 0, z);
-    if (type === "hound") {
+    if (SLKinds[type].ground) {
       try {
         if (!n.physics.nav.isWalkable(x, z)) {
           const q = n.physics.nav.randomPoint(p, 3);
@@ -81,7 +81,8 @@ var SLMissionTypes = (() => {
       } catch {}
     } else p.y = k.ground(x, z, 3) + (opts.alt || 6 + Math.random() * 2);
     try {
-      return n.enemies.spawn(type, p, SLVariants.assign(type, { state: "patrol", ...opts }));
+      const dressed = SLVariants.assign(type, { state: "patrol", ...opts });
+      return n.enemies.spawn(type, p, type === "stevedore" ? SLStevedores.assignRole(dressed) : dressed);
     } catch {
       return null;
     }
@@ -100,7 +101,7 @@ var SLMissionTypes = (() => {
     const eye = V3(pos.x, pos.y + 0.9, pos.z);
     let dmg = 0;
     for (const e of n.enemies.list) {
-      if (!e.alive || e.passive || e.isBoss || e.stunned) continue;
+      if (!e.alive || e.passive || e.isBoss || e.stunned || e.unarmed) continue;
       if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
       const d = e.pos.distanceTo(pos);
       if (d > range) continue;
@@ -108,7 +109,7 @@ var SLMissionTypes = (() => {
       try {
         los = n.physics.lineOfSight(V3(e.pos.x, e.pos.y + 1, e.pos.z), eye);
       } catch {}
-      los && (dmg += (e.type === "hound" ? 2 : 1.4) * (d < 8 ? 1.5 : 1));
+      los && (dmg += (SLKinds[e.type]?.ground ? 2 : 1.4) * (d < 8 ? 1.5 : 1));
     }
     return dmg;
   }
@@ -154,7 +155,8 @@ var SLMissionTypes = (() => {
           spawnQueued();
         }
         for (const t of group)
-          if (!t.dead && !live(t)) {
+          if (!t.dead && !live(t) && !SLStevedores.mayReturn(t.e, t.id)) {
+            SLStevedores.writeOff(t.e, t.id);
             t.dead = !0;
             killed++;
             api().objectiveDone("elim", killed, total);
@@ -168,7 +170,7 @@ var SLMissionTypes = (() => {
         api().setObjective(this.text());
       },
       markers() {
-        const left = group.filter(live);
+        const left = group.filter((t) => live(t) || SLStevedores.mayReturn(t.e, t.id));
         if (left.length && (!entered || (revealT > 0 && left.length > 2))) return [{ id: "elim-area", short: "CLR", label, pos: center, kind: "target" }];
         return left.map((t, i) => ({ id: "elim" + i, short: "X", label: "Hostile", pos: t.e.pos, kind: "target" }));
       },

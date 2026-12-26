@@ -80,8 +80,11 @@ const SLHarpoon = (() => {
 
   function drop(bolt) {
     bolt.state === "stuck" && bolt.pos.addScaledVector(bolt.normal, 0.1);
-    const floor = n.physics.groundHeight(bolt.pos.x, bolt.pos.z, bolt.pos.y + 0.01);
-    if (floor <= n.physics.area.seaY) return remove(bolt);
+    const { x, z } = bolt.pos;
+    const { area } = n.physics;
+    const ground = n.physics.groundHeight(x, z, bolt.pos.y + 0.01);
+    const floor = area.landHeight && !area.groundAt(x, z) ? Math.max(ground, area.landHeight(x, z)) : ground;
+    if (floor <= area.seaY) return remove(bolt);
     bolt.state = "falling";
     bolt.floor = floor + SPEC.rest;
     bolt.fall = 0;

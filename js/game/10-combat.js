@@ -397,7 +397,7 @@ function ey(n) {
     let u = c.part === "weak" ? wk || 2.2 : side === "back" ? SLVariants.SPEC.shield.backMul : 1,
       sn = SLStealth.sneakMul(c.enemy),
       hpBefore = c.enemy.hp,
-      f = c.enemy.damage(o * u * sn, c.point, s, c.part, sparks) === !0,
+      f = c.enemy.damage(o * u * sn, c.point, s, c.part, sparks, throughShield ? { pierce: !0 } : void 0) === !0,
       dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
       h = {
         point: c.point,
@@ -479,7 +479,7 @@ function ey(n) {
             dx = l.pos.x - i.x,
             dz = l.pos.z - i.z,
             d = Math.hypot(dx, dz),
-            ay = l.pos.y + (l.type === "gull" ? 0 : l.isBoss ? 1 : 0.55);
+            ay = l.pos.y + (l.type === "gull" ? 0 : l.isBoss ? 1 : (l.hitY ?? 0.55));
           if (d - rad > r || ay < i.y - 2 || ay > i.y + 0.9) continue;
           let dot = d > 1e-3 ? (dx * fx + dz * fz) / d : 1;
           if (dot < Math.cos(ar) && d > rad + 0.2) continue;
@@ -493,7 +493,7 @@ function ey(n) {
           part = best.part || "body",
           dir = new K(best.dx, 0, best.dz),
           bk = !1;
-        if ((dir.lengthSq() < 1e-6 ? dir.set(fx, 0, fz) : dir.normalize(), l.type === "hound" && !l.isBoss && l.mode !== "engage" && l.fwd)) {
+        if ((dir.lengthSq() < 1e-6 ? dir.set(fx, 0, fz) : dir.normalize(), SLKinds[l.type]?.ground && !l.isBoss && l.mode !== "engage" && l.fwd)) {
           let px = -dir.x,
             pz = -dir.z;
           bk = l.fwd.x * px + l.fwd.z * pz < -0.25;
@@ -501,7 +501,7 @@ function ey(n) {
         if (!bk && SLVariants.shieldHit(l, dir) === "block") return (SLVariants.blocked(l, best.tp, dir, o), { point: best.tp, dist: best.d, enemy: null, dir, melee: !0, blocked: !0 });
         if (closedPart({ enemy: l, part })) return { ...hitClosedPart({ enemy: l, point: best.tp, dist: best.d }, dir, { melee: !0 }), blocked: !0 };
         let dm = bk ? Math.max(o, l.hp + 1) : o,
-          f = l.damage(dm, best.tp, dir, part) === !0,
+          f = l.damage(dm, best.tp, dir, part, void 0, { melee: o, behind: bk }) === !0,
           h = {
             point: best.tp,
             normal: dir.clone().negate(),
@@ -516,8 +516,8 @@ function ey(n) {
           };
         return (
           n.events.emit("impact", h),
-          n.events.emit("player:hitEnemy", { enemy: l, part, killed: f, weak: !1, melee: !0, takedown: bk }),
-          { ...h, takedown: bk }
+          n.events.emit("player:hitEnemy", { enemy: l, part, killed: f, weak: !1, melee: !0, takedown: bk && f }),
+          { ...h, takedown: bk && f }
         );
       },
       enemyShot(i, s, { damage: o = 6, range: r = 200, src: sr = "enemy" } = {}) {
@@ -559,14 +559,14 @@ function ey(n) {
             continue;
           }
           if (l === direct) {
-            l.damage(o, l.pos, v1.copy(l.pos).sub(i).normalize(), "direct");
+            l.damage(o, l.pos, v1.copy(l.pos).sub(i).normalize(), "direct", "blast");
             hits.push({ enemy: l, killed: !l.alive });
             continue;
           }
           let c = l.pos.distanceTo(i);
           c < s &&
             n.physics.lineOfSight(i, a5.copy(l.pos).setY(l.pos.y + 0.5)) &&
-            (l.damage(o * (1 - c / s), l.pos, v1.copy(l.pos).sub(i).normalize(), "body"), hits.push({ enemy: l, killed: !l.alive }));
+            (l.damage(o * (1 - c / s), l.pos, v1.copy(l.pos).sub(i).normalize(), "body", "blast"), hits.push({ enemy: l, killed: !l.alive }));
         }
         let a = n.player;
         if (a && a.alive) {

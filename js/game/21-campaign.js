@@ -177,7 +177,7 @@ var SLCampaign = (() => {
   function threats(op) {
     const m = op.mods || {};
     const out = [];
-    out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : "Gulls and Hounds");
+    out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : m.only === "stevedore" ? "Stevedores only" : "Gulls and Hounds");
     const boss = (SLOperations.tasksOf(op) || []).find((t) => t.type === "boss");
     boss && out.push(`Boss: ${BOSSES[boss.kind][0]}`);
     for (const k of Object.keys(m.variants || {})) SLVariants.SPEC[k] && out.push(SLVariants.SPEC[k].label + "s");
