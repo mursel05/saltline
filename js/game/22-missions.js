@@ -15,6 +15,7 @@ var SLMissions = (() => {
 
   const ARM_SECONDS = 1.8;
   const LIGHT_SECONDS = 1.5;
+  const SHELTER = { speed: 3.4, there: 0.25, blocked: 1.3 };
   const BLAST = { every: 3, near: 10, far: 17, spread: 0.6, size: 1.2, barrel: 4.6, tries: 12 };
 
   const V3 = (x = 0, y = 0, z = 0) => new n.THREE.Vector3(x, y, z);
@@ -228,14 +229,23 @@ var SLMissions = (() => {
         waitSaid: !1,
       };
       const boat = api.boatPos();
+      const { shelter } = spec;
+      const refuge = shelter && V3(shelter.pos[0], ground(...shelter.pos), shelter.pos[1]);
+      const inside = shelter && V3(shelter.inside[0], 0, shelter.inside[1]);
+      const seeking = () => !!shelter && !st.released && (st.state === "follow" || st.state === "entering");
+      const exposed = () => st.state === "follow" || st.state === "entering";
       return {
         spec,
         text: () =>
           st.state === "bound"
             ? `Free ${name}`
-            : st.state === "follow"
-              ? `Escort ${name} to the ${exit().name}`
-              : `${name} is aboard`,
+            : seeking()
+              ? shelter.text
+              : st.state === "sheltered"
+                ? `${name} is safe inside`
+                : st.state === "follow"
+                  ? `Escort ${name} to the ${exit().name}`
+                  : `${name} is aboard`,
         start() {
           api.radio(spec.radio || `${name} is held at the ${spec.where || "shed"}. Cut them loose and get them to the ${exit().name} alive.`, 4.4);
         },
@@ -246,16 +256,24 @@ var SLMissions = (() => {
         },
         update(dt) {
           animate(dt);
-          if (st.state !== "follow") return;
-          follow(dt);
+          if (!exposed()) return;
+          if (seeking() && dist2(st.pos, refuge) < shelter.radius) st.state = "entering";
+          st.state === "entering" ? enter(dt) : follow(dt);
+          if (!exposed()) return;
           threats(dt);
           recover(dt);
           call(dt);
           st.bar && st.bar.set(`${name.toUpperCase()}`, st.hp / 100);
-          if (dist2(st.pos, boat) < 4.6) board();
+          if (st.state === "follow" && dist2(st.pos, boat) < 4.6) board();
         },
         markers() {
           if (st.state === "bound") return [{ id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" }];
+          if (seeking())
+            return [
+              { id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" },
+              { id: "shelter", short: "SH", label: "Shelter", pos: refuge, kind: "task" },
+            ];
+          if (st.state === "sheltered") return [{ id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" }];
           if (st.state === "follow")
             return [
               { id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" },
@@ -264,9 +282,12 @@ var SLMissions = (() => {
           return [];
         },
         isDone: () => st.state !== "bound",
-        escorting: () => st.state === "follow",
+        escorting: () => exposed() || st.state === "sheltered",
+        seeking,
+        health: () => st.hp,
+        release,
         onExplosion(e) {
-          if (st.state !== "follow") return;
+          if (!exposed()) return;
           const d = st.pos.distanceTo(e.pos);
           const r = (e.size || 1) * 3.2;
           d < r && hurt(55 * (1 - d / r));
@@ -282,10 +303,48 @@ var SLMissions = (() => {
         st.trail = [player().pos.clone()];
         st.bar = makeBar("hostage");
         SLCues.bark(name, "freed", st.pos);
-        api.message(`${name} freed — they will follow you. Keep them out of the line of fire.`, 3.4);
+        api.message(shelter ? `${name} freed — ${shelter.text}` : `${name} freed — they will follow you. Keep them out of the line of fire.`, 3.4);
         api.radio(spec.freed || `${name}: "Thank god. Get me out of here."`, 3.2);
         api.objectiveDone("hostage-free", 1, 2);
         api.wave(0);
+      }
+      function pathTo(goal) {
+        return n.physics.nav.findPath(st.pos, goal) || [];
+      }
+      function enter(dt) {
+        if (!st.way) st.way = [...pathTo(inside), inside.clone()];
+        while (st.way.length > 1 && dist2(st.way[0], st.pos) < SHELTER.there) st.way.shift();
+        if (dist2(st.pos, inside) < SHELTER.there) {
+          st.state = "sheltered";
+          st.speed = 0;
+          st.bar && st.bar.set(`${name.toUpperCase()} — SAFE`, st.hp / 100);
+          say("sheltered");
+          return;
+        }
+        const point = st.way[0];
+        st.speed = blockedToward(point) ? 0 : st.speed + (SHELTER.speed - st.speed) * Math.min(1, dt * 6);
+        st.speed > 0.05 && stepTo(point, dt);
+      }
+      function blockedToward(point) {
+        const length = dist2(point, st.pos) || 1;
+        const x = st.pos.x + ((point.x - st.pos.x) / length) * SHELTER.blocked;
+        const z = st.pos.z + ((point.z - st.pos.z) / length) * SHELTER.blocked;
+        const { list } = n.enemies;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          if (e.alive && !e.passive && e.type !== "gull" && Math.abs(e.pos.y - st.pos.y) < 1.5 && Math.hypot(e.pos.x - x, e.pos.z - z) < SHELTER.blocked) return !0;
+        }
+        return !1;
+      }
+      function release() {
+        if (st.state === "bound" || st.state === "aboard" || st.released) return;
+        const p = player().pos;
+        if (st.state !== "follow") st.trail = [...pathTo(p), p.clone()];
+        st.lastCrumb = p.clone();
+        st.state = "follow";
+        st.released = !0;
+        st.waitSaid = !1;
+        say("released");
       }
       function board() {
         st.state = "aboard";
@@ -295,7 +354,7 @@ var SLMissions = (() => {
         api.radio(`${name} is aboard. Good work.`, 3);
       }
       function hurt(v) {
-        if (st.state !== "follow" || failed) return;
+        if (!exposed() || failed) return;
         st.hp -= v;
         st.safeT = 0;
         st.hp > 0 && say(st.hp < 40 ? "low" : "hit");
@@ -374,6 +433,9 @@ var SLMissions = (() => {
         const want = dp > 2.4 ? Math.min(5.2, 2 + dp * 0.45) : 0;
         st.speed += (want - st.speed) * Math.min(1, dt * 6);
         if (!target || st.speed < 0.05) return;
+        stepTo(target, dt);
+      }
+      function stepTo(target, dt) {
         const dx = target.x - st.pos.x;
         const dz = target.z - st.pos.z;
         const L = Math.hypot(dx, dz) || 1;
@@ -395,7 +457,7 @@ var SLMissions = (() => {
           model.position.y = y0 - 0.45;
           return;
         }
-        if (st.state !== "follow") return;
+        if (st.state === "aboard") return;
         st.walk += dt * st.speed * 2.2;
         const s = Math.min(1, st.speed / 3);
         u.legs.forEach((l, i) => {
@@ -427,12 +489,16 @@ var SLMissions = (() => {
       let waveI = 0;
       let bar = null;
       let started = !1;
-      const awaitingEscort = () => !!spec.afterEscort && !!pendingEscort();
+      const awaitText = () => {
+        if (spec.afterEscort && pendingEscort()) return spec.afterEscort;
+        return !started && spec.awaitShelter && someoneSeeking() ? spec.awaitShelter : null;
+      };
+      const awaitingEscort = () => !!awaitText();
       return {
         spec,
         text: () =>
           awaitingEscort()
-            ? spec.afterEscort
+            ? awaitText()
             : started
               ? `${spec.holdText || "Hold the uplink"} — ${Math.ceil(secs - t)}s`
               : spec.reachText || "Reach the uplink terminal",
@@ -440,7 +506,7 @@ var SLMissions = (() => {
           api.radio(spec.radio || "Get to the uplink and hold the zone while the kill code uploads.", 4);
         },
         update(dt) {
-          spec.afterEscort && !started && api.setObjective(this.text());
+          (spec.afterEscort || spec.awaitShelter) && !started && api.setObjective(this.text());
           if (awaitingEscort()) return;
           const p = player();
           const inside = p && p.alive && dist2(p.pos, center) < radius && Math.abs(p.pos.y - y) < 3;
@@ -453,6 +519,11 @@ var SLMissions = (() => {
           if (!started) return;
           inside ? (t += dt) : (t = Math.max(0, t - dt * 0.35));
           zone.material.opacity = inside ? 0.85 : 0.35 + 0.25 * Math.sin(n.time.t * 6);
+          if (t >= secs && (spec.releases || spec.calm)) {
+            if (spec.releases) for (const other of background()) other.release && other.release();
+            spec.calm && api.calm(spec.calm);
+            return;
+          }
           bar && bar.set(inside ? spec.barText || "UPLOADING" : spec.pausedText || "UPLINK PAUSED — RETURN TO ZONE", t / secs);
           waveT -= dt;
           if (waveT <= 0) {
@@ -789,6 +860,7 @@ var SLMissions = (() => {
       const esc = pendingEscort();
       if (esc) {
         waiting = esc;
+        for (const other of background()) other.release && other.spec.shelter && other.release();
         api.setRelaysActive(!1);
         api.setObjective(esc.text());
         api.refreshMarkers();
@@ -869,7 +941,13 @@ var SLMissions = (() => {
   }
 
   function pendingEscort() {
-    return tasks.find((t, i) => i < index && t.escorting && t.escorting()) || null;
+    for (let i = 0; i < index && i < tasks.length; i++) if (tasks[i].escorting && tasks[i].escorting()) return tasks[i];
+    return null;
+  }
+
+  function someoneSeeking() {
+    for (let i = 0; i < index && i < tasks.length; i++) if (tasks[i].seeking && tasks[i].seeking()) return !0;
+    return !1;
   }
 
   return {
@@ -896,6 +974,10 @@ var SLMissions = (() => {
     },
     get escortPending() {
       return !!pendingEscort();
+    },
+    get escortHealth() {
+      const escort = pendingEscort();
+      return escort ? escort.health() : null;
     },
     get finished() {
       return finished;

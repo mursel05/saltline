@@ -163,6 +163,8 @@ function pT(n) {
       alertT: 0,
       pursuitT: 0,
       pursuitLeft: 0,
+      calm: 0,
+      calmEscort: !1,
       contactSaid: !1,
       lowSaid: !1,
       extractHint: 0,
@@ -213,6 +215,7 @@ function pT(n) {
       },
       update: re,
       reinforce(Y) {
+        if (g.calm > 0) return;
         let he = 0;
         for (let V of Object.keys(SLKinds))
           for (let ne = 0; ne < (Y[V] || 0); ne++) g.queue.push({ type: V, pos: O(V), at: g.time + 1.8 + he++ * xi.spawnStagger });
@@ -296,6 +299,7 @@ function pT(n) {
       (g.alertT = 0),
       (g.pursuitT = 0),
       (g.pursuitLeft = 0),
+      (g.calm = 0),
       (g.contactSaid = !1),
       (g.lowSaid = !1),
       (g.extractHint = 0),
@@ -534,7 +538,11 @@ function pT(n) {
       for (let V = 0, ne = (xi.patrol[he] || 0) + SLStealth.extra(he); V < ne; V++)
         q(he, SLStealth.post(V, he, Y) || O(he, { minDist: 32, from: Y, preferHidden: !0 }), { state: "patrol" });
   }
+  function calm(Y) {
+    ((g.calm = Y), (g.calmEscort = SLMissions.escortPending), (g.queue.length = 0));
+  }
   function de(Y) {
+    if (g.calm > 0) return;
     if (SLStealth.quiet) return SLStealth.nudge();
     let he = xi.waves[Math.min(Y, xi.waves.length - 1)],
       V = [];
@@ -554,6 +562,10 @@ function pT(n) {
     o.warn && o.warn("Contact \u2014 " + dT[Math.round(Te / 45) % 8], 3.4);
   }
   function $(Y) {
+    if (g.calm > 0) {
+      g.calm = g.calmEscort && !SLMissions.escortPending ? 0 : g.calm - Y;
+      return;
+    }
     let he = se();
     for (let V = 0; V < g.queue.length; V++) {
       let ne = g.queue[V];
@@ -742,7 +754,7 @@ function pT(n) {
       (i.enabled = !1),
       a(n.weapon, "setVisible", !1),
       l.locationCard(!1),
-      Object.assign(e, { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: t }),
+      Object.assign(e, { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: t, tint: [1, 1, 1] }),
       (F.t = 0),
       SLCampaign.home(),
       SLStats.finish("quit"),
@@ -880,6 +892,7 @@ function pT(n) {
     refreshMarkers: () => J(),
     objectiveDone: (Y, he, V) => n.events.emit("objective:done", { id: Y, index: he, total: V }),
     wave: (Y) => de(Math.max(0, Y)),
+    calm,
     finish: finishObjectives,
     fail: missionFail,
     hostageDamageMul: () => (C.difficulty === "standard" ? 0.7 : C.difficulty === "brutal" ? 1.3 : 1),

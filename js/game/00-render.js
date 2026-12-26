@@ -302,6 +302,7 @@ uniform sampler2D tScene, tBloom, tBlur, tStreak, tDirt;
 ${sv}
 uniform vec2 uSunUv;
 uniform float uTime, uAspect, uBloom, uDirt, uStreak, uFlare, uCA, uVignette;
+uniform vec3 uTint;
 uniform float uDamage, uLowHealth, uAds, uFlash, uFade, uSaturation, uSunOn, uThunder, uAgxMix;
 #ifdef LOW_LOOK
 ${lowHaze}
@@ -409,6 +410,7 @@ void main(){
   float sat = uSaturation * (1.0 - 0.65 * uLowHealth) * (1.0 - 0.5 * uDamage);
   l = luma(col);
   col = mix(vec3(l), col, sat);
+  col *= uTint;
   // vignette: base + low health + ADS tightening
   float vig = uVignette + uLowHealth * 0.55 + uAds * 0.22;
   float vr = smoothstep(0.15 - uAds * 0.08, 1.05, r2);
@@ -697,6 +699,7 @@ ${ge}`,
         uFlash: { value: 0 },
         uFade: { value: 0 },
         uSaturation: { value: 1 },
+        uTint: { value: [1, 1, 1] },
         uSunOn: { value: 0 },
         uThunder: { value: 0 },
         uAgxMix: { value: x.agxMix },
@@ -944,6 +947,7 @@ ${ge}`,
         (Oe.uFlash.value = ue(D.flash)),
         (Oe.uFade.value = ue(D.fade)),
         (Oe.uSaturation.value = Number.isFinite(D.saturation) ? D.saturation : 1),
+        (Oe.uTint.value = D.tint),
         l(low ? lowGrade : Z, y.ldr));
     }
     {
@@ -1449,7 +1453,7 @@ async function ov(n) {
       sunDir: Z0.dir.clone(),
       followShadow,
       lightPool: v,
-      post: { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: 1, focusDist: 0, shake: 0, wet: 1 },
+      post: { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: 1, tint: [1, 1, 1], focusDist: 0, shake: 0, wet: 1 },
       exposure: 1,
       interiorEnv: null,
       resolution: new We(4, 4),

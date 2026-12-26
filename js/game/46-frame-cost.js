@@ -121,6 +121,7 @@ const SLWarmup = (() => {
       const solid = new ut.MeshStandardMaterial({ map });
       shapes.push(new ut.InstancedMesh(box, solid, 1), new ut.Mesh(box, solid));
     }
+    shapes.push(new ut.Mesh(box, __G.mats.get("paint_white", { triplanar: true, vertexColors: true })));
     for (const shape of shapes) shape.castShadow = true;
     for (const side of [ut.FrontSide, ut.DoubleSide])
       for (const transparent of [false, true])

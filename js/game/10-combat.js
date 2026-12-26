@@ -455,6 +455,16 @@ function ey(n) {
           bs = -1 / 0;
         for (let l of n.enemies.list) {
           if (!l.alive) continue;
+          if (l.hitParts) {
+            let p = n.enemies.nearestPart(l, i, r, s, Math.cos(ar));
+            if (!p) continue;
+            let dx = p.point.x - i.x,
+              dz = p.point.z - i.z,
+              d = Math.hypot(dx, dz),
+              sc = (d > 1e-3 ? (dx * fx + dz * fz) / d : 1) * 2 - p.dist;
+            sc > bs && ((bs = sc), (best = { e: l, d: p.dist, dx, dz, tp: p.point, part: p.part }));
+            continue;
+          }
           let rad = l.isBoss ? 1.7 : l.type === "hound" ? 0.65 : 0.45,
             dx = l.pos.x - i.x,
             dz = l.pos.z - i.z,
@@ -470,6 +480,7 @@ function ey(n) {
         }
         if (!best) return null;
         let l = best.e,
+          part = best.part || "body",
           dir = new K(best.dx, 0, best.dz),
           bk = !1;
         if ((dir.lengthSq() < 1e-6 ? dir.set(fx, 0, fz) : dir.normalize(), SLKinds[l.type]?.ground && !l.isBoss && l.mode !== "engage" && l.fwd)) {
@@ -479,14 +490,14 @@ function ey(n) {
         }
         if (!bk && SLVariants.shieldHit(l, dir) === "block") return (SLVariants.blocked(l, best.tp, dir, o), { point: best.tp, dist: best.d, enemy: null, dir, melee: !0, blocked: !0 });
         let dm = bk ? Math.max(o, l.hp + 1) : o,
-          f = l.damage(dm, best.tp, dir, "body") === !0,
+          f = l.damage(dm, best.tp, dir, part) === !0,
           h = {
             point: best.tp,
             normal: dir.clone().negate(),
             dist: best.d,
             surface: "enemy",
             enemy: l,
-            part: "body",
+            part,
             dir,
             from: "player",
             melee: !0,
@@ -494,7 +505,7 @@ function ey(n) {
           };
         return (
           n.events.emit("impact", h),
-          n.events.emit("player:hitEnemy", { enemy: l, part: "body", killed: f, weak: !1, melee: !0, takedown: bk }),
+          n.events.emit("player:hitEnemy", { enemy: l, part, killed: f, weak: !1, melee: !0, takedown: bk }),
           { ...h, takedown: bk }
         );
       },
@@ -531,6 +542,11 @@ function ey(n) {
         let hits = [];
         for (let l of n.enemies.list) {
           if (!l.alive || (r === "boss" && l.isBoss)) continue;
+          if (l.hitParts) {
+            let p = n.enemies.nearestPart(l, i, s);
+            p && p.dist < s && (l.damage(o * (1 - p.dist / s), p.point, p.normal.clone().negate(), p.part), hits.push({ enemy: l, killed: !l.alive, part: p.part }));
+            continue;
+          }
           if (l === direct) {
             l.damage(o, l.pos, v1.copy(l.pos).sub(i).normalize(), "direct", "blast");
             hits.push({ enemy: l, killed: !l.alive });

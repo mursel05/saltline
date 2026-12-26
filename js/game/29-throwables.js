@@ -199,8 +199,8 @@ const SLThrow = (() => {
       .filter((h) => h.killed || h.dealt > 0);
     hurt.length && n.combat.stats.hits++;
     const { id, gun, ads } = shot;
-    for (const { enemy, killed, dealt } of hurt)
-      n.events.emit("player:hitEnemy", { enemy, part: "body", killed, weak: !1, dist: shot.origin.distanceTo(at), damage: dealt, shot: { id, gun, ads } });
+    for (const { enemy, killed, dealt, part = "body" } of hurt)
+      n.events.emit("player:hitEnemy", { enemy, part, killed, weak: !1, dist: shot.origin.distanceTo(at), damage: dealt, shot: { id, gun, ads } });
   }
 
   function blast(at, { radius, damage, size, source, shot, direct }) {
@@ -211,7 +211,7 @@ const SLThrow = (() => {
     const before = new Map(n.enemies.list.map((e) => [e, e.hp]));
     const hits = n.combat.explode(at, radius, damage, source, direct) || [];
     if (shot) creditShot(hits, before, at, shot);
-    else for (const h of hits) n.events.emit("player:hitEnemy", { enemy: h.enemy, part: "body", killed: h.killed, weak: !1, grenade: source });
+    else for (const h of hits) n.events.emit("player:hitEnemy", { enemy: h.enemy, part: h.part || "body", killed: h.killed, weak: !1, grenade: source });
     const p = n.player;
     if (p && p.addShake) {
       const k = Math.max(0, 1 - p.pos.distanceTo(at) / 26);
