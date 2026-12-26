@@ -20,3 +20,9 @@ What looks wrong:
 - 13 to 15: the console before and after the shutdown
 - 16 to 20: places on the way to the boat, 0.1 s after an explosion. In 18 it is in view. The camera jumps between these places, so the others show less than a real run
 - 21: a marker that would lie on the objective now stands below it
+
+## The Heron's end as an accident, and its wreck
+
+- `accident-yard-01` to `13`: the end seen from the yard, `accident-cliff-01` to `13`: from near the cliff.
+- `wreck-near`, `wreck-under`, `wreck-yard`, `wreck-cliff`, `wreck-from-the-container`: the wreck from the ground. `wreck-headland`, `wreck-control-house`: from the headland.
+- `ending-first-shot`, `ending-first-shot-later`: the first shot from the boat. The director clears the field before the scene, so the wreck is gone there; the hall covers all but a few pixels of its place.
