@@ -7,7 +7,7 @@ const SLHeron = (() => {
     reach: { min: SLHeronModel.REACH.min, perJoint: 4 },
     sweep: { reach: 14, back: 1.1, turn: 1.2, arc: 1.1, slower: 0.25, damage: 45, every: [6, 8], width: 1.25, height: 2.4, low: 0.8, arm: 3, follow: 1.7, push: 6.5 },
     throw: { grab: 1.1, carry: 0.7, ring: 1.6, release: 0.7, radius: 3.2, damage: 60, every: [5, 7], everyOpen: [3.5, 5], range: 60, memory: 0.6, outside: 0.9, tell: 3, text: "Control: your rounds just glance off from in there. Get to the door.", far: "Control: you are too far out. Your rounds do nothing from there. Get closer." },
-    call: { type: "stevedore", until: "hound", count: 2, every: 22, after: 2, maxAlive: 4, seek: 2, door: [[28.4, -2.4], [28.4, 0.4]] },
+    call: { type: "stevedore", role: "rifleman", count: 2, every: 22, after: 2, maxAlive: 4, seek: 2, door: [[28.4, -2.4], [28.4, 0.4]] },
     stun: { pause: 0.8, immune: 4 },
     sink: { down: 1.6, open: 0.8 },
     cover: 1.2,
@@ -496,13 +496,13 @@ const SLHeron = (() => {
     const helpersAlive = () => called.filter(({ enemy, id }) => enemy.alive && enemy.id === id).length;
 
     function sendHelpers() {
-      const { type, until, count, maxAlive, door } = SPEC.call;
+      const { type, role, count, maxAlive, door } = SPEC.call;
       const free = Math.min(count, maxAlive - helpersAlive());
       for (let i = 0; i < free; i++) {
         const [x, z] = door[i % door.length];
         const at = physics.nav.nearest(x, z) || V(x, 0, z);
-        const how = { state: "alert", target: n.player.pos };
-        const enemy = n.enemies.spawn(type, at, how) || n.enemies.spawn(until, at.clone(), how);
+        const how = { role, state: "alert", target: n.player.pos };
+        const enemy = n.enemies.spawn(type, at, how);
         enemy && called.push({ enemy, id: enemy.id });
       }
     }
@@ -660,7 +660,11 @@ const SLHeron = (() => {
     function clearUnder() {
       const { climb } = last;
       const top = SLFulmar.CONTAINER.highTop;
-      for (const e of [...n.enemies.list]) if (e.alive && !e.isBoss && e.pos.y < top && climb.over(e.pos.x, e.pos.z, SPEC.last.beside)) e.damage(1e5, e.pos.clone(), V(0, -1, 0), "body");
+      for (const e of [...n.enemies.list]) {
+        if (e.isBoss || e.pos.y >= top || !climb.over(e.pos.x, e.pos.z, SPEC.last.beside)) continue;
+        if (e.alive) e.damage(1e5, e.pos.clone(), V(0, -1, 0), "body", "blast");
+        else if (e.fallen) e._writeOff();
+      }
       const p = n.player;
       if (p.pos.y >= top || !climb.over(p.pos.x, p.pos.z, SPEC.last.beside)) return;
       const free = physics.nav.nearest(p.pos.x, p.pos.z);

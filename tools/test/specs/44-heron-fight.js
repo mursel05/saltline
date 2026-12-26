@@ -371,14 +371,16 @@ async function hidden(page, notes) {
       F.run(3);
       const [helper] = F.helpers();
       const from = helper && helper.pos.distanceTo(player.pos);
+      let fired = 0;
       for (let i = 0; i < 60; i++) {
         F.run(0.2);
+        fired += F.helpers().filter((e) => e.los && e.es === "burst").length;
         player.health = 100;
       }
       const eye = F.V(player.pos.x, 1.62, player.pos.z);
       const before = b.hp;
       for (const { center } of b.hitParts()) __G.combat.playerShot(eye, center.clone().sub(eye).normalize(), { damage: 50 });
-      return { hurt: before - b.hp, open: b.hitParts().filter((p) => p.open).length, rings: F.at("telegraph").length, came: helper ? from - helper.pos.distanceTo(player.pos) : null };
+      return { hurt: before - b.hp, open: b.hitParts().filter((p) => p.open).length, rings: F.at("telegraph").length, fired, came: helper ? from - helper.pos.distanceTo(player.pos) : null };
     };
     out.inside = quiet(4, -8);
     out.away = quiet(-46, 5);
@@ -387,7 +389,8 @@ async function hidden(page, notes) {
   });
   assert.deepEqual([r.inside.rings, r.away.rings], [0, 0], "it throws at a player out of reach");
   assert.deepEqual([r.inside.hurt, r.inside.open, r.away.hurt, r.away.open], [0, 0, 0, 0], "it can be hurt from a place it cannot throw at");
-  for (const one of [r.inside, r.away]) assert.ok(one.came > 8, `the helpers do not look for the player: ${JSON.stringify(r)}`);
+  assert.ok(r.inside.fired > 2, `the helpers do not shoot at the player in the hall: ${JSON.stringify(r)}`);
+  assert.ok(r.away.came > 8, `the helpers do not look for the player: ${JSON.stringify(r)}`);
   assert.ok(r.near > 5 && r.closed > 5, `it can be hurt from ${r.near} places in the hall, not from ${r.closed}`);
   assert.deepEqual(r.deep, [], "it can be hurt from a place in the hall that no throw reaches");
   notes.push(`the crane can be seen from ${r.open} places in the hall: it can be hurt from ${r.near}, all within reach of a throw, and not from the other ${r.closed}`);
@@ -648,7 +651,7 @@ async function calls(page, notes) {
     const boss = F.fight();
     F.stand(31, 24);
     const spawned = [];
-    const off = __G.events.on("enemy:spawn", ({ enemy }) => spawned.push({ t: F.t, type: enemy.type, at: [enemy.pos.x, enemy.pos.z], walkable: __G.physics.nav.isWalkable(enemy.pos.x, enemy.pos.z) }));
+    const off = __G.events.on("enemy:spawn", ({ enemy }) => spawned.push({ t: F.t, type: enemy.type, role: enemy.role, state: enemy.mode, at: [enemy.pos.x, enemy.pos.z], walkable: __G.physics.nav.isWalkable(enemy.pos.x, enemy.pos.z) }));
     const most = [];
     for (let i = 0; i < 4; i++) {
       boss.wait.call = 0;
@@ -666,9 +669,9 @@ async function calls(page, notes) {
     F.run(0.1);
     F.quiet();
     F.run(2.5);
-    const out = { most, alarm, spawned: spawned.slice(0, count), after: F.helpers().length, more: spawned.length - count, type: SLHeron.SPEC.call.type, until: SLHeron.SPEC.call.until };
+    const out = { most, alarm, spawned: spawned.slice(0, count), after: F.helpers().length, more: spawned.length - count, };
     const real = enemies.spawn;
-    enemies.spawn = (type, ...rest) => (asked.push(type), real.call(enemies, type === "stevedore" ? "gull" : type, ...rest));
+    enemies.spawn = (type) => (asked.push(type), null);
     const asked = [];
     enemies.list.filter((e) => !e.isBoss).forEach((e) => (e.alive = false));
     boss.wait.call = 0;
@@ -676,21 +679,21 @@ async function calls(page, notes) {
     F.quiet();
     F.run(2.5);
     out.asked = asked;
+    out.none = F.helpers().length;
     enemies.spawn = real;
     typeof off === "function" && off();
     return out;
   });
   assert.deepEqual(r.most, [2, 4, 4, 4], "the number of helpers");
-  assert.equal(r.type, "stevedore");
   assert.ok(near(r.spawned[0].t - r.alarm[0], 2, 0.1), `helpers come ${r.spawned[0].t - r.alarm[0]} s after the alarm`);
   for (const one of r.spawned) {
-    assert.ok([r.type, r.until].includes(one.type), `a ${one.type} comes`);
+    assert.deepEqual([one.type, one.role, one.state], ["stevedore", "rifleman", "investigate"], "a helper is not a Rifleman on the way to the player");
     assert.ok(one.walkable && Math.abs(one.at[0] - 28.5) < 2 && Math.abs(one.at[1] + 1) < 3, `a helper starts at ${one.at}`);
   }
   assert.equal(r.after, 4);
   assert.equal(r.more, 1, "a call brings more than four");
-  assert.deepEqual(r.asked, ["stevedore", "stevedore"], "a known Stevedore is replaced by a Hound");
-  notes.push("two helpers come out of the east door 2 s after the alarm, never more than four");
+  assert.deepEqual([r.asked, r.none], [["stevedore", "stevedore"], 0], "something else comes when no Rifleman is free");
+  notes.push("two Riflemen come out of the east door 2 s after the alarm, never more than four");
 }
 
 async function stunned(page, notes) {
@@ -1032,18 +1035,21 @@ async function lastThrow(page, notes) {
     out.hurtWaiting = F.hits.length;
 
     ending();
-    const hounds = [0, 1].map((i) => enemies.spawn("hound", F.V(spot.x + i * 0.8, 0, spot.z + 0.8 - i * 0.6), { state: "alert", target: player.pos }));
-    const far = enemies.spawn("hound", F.V(20, 0, 27), { state: "alert", target: player.pos });
+    const rifleman = (x, z) => enemies.spawn("stevedore", F.V(x, 0, z), { role: "rifleman", state: "alert", target: player.pos });
+    const crushed = [0, 1].map((i) => rifleman(spot.x + i * 0.8, spot.z + 0.8 - i * 0.6));
+    const far = rifleman(20, 27);
     F.stand(24, 20);
     finish();
     F.until(flying);
     F.run(0.9);
     F.helpers().forEach((e, i) => e !== far && e.pos.set(spot.x + (i ? 0.9 : 0), 0, spot.z + (i ? -0.4 : 0.4)));
+    crushed[1].damage(1e5, crushed[1].pos.clone(), F.V(0, 0, 1), "body");
+    out.lying = !!crushed[1].fallen;
     F.stand(spot.x + 0.4, spot.z + 1);
     const health = player.health;
     F.forget();
     F.until(() => climb.object.visible);
-    out.crushed = hounds.map((e) => e.alive);
+    out.crushed = crushed.map((e) => [e.alive, !!e.fallen]);
     out.farAlive = far.alive;
     const inside = () => climb.boxes.some((b) => player.pos.x + 0.3 > b.min.x && player.pos.x - 0.3 < b.max.x && player.pos.z + 0.3 > b.min.z && player.pos.z - 0.3 < b.max.z && player.pos.y < b.max.y - 0.05 && player.pos.y + 1.7 > b.min.y);
     out.inside = inside();
@@ -1074,7 +1080,7 @@ async function lastThrow(page, notes) {
   assert.ok(r.nearBy < 4 && r.waited, `it throws at a player ${r.nearBy} m from the landing place`);
   assert.ok(r.told.length === 1 && near(r.told[0], 3, 0.1), `radio after ${r.told} s`);
   assert.ok(r.goesOn > 1 && r.goesOn < 3.2 && r.hurtWaiting === 0, `it goes on after ${r.goesOn} s, ${r.hurtWaiting} hits`);
-  assert.deepEqual([r.crushed, r.farAlive], [[false, false], true], "enemies under the container");
+  assert.deepEqual([r.lying, r.crushed, r.farAlive], [true, [[false, false], [false, false]], true], "enemies under the container");
   assert.ok(!r.inside && r.lost === 0 && r.walked > 2, `the player under the container: ${JSON.stringify(r)}`);
   assert.deepEqual([r.plain, r.plainClosed], [[true, false], true], "lastThrow: false still throws");
   const climbed = await page.evaluate(() => {
