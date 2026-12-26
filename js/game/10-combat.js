@@ -532,14 +532,14 @@ function ey(n) {
         for (let l of n.enemies.list) {
           if (!l.alive || (r === "boss" && l.isBoss)) continue;
           if (l === direct) {
-            l.damage(o, l.pos, v1.copy(l.pos).sub(i).normalize(), "direct");
+            l.damage(o, l.pos, v1.copy(l.pos).sub(i).normalize(), "direct", "blast");
             hits.push({ enemy: l, killed: !l.alive });
             continue;
           }
           let c = l.pos.distanceTo(i);
           c < s &&
             n.physics.lineOfSight(i, a5.copy(l.pos).setY(l.pos.y + 0.5)) &&
-            (l.damage(o * (1 - c / s), l.pos, v1.copy(l.pos).sub(i).normalize(), "body"), hits.push({ enemy: l, killed: !l.alive }));
+            (l.damage(o * (1 - c / s), l.pos, v1.copy(l.pos).sub(i).normalize(), "body", "blast"), hits.push({ enemy: l, killed: !l.alive }));
         }
         let a = n.player;
         if (a && a.alive) {

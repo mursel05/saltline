@@ -1680,6 +1680,51 @@ function I6(n, e, t) {
   }
   return o6(fi(C0(hi(i, n, 22), 2.2), 1.6), n, o);
 }
+function robotWarn(n) {
+  const out = new Float32Array(Math.floor(n * 0.5));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / n;
+    const beep = t % 0.25;
+    const loud = beep < 0.14 ? Math.min(1, beep / 0.008) * Math.min(1, (0.14 - beep) / 0.02) : 0;
+    phase += (2 * Math.PI * (t < 0.25 ? 1320 : 1760)) / n;
+    out[i] = Math.tanh(2.2 * Math.sin(phase) + 0.5 * Math.sin(2 * phase)) * loud;
+  }
+  return out;
+}
+function robotFire(n, e, variant) {
+  const out = it(n, 0.34);
+  const tune = [1, 0.93, 1.08][variant % 3];
+  Se(out, xt(n, e, 0.01, 0.0015, { hp: 2400 }), 0, 0.8, n);
+  Se(out, Gn(n, 0.14, 320 * tune, 105 * tune, 0.012, 0.022, 6e-4), 0.001, 0.9, n);
+  Se(out, xt(n, e, 0.12, 0.022, { bp: 1100 * tune, q: 1.2 }), 0.001, 0.7, n);
+  Se(out, xt(n, e, 0.3, 0.07, { lp: 900 }), 0.01, 0.35, n);
+  return out;
+}
+function robotStep(n, e, variant) {
+  const out = it(n, 0.22);
+  const tune = [1, 1.09, 0.91][variant % 3];
+  Se(out, Gn(n, 0.12, 150 * tune, 70, 0.02, 0.028, 0.0015), 0.004, 1, n);
+  Se(out, xt(n, e, 0.05, 0.01, { lp: 1400 }), 0.004, 0.5, n);
+  Se(out, Xt(n, 0.16, [[410 * tune, 0.02, 1], [990 * tune, 0.012, 0.5]], e), 0.012, 0.16, n);
+  return out;
+}
+function robotPunch(n, e) {
+  const out = it(n, 0.4);
+  Se(out, Gn(n, 0.25, 130, 48, 0.03, 0.06, 0.002), 0, 1.1, n);
+  Se(out, xt(n, e, 0.08, 0.016, { lp: 2200 }), 0, 0.8, n);
+  Se(out, Xt(n, 0.35, [[336, 0.06, 1], [871, 0.04, 0.7], [1620, 0.025, 0.4]], e), 0.006, 0.45, n);
+  return out;
+}
+function robotFall(n, e) {
+  const out = it(n, 1.1);
+  [[0.05, 1, 0.7], [0.42, 0.72, 1], [0.6, 1.21, 0.45], [0.73, 0.88, 0.25]].forEach(([at, tune, gain]) => {
+    Se(out, Xt(n, 0.3, [[298 * tune, 0.05, 1], [712 * tune, 0.035, 0.6], [1544 * tune, 0.02, 0.35]], e), at, gain * 0.6, n);
+    Se(out, xt(n, e, 0.08, 0.018, { lp: 1800 }), at, gain * 0.6, n);
+  });
+  Se(out, Gn(n, 0.3, 96, 42, 0.04, 0.08, 0.002), 0.42, 1, n);
+  return out;
+}
 function alarmKlaxon(n) {
   let i = new Float32Array(Math.floor(n * 3)),
     s = 0,
@@ -4334,6 +4379,11 @@ var hn = 44100,
     alert: { gen: sz, n: 2, sr: _n, peak: 0.5, bus: "world", max: 3, pri: 6, ref: 8, roll: 0.5 },
     explosion: { gen: I6, n: 2, sr: hn, peak: 0.95, bus: "world", max: 3, pri: 10, ref: 12, roll: 0.5 },
     explosion_big: { gen: z6, n: 2, sr: _n, peak: 0.97, bus: "world", max: 2, pri: 11, ref: 16, roll: 0.45 },
+    robot_warn: { gen: robotWarn, n: 1, sr: _n, peak: 0.45, bus: "world", max: 4, pri: 6, ref: 6, roll: 0.6 },
+    robot_fire: { gen: robotFire, n: 3, sr: _n, peak: 0.6, bus: "world", max: 5, pri: 7, ref: 8, roll: 0.5 },
+    robot_step: { gen: robotStep, n: 3, sr: _n, peak: 0.55, bus: "world", max: 4, pri: 3, ref: 4, roll: 0.9 },
+    robot_punch: { gen: robotPunch, n: 1, sr: _n, peak: 0.8, bus: "world", max: 2, pri: 7, ref: 5, roll: 0.6 },
+    robot_fall: { gen: robotFall, n: 1, sr: _n, peak: 0.8, bus: "world", max: 3, pri: 7, ref: 7, roll: 0.5 },
     alarm: { gen: alarmKlaxon, n: 1, sr: _n, peak: 0.5, bus: "world", max: 1, pri: 9, ref: 6, roll: 0.5 },
     relay_cut: { gen: rz, n: 1, sr: _n, peak: 0.75, bus: "world", max: 2, pri: 8, ref: 6, roll: 0.5 },
     thunder: { gen: az, n: 2, sr: wu, peak: 0.8, bus: "dry", max: 2, pri: 6 },

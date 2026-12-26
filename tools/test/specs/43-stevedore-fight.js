@@ -361,10 +361,11 @@ async function standsTakesDamageAndDies(browser, notes) {
     S.stand();
     const killed = [];
     const off = G.events.on("enemy:killed", (ev) => killed.push(ev.type));
-    const e = S.put(6, { passive: false });
+    const e = S.put(6);
     const start = e.pos.clone();
     T.sim(120, 1 / 60);
     const out = { moved: +e.pos.distanceTo(start).toFixed(2), height: +(e.pos.y - S.spot.y).toFixed(2) };
+    e.passive = false;
     const ahead = S.chest(e).sub(G.player.eye).normalize();
     let hp = e.hp;
     G.combat.playerShot(G.player.eye.clone(), ahead, { damage: 10 });
@@ -549,7 +550,7 @@ async function scalesLikeHounds(browser, notes) {
       for (const role of ["rifleman", "mechanic", "foreman"]) {
         S.clear();
         const e = S.put(4, { role });
-        roles[role] = { hp: e.hp, damage: t.stevedore[role].damage };
+        roles[role] = { hp: e.hp, damage: t.stevedore[role].shotDamage, punch: t.stevedore[role].punch };
       }
       return { hound: { hp: t.hound.hp, damage: t.hound.shotDamage }, roles };
     };
@@ -569,8 +570,9 @@ async function scalesLikeHounds(browser, notes) {
       const label = `${difficulty} ${JSON.stringify(m)} ${role}`;
       assert.ok(Math.abs(roles[role].hp - (hp * hound.hp) / 140) <= 1, `${label} health ${roles[role].hp}, Hound ${hound.hp}`);
       assert.ok(Math.abs(roles[role].damage - (damage * hound.damage) / 5) < 1e-9, `${label} damage ${roles[role].damage}`);
+      role === "rifleman" && assert.ok(Math.abs(roles[role].punch - (12 * hound.damage) / 5) < 1e-9, `${label} punch ${roles[role].punch}`);
     }
-  assert.deepEqual(got[0].roles.foreman, { hp: 320, damage: 6 }, "standard is not the written numbers");
+  assert.deepEqual([got[0].roles.foreman.hp, got[0].roles.foreman.damage], [320, 6], "standard is not the written numbers");
   assert.deepEqual(errors, []);
   notes.push("health and damage follow the Hounds on every difficulty and operation");
   await page.close();
@@ -636,6 +638,16 @@ async function hidesAndHunts(browser, notes) {
     G.physics.lineOfSight = sight;
     out.found = [finder.mode, SLStealth.reporting];
     G.enemies.clear();
+    const fallen = G.enemies.spawn("stevedore", new V(spot.x, spot.y, spot.z), { state: "patrol" });
+    const mate = G.enemies.spawn("stevedore", new V(spot.x, spot.y, spot.z + 4), { state: "patrol", yaw: Math.PI });
+    fallen.damage(1e4, fallen.pos.clone(), new V(0, 0, -1), "body");
+    mate.sensor.set(spot.x, spot.y + 1, spot.z + 4);
+    mate.fwd.set(0, 0, -1);
+    G.physics.lineOfSight = () => true;
+    SLStealth.update(0.4);
+    G.physics.lineOfSight = sight;
+    out.foundByMate = mate.mode;
+    G.enemies.clear();
     SLStealth.begin(true);
     const walker = G.enemies.spawn("stevedore", new V(at.x + 2, at.y, at.z), { state: "patrol" });
     G.player.vel.set(3, 0, 0);
@@ -667,9 +679,10 @@ async function hidesAndHunts(browser, notes) {
   assert.deepEqual(got.plainExtra, [0, 1, 0]);
   assert.deepEqual([got.senses, got.reporting, got.cut], [true, 1, 0], "quiet kills and sighting reports");
   assert.deepEqual(got.found, ["investigate", 1], "a fallen Stevedore is not found");
+  assert.equal(got.foundByMate, "investigate", "another Stevedore does not find the body");
   assert.equal(got.heard, "investigate", "it does not hear footsteps");
   assert.deepEqual(got.response, ["stevedore", "stevedore", "stevedore"]);
-  assert.equal(got.stat, 2, "their kills are not counted");
+  assert.equal(got.stat, 3, "their kills are not counted");
   assert.equal(got.heading, "Stevedore");
   assert.ok(got.columns.length >= 3 && got.columns.every((k) => k === got.columns[0]), `the gun table is crooked: ${got.columns}`);
   assert.deepEqual(errors, []);
@@ -690,6 +703,407 @@ function reportsThem(notes) {
   notes.push("the balance report counts them");
 }
 
+function installFight() {
+  const G = __G;
+  const V = S.V;
+  const P = G.player;
+  S.dt = 1 / 30;
+  S.log = [];
+  for (const name of ["enemy:telegraph", "enemy:fire", "enemy:melee", "enemy:part", "enemy:step", "player:hit"])
+    G.events.on(name, (ev) => S.log.push({ name, t: G.time.t, id: ev.enemy && ev.enemy.id, type: ev.type, melee: !!ev.melee, time: ev.time, part: ev.part, amount: ev.amount, src: ev.src }));
+  S.run = (seconds, each) => {
+    for (let i = 0; i < seconds / S.dt; i++) {
+      T.sim(1, S.dt);
+      if (each && each(i) === true) return true;
+    }
+    return false;
+  };
+  S.ground = (x, z) => new V(x, G.physics.groundHeight(x, z, 2), z);
+  S.begin = (x, z, y) => {
+    S.clear();
+    T.place(x, y ?? G.physics.groundHeight(x, z, 6), z);
+    T.god();
+    S.run(0.2);
+    S.log.length = 0;
+  };
+  S.rifle = (x, z, more = {}) => G.enemies.spawn("stevedore", S.ground(x, z), { state: "alert", target: P.pos, yaw: Math.atan2(P.pos.x - x, P.pos.z - z), ...more });
+  S.eight = () => Array.from({ length: 8 }, (_, i) => S.rifle(-30 + i * 4, i % 2 ? -5 : 5));
+  S.seen = (e) => G.physics.lineOfSight(P.eye, e.pos.clone().setY(e.pos.y + 0.9));
+  S.firing = (e) => e.es === "warn" || e.es === "burst";
+  S.engage = (e, seconds = 6) => S.run(seconds, () => e.mode === "engage");
+}
+
+async function fight(browser) {
+  const opened = await island(browser);
+  await opened.page.evaluate(installFight);
+  return opened;
+}
+
+async function firesFromCoverInTurns(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    S.begin(-13, -20);
+    P.invulnerable = false;
+    const robots = S.eight();
+    const out = { most: 0, tokens: 0, still: 0, hidden: 0, closest: Infinity };
+    S.run(60, (i) => {
+      P.health = P.maxHealth;
+      out.most = Math.max(out.most, robots.filter(S.firing).length);
+      out.tokens = Math.max(out.tokens, G.enemies.debug.ctx.tokens);
+      if (i % 6) return;
+      for (const e of robots) {
+        if (!S.firing(e) && e.speed < 0.15 && e.mode === "engage") {
+          out.still++;
+          S.seen(e) || out.hidden++;
+        }
+        for (const other of robots) if (other.id > e.id) out.closest = Math.min(out.closest, Math.hypot(e.pos.x - other.pos.x, e.pos.z - other.pos.z));
+      }
+    });
+    out.log = S.log.filter((l) => l.name !== "enemy:step");
+    return out;
+  });
+  const delays = [];
+  const loose = [];
+  for (const id of new Set(got.log.filter((l) => l.id).map((l) => l.id))) {
+    let warned = null;
+    let last = -Infinity;
+    let shots = 0;
+    for (const l of got.log.filter((l) => l.id === id)) {
+      if (l.name === "enemy:telegraph") [warned, shots] = [l.t, 0];
+      if (l.name !== "enemy:fire") continue;
+      if (warned !== null) delays.push(l.t - warned);
+      else if (l.t - last > 0.2 || shots >= 3) loose.push(`${id} at ${l.t.toFixed(2)}`);
+      [warned, last] = [null, l.t];
+      shots++;
+    }
+  }
+  assert.ok(delays.length >= 15, `only ${delays.length} bursts in a minute`);
+  assert.deepEqual(loose, [], "shots without a warning, or bursts longer than 3");
+  assert.ok(Math.min(...delays) >= 0.45 && Math.max(...delays) <= 0.6, `warnings from ${Math.min(...delays)} to ${Math.max(...delays)} s`);
+  assert.ok(got.most >= 1 && got.most <= 3 && got.tokens <= 3, `${got.most} fire at once, ${got.tokens} turns out`);
+  const share = got.hidden / got.still;
+  assert.ok(got.still > 200 && share >= 0.8, `behind cover ${Math.round(share * 100)}% of ${got.still} still moments`);
+  assert.ok(got.closest >= 0.5, `two stand ${got.closest.toFixed(2)} m apart`);
+  const hits = got.log.filter((l) => l.name === "player:hit" && l.src === "stevedore");
+  assert.ok(hits.length >= 3 && hits.every((l) => l.amount === 5), `hits on the player: ${hits.map((l) => l.amount)}`);
+  assert.deepEqual(errors, []);
+  notes.push(`${delays.length} bursts in 60 s, each ${Math.min(...delays).toFixed(2)}-${Math.max(...delays).toFixed(2)} s after its warning, at most ${got.most} at once, ${hits.length} hits, behind cover ${Math.round(share * 100)}% of still moments, closest pair ${got.closest.toFixed(2)} m`);
+  await page.close();
+}
+
+async function oneFlanks(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    S.begin(-13, -20);
+    const robots = [1, 2, 3, 4].map((i) => S.rifle(-22 + i * 4, 2));
+    const started = G.time.t;
+    const way = (e) => Math.atan2(e.pos.x - P.pos.x, e.pos.z - P.pos.z);
+    const off = (flanker) => {
+      const others = robots.filter((e) => e !== flanker && e.alive);
+      const mean = Math.atan2(others.reduce((s, e) => s + Math.sin(way(e)), 0), others.reduce((s, e) => s + Math.cos(way(e)), 0));
+      const d = way(flanker) - mean;
+      return (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180) / Math.PI;
+    };
+    const out = { after: null, angle: 0 };
+    S.run(30, () => {
+      const flanker = SLStevedores.flanker;
+      if (!flanker) return;
+      out.after ??= G.time.t - started;
+      if (flanker.speed < 0.2) out.angle = Math.max(out.angle, off(flanker));
+      return out.angle >= 70;
+    });
+    T.place(P.pos.x + 5, P.pos.y, P.pos.z);
+    T.god();
+    S.run(0.2);
+    out.moved = SLStevedores.flanker;
+    S.begin(-13, -20);
+    const alone = S.rifle(-13, -8);
+    S.engage(alone);
+    let post = alone.post.clone();
+    out.changes = 0;
+    S.run(30, () => {
+      if (!alone.hasPost || alone.post.distanceTo(post) < 1) return;
+      post = alone.post.clone();
+      out.changes++;
+    });
+    return out;
+  });
+  assert.ok(got.after >= 6 && got.after <= 9, `a flank starts after ${got.after} s`);
+  assert.ok(got.angle >= 70, `it got ${Math.round(got.angle)} degrees off`);
+  assert.equal(got.moved, null, "a player who moved is still being flanked");
+  assert.ok(got.changes <= 4, `a lone one changed its point ${got.changes} times in 30 s`);
+  assert.deepEqual(errors, []);
+  notes.push(`after ${got.after.toFixed(1)} s without moving, one reaches a point ${Math.round(got.angle)} degrees off`);
+  await page.close();
+}
+
+async function losesArmsAndLegs(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const V = S.V;
+    const P = G.player;
+    S.begin(-13, -20);
+    const e = S.rifle(-13, -8);
+    S.engage(e);
+    const hurt = (amount, part) => e.damage(amount, e.pos.clone(), new V(0, 0, -1), part);
+    hurt(39, "arm");
+    const out = { early: !!e.armOff };
+    hurt(1, "arm");
+    out.off = !!e.armOff;
+    S.run(0.2);
+    S.log.length = 0;
+    P.invulnerable = false;
+    S.run(20, () => {
+      if (!S.log.some((l) => l.name === "player:hit")) P.health = P.maxHealth;
+      return S.log.some((l) => l.name === "player:hit");
+    });
+    out.log = S.log.filter((l) => l.name !== "enemy:step");
+    out.broke = out.log.filter((l) => l.name === "enemy:part").length;
+    const speed = (legHurt) => {
+      S.begin(30, 30);
+      const r = G.enemies.spawn("stevedore", S.ground(-28, -18), { state: "alert", target: S.ground(-2, -18), yaw: Math.PI / 2 });
+      legHurt && r.damage(45, r.pos.clone(), new V(0, 0, -1), "leg");
+      let most = 0;
+      S.run(4, () => void (most = Math.max(most, r.speed)));
+      return { most, broke: !!r.legOff, parts: S.log.filter((l) => l.name === "enemy:part").map((l) => l.part) };
+    };
+    out.sound = speed(false);
+    out.limp = speed(true);
+    return out;
+  });
+  assert.deepEqual([got.early, got.off, got.broke], [false, true, 0]);
+  const warned = got.log.find((l) => l.name === "enemy:telegraph" && l.melee);
+  const hit = got.log.find((l) => l.name === "player:hit");
+  assert.ok(warned && hit, `no punch: ${JSON.stringify(got.log)}`);
+  assert.deepEqual([hit.amount, hit.src, got.log.filter((l) => l.name === "enemy:fire").length], [12, "stevedore", 0]);
+  assert.ok(hit.t - warned.t >= 0.4 && hit.t - warned.t <= 0.55, `the punch lands ${hit.t - warned.t} s after its warning`);
+  assert.ok(got.sound.most > 3.8 && !got.sound.broke, `a sound one runs at ${got.sound.most}`);
+  assert.ok(got.limp.broke && got.limp.most < got.sound.most * 0.55, `a lame one runs at ${got.limp.most}`);
+  assert.deepEqual(got.limp.parts, ["leg"]);
+  assert.deepEqual(errors, []);
+  notes.push(`without a gun it punches for 12, ${(hit.t - warned.t).toFixed(2)} s after the warning; lame it runs at ${got.limp.most.toFixed(1)} instead of ${got.sound.most.toFixed(1)}`);
+  await page.close();
+}
+
+async function stopsForSmokeAndStun(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const ctx = G.enemies.debug.ctx;
+    S.begin(-13, -20);
+    const e = S.rifle(-13, -8);
+    const shots = () => S.log.filter((l) => l.name === "enemy:fire").length;
+    const out = {};
+    const interrupt = (name, state, act, undo) => {
+      out[`${name} reached`] = S.run(25, () => e.es === state);
+      const before = shots();
+      const held = [e.hasToken, ctx.tokens];
+      act();
+      S.run(0.3);
+      const after = [e.hasToken, ctx.tokens, e.es === "warn" || e.es === "burst"];
+      S.run(1.5);
+      out[name] = { held, after, shots: shots() - before };
+      undo();
+    };
+    const blocks = SLThrow.blocks;
+    interrupt("smoke", "warn", () => (SLThrow.blocks = () => true), () => (SLThrow.blocks = blocks));
+    interrupt("stun", "burst", () => G.enemies.stun(e, 2), () => {});
+    out.again = S.run(25, () => e.es === "burst");
+    return out;
+  });
+  for (const name of ["smoke", "stun"]) {
+    assert.ok(got[`${name} reached`], `it never fired before the ${name}`);
+    assert.deepEqual(got[name], { held: [true, 1], after: [false, 0, false], shots: 0 }, name);
+  }
+  assert.ok(got.again, "it never fires again");
+  assert.deepEqual(errors, []);
+  notes.push("smoke and a stun end the burst and give the turn back");
+  await page.close();
+}
+
+async function diesQuietlyOnlyUnaware(browser, notes) {
+  const { page, errors } = await openGame(browser, { viewport });
+  await page.evaluate(installIsland);
+  await page.evaluate(installFight);
+  const got = await page.evaluate(async () => {
+    const G = __G;
+    const P = G.player;
+    await T.start("first-light", { quiet: true });
+    T.sim(5, 1 / 60);
+    T.god();
+    S.clear();
+    S.findSpot();
+    SLArsenal.equip(G, "pac9", "pac4");
+    G.weapon.equip("pistol");
+    const parts = [];
+    G.events.on("enemy:hit", (ev) => parts.push(ev.part));
+    const make = (aware, ahead, back) => {
+      S.clear();
+      SLStealth.begin(true);
+      S.stand();
+      S.run(2);
+      const toPlayer = S.spot.yaw;
+      const e = S.put(ahead, { passive: false, yaw: toPlayer });
+      if (aware) {
+        e.passive = true;
+        e.mode = "engage";
+        e.noSeeT = 0;
+      }
+      e.yaw = back ? toPlayer + Math.PI : toPlayer;
+      if (!aware) e.passive = true;
+      T.sim(20, 1 / 60);
+      if (!aware) e.passive = false;
+      return e;
+    };
+    const headShot = (e) => {
+      const head = e.body.hitZones().find((z) => z.part === "weak").center.clone();
+      S.aim(head);
+      T.sim(1, 1 / 60);
+      const before = e.mode;
+      parts.length = 0;
+      S.hold(true);
+      T.sim(2, 1 / 60);
+      S.hold(false);
+      return [e.mode, e.alive, e.alive ? e.hp < 100 : true, before, parts.splice(0).join()];
+    };
+    const knife = (e) => {
+      const ahead = e.pos.clone().sub(P.pos).setY(0).normalize();
+      const hit = G.combat.playerMelee(P.eye.clone(), ahead, { damage: 75 });
+      return [!!hit, e.alive, e.mode];
+    };
+    const out = {};
+    out.headUnaware = headShot(make(false, 6, true));
+    out.headAware = headShot(make(true, 6, false));
+    out.knifeUnaware = knife(make(false, 1.4, true));
+    out.knifeAware = knife(make(true, 1.4, true));
+    const causes = {};
+    const beyond = (name, kill) => {
+      const e = make(false, 6, false);
+      e.passive = true;
+      kill(e);
+      causes[name] = [e.alive, !!e.beyondRepair];
+    };
+    beyond("body", (e) => e.damage(500, e.pos.clone(), new S.V(0, 0, -1), "body"));
+    beyond("head", (e) => e.damage(500, e.pos.clone(), new S.V(0, 0, -1), "weak"));
+    beyond("blast", (e) => G.combat.explode(e.pos.clone(), 4, 500, "frag"));
+    beyond("direct", (e) => G.combat.explode(e.pos.clone(), 4, 500, "explosive", e));
+    out.causes = causes;
+    return out;
+  });
+  assert.deepEqual([got.headUnaware[1], got.headAware.slice(1, 3)], [false, [true, true]], JSON.stringify(got));
+  assert.deepEqual([got.knifeUnaware.slice(0, 2), got.knifeAware.slice(0, 2)], [[true, false], [true, true]], JSON.stringify(got));
+  assert.deepEqual(got.causes, { body: [false, false], head: [false, true], blast: [false, true], direct: [false, true] });
+  assert.deepEqual(errors, []);
+  notes.push("unaware it dies to one PAC-4 head hit or a knife in the back, aware it does not; head and blast kills are marked");
+  await page.close();
+}
+
+async function answersAPlayerOutOfReach(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const nav = G.physics.nav;
+    S.begin(24, -21.6, 9);
+    const robots = [[10, -18], [20, 14], [38, -2], [6, -20]].map(([x, z]) => S.rifle(x, z));
+    const lame = robots[3];
+    lame.damage(40, lame.pos.clone(), new S.V(0, 0, -1), "arm");
+    const find = nav.findPath;
+    let calls = [];
+    let refuse = false;
+    nav.findPath = (from, to) => {
+      const path = refuse ? null : find.call(nav, from, to);
+      calls.push({ id: robots.findIndex((e) => e.pos === from), t: G.time.t, failed: !path });
+      return path;
+    };
+    const exposed = robots.map(() => 0);
+    let worst = 0;
+    const watch = () => {
+      robots.forEach((e, i) => {
+        exposed[i] = e.speed < 0.15 && !S.firing(e) && S.seen(e) ? exposed[i] + S.dt : 0;
+        e !== lame && (exposed[i] = S.log.some((l) => l.name === "enemy:fire" && l.id === e.id && l.t > G.time.t - 8) ? 0 : exposed[i]);
+        worst = Math.max(worst, exposed[i]);
+      });
+    };
+    S.run(30, watch);
+    const out = { height: P.pos.y, calls: calls.length, shots: S.log.filter((l) => l.name === "enemy:fire").length, worst };
+    out.lame = { seen: S.seen(lame), moving: lame.speed > 0.2, alive: lame.alive };
+    calls = [];
+    refuse = true;
+    S.clear();
+    const fresh = [[10, -18], [20, 14], [38, -2], [6, -20]].map(([x, z]) => S.rifle(x, z));
+    robots.splice(0, 4, ...fresh);
+    fresh[3].damage(40, fresh[3].pos.clone(), new S.V(0, 0, -1), "arm");
+    S.run(10);
+    nav.findPath = find;
+    out.tries = fresh.map((e, i) => {
+      const at = calls.filter((c) => c.id === i).map((c) => c.t);
+      return { n: at.length, closest: Math.min(Infinity, ...at.slice(1).map((t, k) => t - at[k])) };
+    });
+    return out;
+  });
+  assert.equal(got.height, 9);
+  assert.ok(got.shots >= 6, `${got.shots} shots at a player on the headland`);
+  assert.ok(got.calls <= 100, `${got.calls} path searches in 30 s`);
+  assert.ok(got.worst < 6, `one stood in the open for ${got.worst.toFixed(1)} s`);
+  assert.deepEqual(got.lame, { seen: false, moving: false, alive: true }, "the one without a gun does not wait in cover");
+  assert.ok(got.tries.every((t) => t.n >= 2 && t.closest >= 0.98), `failing searches: ${JSON.stringify(got.tries)}`);
+  assert.deepEqual(errors, []);
+  notes.push(`on the headland: ${got.shots} shots in 30 s, ${got.calls} path searches, failing ones ${Math.min(...got.tries.map((t) => t.closest)).toFixed(2)} s apart or more`);
+  await page.close();
+}
+
+async function comesBackClean(browser) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const V = S.V;
+    S.begin(-13, -20);
+    const pose = (e) => {
+      const { bones } = e.body;
+      const at = (name) => +(bones[name].getWorldPosition(new V()).y - e.pos.y).toFixed(2);
+      return { hips: at("hips"), head: at("head"), foot: at("footL"), gun: +bones.gun.scale.x.toFixed(2) };
+    };
+    const spawn = () => G.enemies.spawn("stevedore", S.ground(-13, -8), { passive: true, yaw: 0 });
+    const first = spawn();
+    const fresh = pose(first);
+    first.passive = false;
+    first.damage(45, first.pos.clone(), new V(0, 0, -1), "leg");
+    first.damage(40, first.pos.clone(), new V(0, 0, -1), "arm");
+    first.damage(500, first.pos.clone(), new V(0, 0, -1), "weak");
+    S.run(3);
+    const dead = pose(first);
+    S.clear();
+    const again = spawn();
+    return { fresh, dead, again: pose(again), same: first === again, flags: [again.armOff, again.legOff, again.beyondRepair, again.hp] };
+  });
+  assert.ok(got.same, "the body was not reused");
+  assert.ok(got.dead.head < 0.6 && got.dead.gun < 0.01, `it does not lie down: ${JSON.stringify(got.dead)}`);
+  for (const part of ["hips", "head", "foot", "gun"]) assert.ok(Math.abs(got.again[part] - got.fresh[part]) <= 0.03, `the ${part} is ${got.again[part]}, fresh it was ${got.fresh[part]}`);
+  assert.deepEqual(got.flags, [false, false, false, 100]);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function hasItsOwnSounds(browser) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() =>
+    ["robot_warn", "robot_fire", "robot_step", "robot_punch", "robot_fall"].map((name) => {
+      const made = K6(name, 0);
+      return [name, !!made && made.ch[0].some((v) => Math.abs(v) > 0.2) && made.ch[0].every(Number.isFinite)];
+    }),
+  );
+  assert.deepEqual(got.filter(([, ok]) => !ok), []);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+
 module.exports = {
   name: "stevedore-fight",
   record,
@@ -703,6 +1117,7 @@ module.exports = {
     await scalesLikeHounds(browser, notes);
     await takesTurns(browser);
     await hidesAndHunts(browser, notes);
+    for (const test of [firesFromCoverInTurns, oneFlanks, losesArmsAndLegs, stopsForSmokeAndStun, diesQuietlyOnlyUnaware, answersAPlayerOutOfReach, comesBackClean, hasItsOwnSounds]) await test(browser, notes);
     await keepsOtherOperationsAsTheyWere(browser);
     notes.push("every operation and Holdout wave is as it was");
     return notes;

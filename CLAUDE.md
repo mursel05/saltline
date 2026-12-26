@@ -106,7 +106,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `54-harpoon.js` | HP-1 Gaff bolts: flight, piercing, sticking, falling and picking them up | `SLHarpoon.bolts`, `SPEC` |
 | `55-launcher.js` | GL-4 Depth Charge grenades: flight, one bounce, fuse and blast (through `SLThrow.blast`). A direct hit on a boss costs it the full damage | `SLLauncher.grenades`, `SPEC` |
 | `56-arc-coil.js` | AC-2 Livewire beam: target, jumps to nearby enemies, the contact time that stuns, arc meshes, hum and coil glow | `SLArcCoil.SPEC` |
-| `59-stevedores.js` | Stevedores, the third enemy type: numbers per role (in `enemies.TUNE.stevedore`), the body, who comes as what. `enemies.kinds` says which types walk | `SLStevedores`, `assignRole` |
+| `59-stevedores.js` | Stevedores, the third enemy type: numbers per role (in `enemies.TUNE.stevedore`; times and distances in its `SPEC`), who comes as what, and how they act. All roles share sensing, walking, pose, hits and death; `BRAINS` holds what a role does in a fight (the Rifleman takes cover through `SLSquad`, fires in turns, flanks a player who stays put, and punches once an arm breaks; a broken limb emits `enemy:part`). The body is `58-stevedore-model.js`. `enemies.kinds` says which types walk | `SLStevedores`, `assignRole`, `flanker` |
 | `60-level-cells.js` | On Low, skips the parts of the level outside the view: sorts each merged mesh by 8 m cells and draws only the visible ranges | `SLLevelCells` |
 | `99-boot.js` | Boot sequence | `cL` |
 

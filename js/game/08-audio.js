@@ -1,3 +1,6 @@
+const VOICES = {
+  stevedore: { fire: "robot_fire", step: "robot_step", telegraph: "robot_warn", melee: "robot_punch", killed: "robot_fall" },
+};
 var aE = {
     metal: "impact_metal",
     concrete: "impact_concrete",
@@ -595,6 +598,7 @@ function uE(n, e, t) {
       });
     }
   }
+  const voiceOf = (type, event, shared) => VOICES[type]?.[event] || shared;
   let Sn = new Map(),
     bi = 0;
   function oi(ie) {
@@ -875,26 +879,26 @@ function uE(n, e, t) {
     Fe("enemy:fire", (ie) => {
       let ae = ie.type || (ie.enemy && ie.enemy.type),
         pe = Kt(ie.pos) || (ie.enemy && Kt(ie.enemy.pos));
-      (ke(SLKinds[ae]?.ground ? "hound_fire" : "gull_fire", { pos: pe, gain: 1, jitter: 0.04 }),
+      (ke(voiceOf(ae, "fire", SLKinds[ae]?.ground ? "hound_fire" : "gull_fire"), { pos: pe, gain: 1, jitter: 0.04 }),
         (me = Math.min(1, Math.max(me, 0.6) + 0.05)));
     }),
     Fe("enemy:step", (ie) => {
       if (ie.crash) {
-        (ke("hound_step", { pos: Kt(ie.pos), gain: 1, pitch: 0.72 }),
+        (ke(voiceOf(ie.type, "step", "hound_step"), { pos: Kt(ie.pos), gain: 1, pitch: 0.72 }),
           ke("impact_metal", { pos: Kt(ie.pos), gain: 0.8, pitch: 0.55 }));
         return;
       }
       ie.type !== "gull" &&
-        ke("hound_step", { pos: Kt(ie.pos), gain: ti(0.6 + (+ie.speed || 2) * 0.1, 0.6, 1), jitter: 0.06 });
+        ke(voiceOf(ie.type, "step", "hound_step"), { pos: Kt(ie.pos), gain: ti(0.6 + (+ie.speed || 2) * 0.1, 0.6, 1), jitter: 0.06 });
     }),
     Fe("enemy:telegraph", (ie) => {
       let ae = ie.enemy || {},
         pe = ie.type || ae.type,
         Ee = ti(+ie.time || 0.55, 0.15, 1.5);
-      (ke("telegraph", {
+      (ke(voiceOf(pe, "telegraph", "telegraph"), {
         pos: Kt(ie.pos) || Kt(ae.pos),
         variant: SLKinds[pe]?.ground ? 1 : 0,
-        pitch: 0.55 / Ee,
+        pitch: (VOICES[pe] ? 0.5 : 0.55) / Ee,
         gain: ie.melee ? 0.7 : 1,
         jitter: 0,
       }),
@@ -902,7 +906,7 @@ function uE(n, e, t) {
     }),
     Fe("enemy:melee", (ie) => {
       let ae = Kt(ie.pos) || (ie.enemy && Kt(ie.enemy.pos));
-      (ke("hound_step", { pos: ae, gain: 1, pitch: 0.8 }),
+      (ke(voiceOf(ie.enemy && ie.enemy.type, "melee", "hound_step"), { pos: ae, gain: 1, pitch: 0.8 }),
         ke("impact_metal", { pos: ae, gain: 0.9, pitch: 0.7 }),
         ke("hurt", { gain: 0.6 }));
     }),
@@ -910,7 +914,7 @@ function uE(n, e, t) {
       let ae = ie.enemy,
         pe = ie.type || (ae && ae.type),
         Ee = Kt(ie.pos) || (ae && Kt(ae.pos));
-      (ae && xn(ae), ke(SLKinds[pe]?.ground ? "hound_die" : "gull_die", { pos: Ee, gain: 1, jitter: 0.05 }));
+      (ae && xn(ae), ke(voiceOf(pe, "killed", SLKinds[pe]?.ground ? "hound_die" : "gull_die"), { pos: Ee, gain: 1, jitter: 0.05 }));
     }),
     Fe("explosion", (ie) => {
       let ae = ti(+ie.size || 1, 0.3, 3),

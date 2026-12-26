@@ -507,7 +507,8 @@ var SLOperations = (() => {
     }
     for (const role of Object.values(tune.stevedore || {})) {
       role.hp = Math.round(role.hp * hp);
-      role.damage *= dmg;
+      role.shotDamage *= dmg;
+      role.punch && (role.punch *= dmg);
     }
   }
 
