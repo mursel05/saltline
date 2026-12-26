@@ -397,7 +397,7 @@ var SLOperations = (() => {
       atmos: { rain: 0, exposure: 1.7, saturation: 1.05, sun: 1.4, tint: [0.97, 1.02, 1.12] },
       mods: { variants: { sniper: 3 } },
       par: [260, 380],
-      debrief: "Failed the test",
+      debrief: "Prototypes scrapped",
       radio: {
         intro: "Control. Two prototype alphas on the test range, and drones with long guns above it. Stay near the walls and hunt both.",
         all: "Both prototypes are scrap. Bad news from Noor: what sank with the Kittiwake was a copy. Get to the boat.",
@@ -414,7 +414,7 @@ var SLOperations = (() => {
       card: "Wreck two docks, then escort the Mule to the core",
       tasks: [JETTY_FIGHT],
       atmos: { rain: 0, exposure: 0.85, saturation: 1.12, sun: 1, tint: [1.32, 0.86, 0.56] },
-      mods: { variants: { shield: 3, sniper: 4 } },
+      mods: { variants: { sniper: 4 } },
       par: [360, 520],
       debrief: "The line has stopped",
       radio: {

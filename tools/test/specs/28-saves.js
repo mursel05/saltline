@@ -188,11 +188,6 @@ module.exports = {
       };
       gun("test-late", "three-short");
       gun("test-ghost", "no-such-op");
-      if (!SLOperations.byId["three-short"]) {
-        const op = { ...SLOperations.OPS[0], id: "three-short", name: "Three Short" };
-        SLOperations.OPS.push(op);
-        SLOperations.byId[op.id] = op;
-      }
     });
     const locked = await load({ version: 3, open: [], cleared: ["first-light"], best: {}, op: "first-light", gunCredit: 40 });
     for (const id of ["hp1", "gl4", "ac2", "test-late", "test-ghost"]) assert.ok(!locked.guns.includes(id), `${id} is given by gun credit`);
