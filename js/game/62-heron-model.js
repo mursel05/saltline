@@ -14,6 +14,8 @@ const SLHeronModel = (() => {
   const LIFT = { min: 0.45, max: 13.5, held: 3.9 };
   const DOOR = { x: 1.62, z: 1.35, floor: 1.02, top: 3.02, open: 1.62 };
   const BOX = { name: "container20", color: "orange", seed: 402, wear: 1, height: 2.59, drop: 1.05, half: 3.1 };
+  const CONTAINER = { length: 6.06, width: 2.44, height: BOX.height, hang: BOX.drop };
+  const HEAD = { taller: 0.5, from: 0.7 };
   const KEEP_OFF = { gap: 1.3, slope: 2.5 };
   const SOLID = ["hall", "container", "wall"];
   const HALL_RIDGE = 2.2;
@@ -230,6 +232,12 @@ const SLHeronModel = (() => {
     return p;
   }
 
+  function raise(geometry) {
+    const at = geometry.attributes.position;
+    for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) * (1 + HEAD.taller * clamp(at.getZ(i) - HEAD.from, 0, 1)));
+    return geometry;
+  }
+
   function headShape() {
     const p = piece();
     const tip = Math.hypot(BEAK.out, BEAK.down);
@@ -243,10 +251,11 @@ const SLHeronModel = (() => {
       p.paint(DARK, rod([s * 0.3, 0.8, 1.1], [s * 0.5, 1.5, -0.6], 0.06, 6), rod([s * 0.5, 1.5, -0.6], [s * 0.54, 1.45, -2], 0.04, 6));
     }
     p.stripes(girder([0, 0.16, 2.42], [0, 0.135, 2.8], [0.73, 0.46], [0.65, 0.41]));
+    for (const list of Object.values(p.lists)) for (const geometry of list) raise(geometry);
     return p;
   }
 
-  const eyes = () => bothSides((s) => [girder([s * 0.57, 0.38, 1.34], [s * 0.46, 0.33, 1.9], [0.1, 0.22], [0.08, 0.15], 0.2)]);
+  const eyes = () => bothSides((s) => [girder([s * 0.57, 0.38, 1.34], [s * 0.46, 0.33, 1.9], [0.1, 0.22], [0.08, 0.15], 0.2)].map(raise));
 
   function jointShape(size) {
     const p = piece();
@@ -346,55 +355,63 @@ const SLHeronModel = (() => {
     const rooms = SLFulmar.ROOMS.filter((r) => r.kind === "hall").map((r) => ({ ...r, top: r.h + HALL_RIDGE }));
     const near = [...rooms, ...solids.filter((b) => b.kind !== "hall")];
 
-    const neck = { elbow: [0, 0], wrist: [0, 0] };
+    const elbow = { z: 0, y: 0 };
+    const wrist = { z: 0, y: 0 };
     function bend(reach, lift, hipY) {
-      const from = [NECK.z, hipY + NECK.y];
-      const wrist = [reach - BEAK.out, lift + BEAK.down];
-      let [dz, dy] = [wrist[0] - from[0], wrist[1] - from[1]];
+      const fromY = hipY + NECK.y;
+      let dz = reach - BEAK.out - NECK.z;
+      let dy = lift + BEAK.down - fromY;
       const far = Math.hypot(dz, dy);
       const d = clamp(far, NECK.lower - NECK.upper + 0.3, NECK.lower + NECK.upper - 0.05);
       dz /= far;
       dy /= far;
       const a = (NECK.lower ** 2 + d * d - NECK.upper ** 2) / (2 * d);
       const h = Math.sqrt(Math.max(0, NECK.lower ** 2 - a * a));
-      neck.elbow = [from[0] + dz * a - dy * h, from[1] + dy * a + dz * h];
-      neck.wrist = [from[0] + dz * d, from[1] + dy * d];
-      return neck;
+      elbow.z = NECK.z + dz * a - dy * h;
+      elbow.y = fromY + dy * a + dz * h;
+      wrist.z = NECK.z + dz * d;
+      wrist.y = fromY + dy * d;
     }
 
-    function needed(x, y, z) {
-      let short = -Infinity;
-      for (const b of near) {
+    function tooLow(x, y, z) {
+      for (let i = 0; i < near.length; i++) {
+        const b = near[i];
+        if (b.top + KEEP_OFF.gap <= y) continue;
         const away = Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2 - KEEP_OFF.gap), Math.max(0, Math.abs(z - b.z) - b.d / 2 - KEEP_OFF.gap));
-        short = Math.max(short, b.top + KEEP_OFF.gap - KEEP_OFF.slope * away - y);
+        if (b.top + KEEP_OFF.gap - KEEP_OFF.slope * away > y) return true;
       }
-      return short;
+      return false;
+    }
+
+    function lineTooLow(sin, cos, z0, y0, z1, y1) {
+      const { x, y, z } = group.position;
+      for (let k = 0; k <= 8; k++) {
+        const r = z0 + ((z1 - z0) * k) / 8;
+        if (tooLow(x + state.rail + sin * r, y + y0 + ((y1 - y0) * k) / 8, z + cos * r)) return true;
+      }
+      return false;
     }
 
     function blocked(reach, lift, hipY) {
-      const { elbow, wrist } = bend(reach, lift, hipY);
-      const [sin, cos] = [Math.sin(state.yaw), Math.cos(state.yaw)];
-      const cx = group.position.x + state.rail;
-      const cz = group.position.z;
-      const ground = group.position.y;
-      const tip = [wrist[0] + BEAK.out, wrist[1] - BEAK.down];
-      for (const [a, b] of [[elbow, wrist], [wrist, tip]])
-        for (let k = 0; k <= 8; k++) {
-          const r = a[0] + ((b[0] - a[0]) * k) / 8;
-          const y = a[1] + ((b[1] - a[1]) * k) / 8;
-          if (needed(cx + sin * r, y + ground, cz + cos * r) > 0) return true;
-        }
-      if (state.held)
-        for (let k = -2; k <= 2; k++) {
-          const s = (k * BOX.half) / 2;
-          if (needed(cx + sin * tip[0] + cos * s, tip[1] + ground - BOX.drop - BOX.height, cz + cos * tip[0] - sin * s) > 0) return true;
-        }
+      bend(reach, lift, hipY);
+      const sin = Math.sin(state.yaw);
+      const cos = Math.cos(state.yaw);
+      const tipZ = wrist.z + BEAK.out;
+      const tipY = wrist.y - BEAK.down;
+      if (lineTooLow(sin, cos, elbow.z, elbow.y, wrist.z, wrist.y) || lineTooLow(sin, cos, wrist.z, wrist.y, tipZ, tipY)) return true;
+      if (!state.held) return false;
+      const { x, y, z } = group.position;
+      for (let k = -2; k <= 2; k++) {
+        const s = (k * BOX.half) / 2;
+        if (tooLow(x + state.rail + sin * tipZ + cos * s, y + tipY - BOX.drop - BOX.height, z + cos * tipZ - sin * s)) return true;
+      }
       return false;
     }
 
     function safeLift(reach, lift, hipY) {
       if (!blocked(reach, lift, hipY)) return lift;
-      let [low, high] = [lift, LIFT.max + 1.5];
+      let low = lift;
+      let high = LIFT.max + 1.5;
       for (let i = 0; i < 9; i++) {
         const mid = (low + high) / 2;
         if (blocked(reach, mid, hipY)) low = mid;
@@ -403,9 +420,9 @@ const SLHeronModel = (() => {
       return high;
     }
 
-    function aim(part, from, to) {
-      part.position.set(0, from[1], from[0]);
-      part.rotation.x = -Math.atan2(to[1] - from[1], to[0] - from[0]);
+    function aim(part, z0, y0, z1, y1) {
+      part.position.set(0, y0, z0);
+      part.rotation.x = -Math.atan2(y1 - y0, z1 - z0);
     }
 
     function place() {
@@ -415,40 +432,51 @@ const SLHeronModel = (() => {
       hips.position.y = hipY;
       turret.rotation.y = yaw;
 
-      const [out, up] = [HIP.z - GAUGE, hipY - ANKLE];
+      const out = HIP.z - GAUGE;
+      const up = hipY - ANKLE;
       const d = Math.hypot(out, up);
       const a = (SHANK ** 2 + d * d - THIGH ** 2) / (2 * d);
       const h = Math.sqrt(Math.max(0, SHANK ** 2 - a * a));
-      const knee = [GAUGE + (out * a + up * h) / d, ANKLE + (up * a - out * h) / d];
-      for (const leg of legs) {
+      const kneeZ = GAUGE + (out * a + up * h) / d;
+      const kneeY = ANKLE + (up * a - out * h) / d;
+      for (let i = 0; i < legs.length; i++) {
+        const leg = legs[i];
         leg.shank.position.set(0, ANKLE, GAUGE);
-        leg.shank.rotation.x = Math.atan2(knee[0] - GAUGE, knee[1] - ANKLE);
-        leg.thigh.position.set(0, knee[1], knee[0]);
-        leg.thigh.rotation.x = Math.atan2(HIP.z - knee[0], hipY - knee[1]);
+        leg.shank.rotation.x = Math.atan2(kneeZ - GAUGE, kneeY - ANKLE);
+        leg.thigh.position.set(0, kneeY, kneeZ);
+        leg.thigh.rotation.x = Math.atan2(HIP.z - kneeZ, hipY - kneeY);
       }
-      doors.forEach((leaf, i) => (leaf.rotation.y = (i ? 1 : -1) * DOOR.open * open));
+      doors[0].rotation.y = -DOOR.open * open;
+      doors[1].rotation.y = DOOR.open * open;
 
       const reach = clamp(state.reach, held ? REACH.held : REACH.min, REACH.max);
       const lift = safeLift(reach, clamp(state.lift, held ? LIFT.held : LIFT.min, LIFT.max), hipY);
-      const { elbow, wrist } = bend(reach, lift, hipY);
-      const local = ([z, y]) => [z, y - hipY];
-      const [e, w] = [local(elbow), local(wrist)];
-      const t = [w[0] + BEAK.out, w[1] - BEAK.down];
-      aim(lower, [NECK.z, NECK.y], e);
-      aim(upper, e, w);
-      aim(head, w, t);
-      joints[0].position.set(0, e[1], e[0]);
-      joints[1].position.set(0, w[1], w[0]);
+      bend(reach, lift, hipY);
+      const elbowY = elbow.y - hipY;
+      const wristY = wrist.y - hipY;
+      const tipZ = wrist.z + BEAK.out;
+      const tipY = wristY - BEAK.down;
+      aim(lower, NECK.z, NECK.y, elbow.z, elbowY);
+      aim(upper, elbow.z, elbowY, wrist.z, wristY);
+      aim(head, wrist.z, wristY, tipZ, tipY);
+      joints[0].position.copy(upper.position);
+      joints[1].position.copy(head.position);
       joints[0].rotation.x = lower.rotation.x;
       joints[1].rotation.x = upper.rotation.x;
-      hook.position.set(0, t[1], t[0]);
+      hook.position.set(0, tipY, tipZ);
       container.visible = frame.visible = held;
     }
 
-    const set = (change) => {
-      Object.assign(state, change);
+    function pose({ rail = state.rail, turn = state.yaw, reach = state.reach, lift = state.lift, sink = state.sink, open = state.open, held = state.held }) {
+      state.rail = clamp(rail, -TRAVEL, TRAVEL);
+      state.yaw = turn;
+      state.reach = reach;
+      state.lift = lift;
+      state.sink = clamp(sink, 0, 1);
+      state.open = clamp(open, 0, 1);
+      state.held = !!held;
       place();
-    };
+    }
     place();
 
     let disposed = false;
@@ -458,12 +486,14 @@ const SLHeronModel = (() => {
       core,
       hook,
       container,
-      rail: (x) => set({ rail: clamp(x, -TRAVEL, TRAVEL) }),
-      turn: (yaw) => set({ yaw }),
-      arm: (reach, lift) => set({ reach, lift }),
-      sink: (k) => set({ sink: clamp(k, 0, 1) }),
-      open: (k) => set({ open: clamp(k, 0, 1) }),
-      grab: (on) => set({ held: !!on }),
+      pose,
+      rail: (rail) => pose({ rail }),
+      turn: (turn) => pose({ turn }),
+      arm: (reach, lift) => pose({ reach, lift }),
+      sink: (sink) => pose({ sink }),
+      open: (open) => pose({ open }),
+      grab: (held) => pose({ held }),
+      hasJoint: (i) => joints[i].visible,
       loseJoint: (i) => void (joints[i].visible = false),
       dispose() {
         if (disposed) return;
@@ -473,5 +503,5 @@ const SLHeronModel = (() => {
     };
   }
 
-  return { build, TRAVEL, REACH, LIFT };
+  return { build, TRAVEL, REACH, LIFT, CONTAINER };
 })();

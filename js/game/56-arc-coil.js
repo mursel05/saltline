@@ -69,6 +69,15 @@ const SLArcCoil = (() => {
   const radius = (e) => (e.isBoss ? Math.sqrt(e.hitR2 || 1.7) : 0);
   const inRange = (from, e, range) => from.distanceTo(centre(e)) - radius(e) <= range;
 
+  function strikePart(from, enemy, range, aim, cone) {
+    const found = n.enemies.nearestPart(enemy, from, range, aim, cone);
+    if (!found) return null;
+    const dir = found.point.clone().sub(from);
+    const dist = dir.length();
+    dist > 1e-3 ? dir.divideScalar(dist) : dir.copy(found.normal).negate();
+    return { dir, hit: { ...found, dist } };
+  }
+
   function strike(from, enemy) {
     const point = centre(enemy);
     const dir = point.clone().sub(from);
@@ -81,30 +90,43 @@ const SLArcCoil = (() => {
 
   function findTarget({ origin, dir }, range, wall) {
     const direct = n.enemies.raycast(origin, dir, wall ? wall.dist : range);
-    if (direct && inRange(origin, direct.enemy, range)) return { dir, hit: direct };
+    if (direct && (direct.enemy.hitParts ? direct.dist <= range : inRange(origin, direct.enemy, range))) return { dir, hit: direct };
     let best = null;
     let closest = SPEC.cone;
     for (const e of n.enemies.list) {
-      if (!e.alive || !inRange(origin, e, range)) continue;
+      if (!e.alive) continue;
+      if (e.hitParts) {
+        const found = strikePart(origin, e, range, dir, SPEC.cone);
+        const cos = found ? found.dir.dot(dir) : -1;
+        if (cos >= closest) ((closest = cos), (best = found));
+        continue;
+      }
+      if (!inRange(origin, e, range)) continue;
       const at = centre(e);
       const cos = at.clone().sub(origin).normalize().dot(dir);
       if (cos < closest || !n.physics.lineOfSight(origin, at)) continue;
       closest = cos;
-      best = e;
+      best = { enemy: e };
     }
-    return best && strike(origin, best);
+    return best && (best.hit ? best : strike(origin, best.enemy));
   }
 
-  function findJumps(target) {
-    const from = centre(target);
+  function findJumps(target, from) {
     return n.enemies.list
       .filter((e) => e !== target && e.alive)
-      .map((e) => ({ enemy: e, at: centre(e) }))
-      .map((o) => ({ ...o, dist: from.distanceTo(o.at) }))
-      .filter((o) => o.dist <= SPEC.jumpRange && n.physics.lineOfSight(from, o.at))
+      .map((e) => {
+        if (e.hitParts) {
+          const part = strikePart(from, e, SPEC.jumpRange);
+          return part && { part, dist: part.hit.dist };
+        }
+        const at = centre(e);
+        const dist = from.distanceTo(at);
+        return dist <= SPEC.jumpRange && n.physics.lineOfSight(from, at) && { enemy: e, dist };
+      })
+      .filter(Boolean)
       .sort((a, b) => a.dist - b.dist)
       .slice(0, SPEC.jumps)
-      .map((o) => o.enemy);
+      .map((o) => o.part || strike(from, o.enemy));
   }
 
   const plain = (hit) => (hit.part === "weak" && !hit.enemy.isBoss ? { ...hit, part: "body" } : hit);
@@ -141,10 +163,11 @@ const SLArcCoil = (() => {
     if (mine) live.push({ to: SLVariants.shootMine(mine.hit, mine.dir).point });
     else if (target) {
       const { enemy, point } = target.hit;
-      const from = centre(enemy);
-      const jumps = findJumps(enemy).map((e) => strike(from, e));
+      const from = enemy.hitParts ? point.clone() : centre(enemy);
+      const jumps = findJumps(enemy, from);
+      const start = from.clone().sub(enemy.pos);
       live.push({ enemy, offset: point.clone().sub(enemy.pos) });
-      for (const { hit } of jumps) live.push({ source: enemy, enemy: hit.enemy, offset: hit.point.clone().sub(hit.enemy.pos) });
+      for (const { hit } of jumps) live.push({ source: enemy, start, enemy: hit.enemy, offset: hit.point.clone().sub(hit.enemy.pos) });
       const result = n.combat.hitEnemy(plain(target.hit), target.dir, { damage: def.damage, weak: def.weak, shot });
       result.blocked || result.killed || touch(enemy);
       for (const { hit, dir: way } of jumps) n.combat.hitEnemy(plain(hit), way, { damage: def.damage * SPEC.jumpShare, weak: def.weak, shot });
@@ -164,7 +187,7 @@ const SLArcCoil = (() => {
       const arc = live[i];
       mesh.visible = !!arc;
       if (!arc) return;
-      arc.source ? centre(arc.source, from) : from.copy(muzzle);
+      arc.source ? from.copy(arc.source.pos).add(arc.start) : from.copy(muzzle);
       arc.enemy ? to.copy(arc.enemy.pos).add(arc.offset) : to.copy(arc.to);
       along.subVectors(to, from);
       const length = along.length();

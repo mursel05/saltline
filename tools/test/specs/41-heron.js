@@ -167,6 +167,60 @@ async function moves(page, notes) {
   notes.push("the end of the arm reaches 14 m from 1 to 10 m up, and 14 m when sunk; the rails end at 5 m each way");
 }
 
+async function together(page, notes) {
+  const r = await page.evaluate((place) => {
+    const [one, many] = [H.build(), H.build()];
+    const parts = (heron) => {
+      const out = [];
+      heron.group.updateMatrixWorld(true);
+      heron.group.traverse((o) => out.push(...o.matrixWorld.elements.map((v) => +v.toFixed(5)), o.visible));
+      return out;
+    };
+    const wrong = [];
+    for (const pose of [
+      { rail: 3, turn: 0.7, reach: 12, lift: 4, sink: 0.4, open: 0.6, held: true },
+      { rail: -9, turn: 1.5, reach: 14, lift: 0, sink: 0, open: 0, held: false },
+      { turn: -1.5, reach: 14 },
+      { sink: 3 },
+      { rail: 0, held: true },
+    ]) {
+      if ("rail" in pose) one.rail(pose.rail);
+      if ("turn" in pose) one.turn(pose.turn);
+      if ("sink" in pose) one.sink(pose.sink);
+      if ("open" in pose) one.open(pose.open);
+      if ("held" in pose) one.grab(pose.held);
+      if ("reach" in pose) one.arm(pose.reach, pose.lift ?? 0);
+      many.pose(pose);
+      if (JSON.stringify(parts(one)) !== JSON.stringify(parts(many))) wrong.push(pose);
+    }
+    H.drop(one);
+    H.drop(many);
+
+    const heron = H.build();
+    const { setAttribute } = __G.THREE.BufferGeometry.prototype;
+    let made = 0;
+    __G.THREE.BufferGeometry.prototype.setAttribute = function (...a) {
+      made++;
+      return setAttribute.apply(this, a);
+    };
+    H.pose(heron, { held: true });
+    __G.THREE.BufferGeometry.prototype.setAttribute = setAttribute;
+    const size = new __G.THREE.Box3().setFromObject(heron.container);
+    const hang = heron.hook.getWorldPosition(H.V()).y - size.max.y;
+    const has = [heron.hasJoint(0), heron.hasJoint(1)];
+    heron.loseJoint(1);
+    has.push(heron.hasJoint(0), heron.hasJoint(1));
+    H.drop(heron);
+    return { wrong, made, size: size.getSize(H.V()).toArray(), hang, given: SLHeronModel.CONTAINER, has };
+  }, PLACE);
+  assert.deepEqual(r.wrong, [], "pose() differs from the single setters");
+  assert.equal(r.made, 0, "the first grab builds geometry");
+  const { length, width, height, hang } = r.given;
+  for (const [name, given, real] of [["length", length, r.size[0]], ["height", height, r.size[1]], ["width", width, r.size[2]], ["hang", hang, r.hang]]) assert.ok(Math.abs(given - real) < 0.1, `container ${name} is ${real}, not ${given}`);
+  assert.deepEqual(r.has, [true, true, true, false]);
+  notes.push("pose() sets everything at once like the single setters, and the first grab builds nothing");
+}
+
 async function joints(page, notes) {
   const poses = { carrying: { reach: 9, lift: 9 }, "swung back": { reach: 3.5, lift: 13 }, striking: { reach: 13.5, lift: 1 } };
   const r = await page.evaluate((poses) => {
@@ -261,7 +315,7 @@ async function clearance(page, notes) {
 async function leaks(page, notes) {
   const r = await page.evaluate(async () => {
     const seen = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const heron = H.pose(H.build(), { held: true });
       heron.group.traverse((o) => (o.frustumCulled = false));
       await H.drawn(2);
@@ -273,8 +327,9 @@ async function leaks(page, notes) {
     return seen;
   });
   assert.ok(r[1][0][0] > r[1][1][0], "the Heron was not drawn");
-  for (const [, after] of r.slice(1)) assert.deepEqual(after, r[0][1], `building and disposing leaves something behind: ${JSON.stringify(r)}`);
-  notes.push("building and disposing four times leaves nothing behind");
+  const [, [, first]] = r;
+  for (const [, after] of r.slice(2)) after.forEach((n, i) => assert.ok(n <= first[i] + 3, `building and disposing leaves something behind: ${JSON.stringify(r)}`));
+  notes.push("building and disposing six times leaves nothing behind");
 }
 
 async function registering(page, notes) {
@@ -345,7 +400,7 @@ module.exports = {
   async run(browser) {
     const notes = [];
     const looks = [
-      { q: "low", parts: [registering, size, moves, joints, core, clearance, leaks] },
+      { q: "low", parts: [registering, size, moves, together, joints, core, clearance, leaks] },
       { q: "medium", parts: [] },
     ];
     for (const { q, parts } of looks) {

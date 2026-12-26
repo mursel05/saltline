@@ -811,7 +811,11 @@ var SLBosses = (() => {
     const hurt = b.damage;
     b._raycast = (o, d, max, out) => {
       let hit = !1;
-      for (const { part, center, radius, open } of b.hitParts()) if (KS(o, d, center, radius, max, out)) ((out.part = open ? part : "shield"), (out.enemy = b), (hit = !0));
+      for (const { part, center, radius, open } of b.hitParts()) {
+        const inside = !open && o.distanceTo(center) < radius;
+        if (inside) ((out.dist = 0), out.point.copy(o), out.normal.copy(d).negate());
+        if (inside || KS(o, d, center, radius, max, out)) ((out.part = open ? part : "shield"), (out.enemy = b), (hit = !0));
+      }
       return hit;
     };
     b.damage = (amt, point, dir, part, share) => {

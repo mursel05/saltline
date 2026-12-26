@@ -2263,6 +2263,25 @@ async function W5(n) {
         }
         return F && F.enemy ? F : null;
       },
+      nearestPart(boss, from, reach, aim = null, cone = -1) {
+        let best = null;
+        for (const { part, center, radius, open } of boss.hitParts()) {
+          const dist = Math.max(0, from.distanceTo(center) - radius);
+          if (dist > reach || (best && (dist > best.dist || (dist === best.dist && (open || !best.open))))) continue;
+          const point = new K().copy(from);
+          if (dist > 0) {
+            if (aim) {
+              point.addScaledVector(aim, Math.max(0, new K().copy(center).sub(from).dot(aim)));
+              const beside = point.distanceTo(center);
+              beside < radius ? point.addScaledVector(aim, -Math.sqrt(radius * radius - beside * beside)) : point.sub(center).multiplyScalar(radius / beside).add(center);
+              if (new K().copy(point).sub(from).normalize().dot(aim) < cone) continue;
+            } else point.sub(center).setLength(radius).add(center);
+            if (!n.physics.lineOfSight(from, point)) continue;
+          }
+          best = { enemy: boss, part: open ? part : "shield", open, dist, point, normal: new K().copy(point).sub(center).normalize() };
+        }
+        return best;
+      },
       aliveCount() {
         let k = 0;
         for (let C of t) C.alive && k++;
