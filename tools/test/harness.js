@@ -174,7 +174,7 @@ async function installHelpers(page) {
       },
       killBoss(boss) {
         for (let i = 0; i < 400 && boss.state === "intro"; i++) boss._update(0.05);
-        for (let i = 0; i < 600 && boss.alive; i++) {
+        for (let i = 0; i < (boss.hitParts ? 600 : 40) && boss.alive; i++) {
           const part = boss.hitParts?.().find((p) => p.open)?.part;
           if (boss.hitParts && !part) {
             boss._update(0.05);

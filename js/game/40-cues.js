@@ -68,7 +68,7 @@ const SLCues = (() => {
     relief: [{ breath: 0.2 }, { from: "o", to: "o", time: 0.14, pitch: [1.02, 1], loud: 0.75 }, { gap: 0.05 }, { from: "e", to: "i", time: 0.26, pitch: [1.1, 0.86], loud: 0.8 }],
   };
 
-  const HARBORMASTER = { pitch: 66, tract: 0.84, pace: 0.125, rest: 0.22, pause: 0.35 };
+  const HARBORMASTER = { pitch: 66, tract: 0.84, pace: 0.108, rest: 0.18 };
 
   function sentence(text, { pace, rest }) {
     const words = text.toLowerCase().match(/[a-z]+|\./g);
@@ -144,15 +144,20 @@ const SLCues = (() => {
     };
   }
 
-  let quietAt = 0;
+  let speaking = null;
   const harborLines = () => SLOperations.OPS.flatMap((op) => op.tasks).flatMap((task) => task.lines || []);
 
   function harbormaster(index, text, pos) {
     const secs = sentence(text, HARBORMASTER).reduce((sum, part) => sum + lengthOf(part), 0);
-    const delay = Math.max(0, quietAt - clock);
-    quietAt = clock + delay + secs + HARBORMASTER.pause;
-    n.audio.play(`voice_harbormaster_${index}`, { pos, gain: 1.2, delay, jitter: 0 });
+    hush();
+    speaking = `voice_harbormaster_${index}`;
+    n.audio.play(speaking, { pos, gain: 1.2, jitter: 0 });
     return secs;
+  }
+
+  function hush() {
+    speaking && n.audio.stop?.(speaking);
+    speaking = null;
   }
 
   function register() {
@@ -216,7 +221,7 @@ const SLCues = (() => {
 
   function reset() {
     clock = 0;
-    quietAt = 0;
+    hush();
     taskCue = 0;
     spoke = {};
     heard.length = 0;
@@ -228,11 +233,12 @@ const SLCues = (() => {
     const bossMusic = (on) => music() && music().boss && music().boss(on);
     n.events.on("boss:spawn", () => bossMusic(!0));
     n.events.on("boss:dead", () => bossMusic(n.enemies.list.some((e) => e.isBoss && e.alive)));
+    n.events.on("player:dead", hush);
     n.events.on("mission:next", () => (taskCue = TASK_CUE_DELAY));
     n.events.on("game:state", (ev) => ev && (ev.state === "intro" || (ev.state === "playing" && ev.prev !== "paused")) && reset());
   }
 
   register();
 
-  return { init, bark, harbormaster, reset, tick, heard, BARKS };
+  return { init, bark, harbormaster, hush, reset, tick, heard, BARKS };
 })();

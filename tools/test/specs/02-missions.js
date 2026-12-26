@@ -111,6 +111,7 @@ function step() {
   if (t === "boss") {
     const B = SLBosses.list[0];
     if (!B) return T.tick(5), "wait-boss";
+    B.hitParts && T.tp(B.pos.x - 8, B.pos.z + 4.5);
     T.killBoss(B);
     T.tick(10);
     return "boss:" + B.kind;

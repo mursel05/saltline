@@ -14,14 +14,19 @@ const helpers = () => {
   const G = __G;
   const said = [];
   const played = [];
+  const silenced = [];
+  const blown = [];
   const blasts = [];
   const { radio, warn } = G.hud;
   const shown = [];
   G.hud.radio = (text, ...rest) => (said.push(text), radio.call(G.hud, text, ...rest));
-  G.events.on("radio:line", ({ text }) => shown.push([document.querySelector(".comms-who").textContent, text]));
+  G.events.on("radio:line", ({ text }) => shown.push([document.querySelector(".comms-who").textContent, text, time]));
   G.hud.warn = (text, ...rest) => (said.push(text), warn.call(G.hud, text, ...rest));
   const { play } = G.audio;
   let time = 0;
+  const { stop } = G.audio;
+  G.audio.stop = (name) => (silenced.push([name, time]), stop?.call(G.audio, name));
+  G.events.on("explosive:blast", ({ pos }) => blown.push(pos.toArray()));
   const starts = {};
   G.audio.play = (name, opts, ...rest) => (played.push(name), (starts[name] = time + (opts?.delay || 0)), play.call(G.audio, name, opts, ...rest));
   G.events.on("explosion", ({ pos }) => blasts.push({ at: pos.clone(), player: G.player.pos.clone() }));
@@ -31,6 +36,11 @@ const helpers = () => {
   };
   window.L = {
     said,
+    silenced,
+    blown,
+    get time() {
+      return time;
+    },
     shown,
     played,
     starts,
@@ -46,12 +56,13 @@ const helpers = () => {
       SLBosses.reset && SLBosses.reset();
       G.enemies.clear();
       climb && G.level.climb.set(true);
-      said.length = played.length = blasts.length = 0;
+      said.length = shown.length = played.length = blasts.length = blown.length = silenced.length = 0;
     },
     pass(secs, each) {
       for (let t = 0; t < secs - 1e-6; t += 0.05) {
         quiet();
         T.sim(1);
+        G.hud.update(0.05);
         time += 0.05;
         if (each && each() === false) break;
       }
@@ -95,7 +106,7 @@ async function entry(page, notes) {
   const escape = op.tasks[1];
   assert.deepEqual([op.tasks.length, escape.type, escape.pos, escape.seconds, escape.hold, escape.prop, escape.lean], [2, "escape", CONSOLE, 45, 4, "console", undefined]);
   assert.deepEqual(escape.lines.map((l) => l.text), LINES);
-  assert.ok(escape.lines.every((l) => l.at < escape.hold), "a line comes after the hold");
+  assert.ok(escape.lines[0].at < 0.5 && escape.lines[1].after > 3, "the first line belongs to the hold, the second follows the order");
   const texts = [op.premise, op.card, op.debrief, op.radio.intro, op.radio.done, escape.failText, escape.radio, ...Object.values(escape.texts)];
   for (const text of texts) assert.ok(text && text.length > 5, `a text is missing: ${text}`);
   assert.doesNotMatch(texts.join(" "), /\b(he|she|him|her|his|hers|himself|herself)\b|quay|ladder|ship/i);
@@ -196,16 +207,29 @@ async function holds(page, notes) {
     out.again = L.state();
     out.said = L.said.slice();
     out.voices = L.played.filter((name) => name.startsWith("voice_"));
-    const [first, second] = [0, 1].map((i) => L.starts[`voice_harbormaster_${i}`]);
-    const clip = K6("voice_harbormaster_0", 0);
-    out.pause = second - first - clip.ch[0].length / clip.sr;
     L.pass(3);
     L.hold(4.2);
     out.lit = L.state();
     out.after = L.power();
     out.lines = L.said.slice();
-    for (let i = 0; i < 400; i++) __G.hud.update(0.05);
-    out.shown = L.shown.slice(-3);
+    await L.toEscape();
+    const clip = K6("voice_harbormaster_0", 0);
+    out.length = clip.ch[0].length / clip.sr;
+    T.place(26.6, 9, -32);
+    T.god();
+    L.hold(3.9);
+    let lit = null;
+    window.__hold = true;
+    L.pass(1, () => {
+      if (!document.querySelector(".sl-bar.escape")) return true;
+      lit = L.time;
+      return false;
+    });
+    window.__hold = false;
+    out.cut = L.silenced.filter(([name, t]) => name === "voice_harbormaster_0" && Math.abs(t - lit) < 0.11).length;
+    L.pass(8);
+    out.shown = L.shown.map(([who, text, t]) => [who, text, +(t - lit).toFixed(2)]).slice(-3);
+    out.starts = [0, 1].map((i) => +(L.starts[`voice_harbormaster_${i}`] - lit).toFixed(2));
     await __G.game.start({ skipIntro: true, mode: "mission" });
     out.next = L.power();
     return out;
@@ -216,18 +240,21 @@ async function holds(page, notes) {
   assert.deepEqual(r.shortPower, r.before);
   assert.equal(r.again.bar, null, "two short holds shut it down");
   const spoken = (list) => list.filter((text) => LINES.some((line) => text.includes(line)));
-  assert.equal(spoken(r.said).length, 2, `the Harbormaster says ${JSON.stringify(r.said)}`);
-  assert.equal(spoken(r.lines).length, 2, "a line comes twice");
+  assert.equal(spoken(r.said).length, 1, `the Harbormaster says ${JSON.stringify(r.said)}`);
+  assert.equal(spoken(r.lines).length, 1, "a line comes twice");
   const { litRadio } = await page.evaluate((id) => SLOperations.byId[id].tasks[1], ID);
-  assert.deepEqual(r.shown, [...LINES.map((line) => ["Harbormaster", line]), ["Control", litRadio]], "who says what on the radio");
-  assert.deepEqual(r.voices, ["voice_harbormaster_0", "voice_harbormaster_1"]);
-  assert.ok(r.pause >= 0.1 && r.pause < 4, `the second line starts ${r.pause.toFixed(2)} s after the first`);
+  assert.deepEqual(r.shown.map(([who, text]) => [who, text]), [["Harbormaster", LINES[0]], ["Control", litRadio], ["Harbormaster", LINES[1]]], "who says what on the radio");
+  assert.ok(Math.abs(r.shown[1][2]) < 0.11, `the order comes ${r.shown[1][2]} s after the start of the countdown`);
+  assert.ok(Math.abs(r.starts[1] - r.shown[2][2]) < 0.11, `voice at ${r.starts[1]} s, subtitle at ${r.shown[2][2]} s`);
+  assert.equal(r.cut, 1, "the order does not cut the line");
+  assert.ok(r.length < 3.95, `the first line needs ${r.length.toFixed(2)} s, longer than the hold`);
+  assert.deepEqual(r.voices, ["voice_harbormaster_0"]);
   assert.match(r.lit.bar, /45s|44s/);
   assert.match(r.lit.text, /boat/i);
   assert.ok(r.before["mast-light"] > 0 && r.before["hall-lamps"] > 0 && r.before.lights.length === 4 && r.before.lights.every((v) => v > 0) && r.before.low.every((v) => v > 0), JSON.stringify(r.before));
   assert.deepEqual([r.after["mast-light"], r.after["hall-lamps"], ...r.after.lights, ...r.after.low], Array(10).fill(0), "a light stays on after the shutdown");
   assert.deepEqual(r.next, r.before, "the power is still off in the next run");
-  notes.push("4 s at the console in the control house, from nowhere else; both lines are spoken once; mast and lamps go out and are back in the next run");
+  notes.push("4 s at the console in the control house, from nowhere else; the first line fits the hold, the order comes at once, the second line follows; mast and lamps go out and are back in the next run");
 }
 
 async function countdown(page, notes) {
@@ -236,11 +263,25 @@ async function countdown(page, notes) {
     await L.toEscape();
     L.light();
     out.warned = L.said.slice();
-    L.pass(30);
+    const stops = [[26.6, 9, -32], [20, 9, -21], [29.4, 3, -19.2], [35, 0, -14], [25, 0, -13], [12, 0, -13], [31, 0, 8], [15, 0, 13], [8, 0, 20], [10, 0, 30], [-5, 0, 24], [-3, 0, 8]];
+    __G.player.health = 100;
+    __G.player.invulnerable = false;
+    let hits = 0;
+    __G.events.on("player:hit", () => hits++);
+    for (let i = 0; i < 30; i++) {
+      const [px, py, pz] = stops[i % stops.length];
+      T.place(px, py, pz);
+      __G.player.invulnerable = false;
+      L.pass(1);
+    }
+    out.hits = hits;
     out.half = L.state();
     out.lean = SLShip.lean;
     out.blasts = L.blasts.map(({ at, player }) => ({ x: at.x, z: at.z, away: Math.hypot(at.x - player.x, at.z - player.z) }));
-    out.health = __G.player.health;
+    out.blown = L.blown.slice();
+    const op = SLOperations.byId["last-signal"].tasks[1];
+    out.close = op.blasts.at.filter(([bx, bz]) => __G.explosives.items.some((b) => Math.hypot(b.pos.x - bx, b.pos.z - bz) < 5));
+    T.place(26.6, 9, -32);
     __G.player.invulnerable = false;
     let secs = 30;
     L.pass(20, () => ((secs += 0.05), __G.player.alive));
@@ -252,6 +293,13 @@ async function countdown(page, notes) {
     T.god();
     L.pass(0.5);
     out.won = L.state();
+    const { at } = op.blasts;
+    op.blasts.at = [[31.5, 4.5], [8.5, 28]];
+    await L.toEscape();
+    L.light();
+    L.pass(12);
+    out.skipped = [L.blasts.length, L.blown.length];
+    op.blasts.at = at;
     return out;
   });
   const wanted = await page.evaluate((id) => SLOperations.byId[id].tasks[1], ID);
@@ -261,11 +309,75 @@ async function countdown(page, notes) {
   assert.ok(r.blasts.length >= 7, `${r.blasts.length} explosions in 30 s`);
   const near = ({ x, z }) => Math.hypot(x - 1, z - 24) < 12 || (Math.abs(x - 15) < 19 && Math.abs(z + 1) < 14);
   assert.deepEqual(r.blasts.filter((b) => !near(b)), [], "an explosion away from the generator house and the hall");
-  assert.equal(r.health, 100);
+  assert.deepEqual([r.hits, r.blown, r.close], [0, [], []], "the explosions hurt the player or set off a barrel");
+  assert.deepEqual(r.skipped, [0, 0], "a spot next to a barrel is used");
   assert.deepEqual([r.failed.state, r.failed.reason], ["dead", wanted.failText]);
   assert.ok(Math.abs(r.failed.secs - 45) < 0.4, `it fails after ${r.failed.secs} s`);
   assert.ok(["complete", "scene"].includes(r.won.state), `reaching the jetty: ${JSON.stringify(r.won)}`);
   notes.push(`it fails after 45 s with its own text, the jetty wins, ${r.blasts.length} explosions in 30 s around the generator house and the hall`);
+}
+
+async function leaving(page, notes) {
+  const press = (screen, act) => page.evaluate(([screen, act]) => document.querySelector(`.m-screen[data-s="${screen}"] [data-act="${act}"]`).click(), [screen, act]);
+  const r = await page.evaluate(async () => {
+    const { player, physics } = __G;
+    const out = {};
+    await L.toEscape();
+    out.full = L.power();
+    const walls = [[27, -32], [28.2, -34], [28.2, -30], [28.9, -32]].map(([x, z]) => {
+      T.place(x < 28 ? 26.3 : x, 9, z);
+      const [end] = T.stride([[28, -32]], { secs: 2 });
+      return Math.hypot(end.x - 28, end.z + 32);
+    });
+    out.walls = walls.map((d) => +d.toFixed(2));
+    T.place(26.3, 9, -32);
+    T.stride([[28, -32]], { secs: 2 });
+    T.god();
+    out.stands = player.pos.toArray();
+    L.hold(4.2);
+    out.lit = L.state();
+    L.pass(4.8);
+    out.speaks = L.played.at(-1);
+    L.silenced.length = 0;
+    __G.game.pause?.();
+    return out;
+  });
+  await press("paused", "totitle");
+  Object.assign(r, await page.evaluate(async () => {
+    const quiet = () => L.silenced.some(([name]) => name === "voice_harbormaster_1");
+    const out = { quit: [T.screen(), L.power(), quiet()] };
+    await L.toEscape();
+    L.light();
+    L.pass(4.8);
+    L.silenced.length = 0;
+    __G.player.invulnerable = false;
+    __G.player.damage(1e4, null, "fail");
+    T.sim(1);
+    out.dead = quiet();
+    await L.toEscape();
+    L.light();
+    L.pass(4.8);
+    L.silenced.length = 0;
+    await __G.game.start({ skipIntro: true, mode: "mission" });
+    out.restart = quiet();
+    await L.toEscape();
+    L.light();
+    const { x, z } = __G.level.extraction.pos;
+    T.place(x + 1, 0.6, z);
+    T.god();
+    L.pass(0.5);
+    SLScenes.stop();
+    return out;
+  }));
+  await press("complete", "totitle").catch(() => page.evaluate(() => document.querySelector('.m-screen[data-s="complete"] [data-act]').click()));
+  const finished = await page.evaluate(() => [T.screen(), L.power()]);
+  assert.ok(r.walls.every((d) => d > 0.5), `the player walks into the console: ${r.walls}`);
+  assert.match(r.lit.bar || "", /s$/, `the hold does not work from ${r.stands}`);
+  assert.equal(r.speaks, "voice_harbormaster_1");
+  assert.deepEqual(r.quit, ["title", r.full, true], "after quitting: title, power, voice");
+  assert.deepEqual([r.dead, r.restart], [true, true], "the voice goes on after death or restart");
+  assert.deepEqual(finished, ["title", r.full], "after finishing: title, power");
+  notes.push("the console is solid; quitting, dying, restarting and finishing stop the voice and bring the power back");
 }
 
 async function wayBack(page, notes) {
@@ -355,7 +467,7 @@ async function shipAsBefore(page, notes) {
   notes.push("the ship's escape has the same texts, hold, lean and explosions as before");
 }
 
-const parts = [entry, bossFirst, holds, countdown, wayBack, shipAsBefore];
+const parts = [entry, bossFirst, holds, countdown, leaving, wayBack, shipAsBefore];
 
 module.exports = {
   name: "last-signal",

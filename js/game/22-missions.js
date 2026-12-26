@@ -666,6 +666,8 @@ var SLMissions = (() => {
     };
   }
 
+  const clearOfBarrels = (at) => !n.explosives.items.some((b) => b.alive && b.pos.distanceTo(at) < BLAST.barrel);
+
   function blastSpot() {
     const { pos } = player();
     const goal = api.boatPos();
@@ -676,17 +678,15 @@ var SLMissions = (() => {
       const at = V3(pos.x + Math.cos(angle) * reach, 0, pos.z + Math.sin(angle) * reach);
       if (!n.physics.area.groundAt(at.x, at.z)) continue;
       at.y = ground(at.x, at.z, 30) + 0.3;
-      if (!n.explosives.items.some((b) => b.alive && b.pos.distanceTo(at) < BLAST.barrel)) return at;
+      if (clearOfBarrels(at)) return at;
     }
     return null;
   }
 
   function fixedBlast(list) {
     const { pos } = player();
-    const open = list.filter(([x, z]) => Math.hypot(x - pos.x, z - pos.z) > BLAST.apart);
-    if (!open.length) return null;
-    const [x, z] = open[Math.floor(Math.random() * open.length)];
-    return V3(x, ground(x, z, 30) + 0.3, z);
+    const open = list.map(([x, z]) => V3(x, ground(x, z, 30) + 0.3, z)).filter((at) => dist2(at, pos) > BLAST.apart && clearOfBarrels(at));
+    return open.length ? open[Math.floor(Math.random() * open.length)] : null;
   }
 
   function escapeTask(spec) {
@@ -717,16 +717,17 @@ var SLMissions = (() => {
       bar = makeBar("escape");
       n.level.power?.(!1);
       n.input.touch || api.warn(`${texts.lit} — ${seconds} seconds`, 3);
+      SLCues.hush();
       if (!spec.litRadio) return;
-      lines.length || api.clearRadio();
-      api.radio(spec.litRadio, 4);
+      api.clearRadio();
+      api.radio(spec.litRadio, lines.length ? 2.4 : 4);
     }
-    function speak(held) {
+    function speak(time, when) {
       lines.forEach((line, i) => {
-        if (spoken.has(i) || held < line.at) return;
+        if (spoken.has(i) || !(time >= line[when])) return;
         spoken.add(i);
-        const secs = SLCues.harbormaster(i, line.text, at);
-        i || api.clearRadio();
+        const secs = SLCues.harbormaster(i, line.text, when === "at" ? at : null);
+        api.clearRadio();
         api.radio(line.text, secs * LINGER, "Harbormaster");
       });
     }
@@ -742,10 +743,11 @@ var SLMissions = (() => {
         detonator.visible = mark.visible = !0;
         api.radio(spec.radio || "Light the fuses, then run.", 4);
       },
-      targets: () => (left === null ? [{ key: "detonator", pos: at, range: 1.9, hold: spec.hold || LIGHT_SECONDS, label: texts.hold, holding: speak, done: light }] : []),
+      targets: () => (left === null ? [{ key: "detonator", pos: at, range: 1.9, hold: spec.hold || LIGHT_SECONDS, label: texts.hold, holding: (held) => speak(held, "at"), done: light }] : []),
       update(dt) {
         if (left === null) return;
         left -= dt;
+        speak(seconds - left, "after");
         if (spec.lean) SLShip.lean = spec.lean * Math.min(1, 1 - left / seconds);
         blastT -= dt;
         if (blastT <= 0) {
@@ -767,6 +769,7 @@ var SLMissions = (() => {
       },
       dispose() {
         if (spec.lean) SLShip.lean = 0;
+        SLCues.hush();
         bar && bar.remove();
         bar = null;
       },

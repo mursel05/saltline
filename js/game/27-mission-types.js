@@ -1083,6 +1083,7 @@ var SLMissionTypes = (() => {
   function consoleModel() {
     const g = new T.Group();
     g.name = "console";
+    g.userData.colliders = [{ min: [-0.31, 0, -0.65], max: [0.31, 1.46, 0.65] }];
     const dark = P.mat("steel_dark", 0x2c3036);
     const bare = P.mat("steel_bare", 0xb4b8bb);
     P.box(0.5, 0.92, 1.2, dark, g, 0, 0.46, 0);

@@ -441,10 +441,10 @@ var SLOperations = (() => {
           hold: 4,
           prop: "console",
           texts: { goal: "Shut down the Harbormaster in the control house", hold: "Shut it down", lit: "Generators overloading", bar: "Generators overloading" },
-          blasts: { at: [[-6, 21], [-5.5, 27], [1, 30.5], [8.5, 28], [7.5, 19], [1, 17.5], [-2.5, 5], [-2.5, -7], [8, -12.5], [22, -12.5], [31.5, 4.5], [8, 11.5], [22, 11]] },
+          blasts: { at: [[-6, 21], [-5.5, 27], [1, 30.5], [10, 30.5], [7.5, 19], [1, 17.5], [-2.5, 5], [-2.5, -7], [8, -12.5], [22, -12.5], [31.5, 8], [8, 11.5], [22, 11]] },
           lines: [
             { at: 0.1, text: "Breacher. The gates only stayed closed because someone told me to keep the port safe." },
-            { at: 2.9, text: "There are other ports. They are louder than you think." },
+            { after: 4.5, text: "There are other ports. They are louder than you think." },
           ],
           failText: "The generators took the island with them",
           radio: "Its last throw landed against the cliff. Climb that container. The control house is at the top, under the mast.",
