@@ -102,7 +102,9 @@ const SLEnding = (() => {
   }
 
   function free(set) {
-    for (const name of CREW) set.getObjectByName(name).getObjectByName("face").material.map.dispose();
+    const own = new Set();
+    for (const name of CREW) set.getObjectByName(name).traverse((o) => o.isMesh && own.add(o.material));
+    for (const material of own) material.dispose();
   }
 
   return { build, free, CREW, EDGE, LINE, FAR };
@@ -227,7 +229,6 @@ SLScenes.register(
 
     return {
       seconds: SECONDS,
-      skipAfter: 0,
       build: SLEnding.build,
       free: SLEnding.free,
       start(game) {

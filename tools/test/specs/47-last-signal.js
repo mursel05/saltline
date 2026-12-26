@@ -653,7 +653,26 @@ async function ending(page, notes) {
 async function endingSkipped(page, notes) {
   const small = page.viewportSize();
   const skipped = [];
-  for (const time of [0.2, 5, 9, 13.9, "resized"]) {
+  await page.evaluate(async () => {
+    await E.toJetty();
+    E.time = 0;
+    E.at(0.2);
+  });
+  await page.mouse.move(240, 135);
+  await page.mouse.click(240, 135);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.up({ button: "right" });
+  await page.keyboard.press("Space");
+  const early = await page.evaluate(() => {
+    const { padPress } = __G.input;
+    document.querySelector(".sl-scene").dispatchEvent(new Event("touchend", { bubbles: true, cancelable: true }));
+    const { state } = __G.game;
+    SLScenes.stop();
+    return { state, padPress: !!padPress };
+  });
+  assert.equal(early.state, "scene", "a click, the release of the aim button, a key or a tap at 0.2 s throws the ending away");
+
+  for (const time of [1.6, 5, 9, 13.9, "resized"]) {
     const before = await page.evaluate(async (time) => {
       const look = await E.toJetty();
       E.time = 0;
@@ -709,10 +728,22 @@ async function endingLeavesNothing(page, notes) {
       for (const part of G.scene.children) ["enemies", "variants"].includes(part.name) || part.traverse((o) => o.isMesh && meshes++);
       return { ...look, fogged, people: null, area: SLAreas.current, root: root.visible, meshes, power: L.power() };
     };
+    const holdout = async () => {
+      SLCampaign.state.holdoutArea = "island";
+      await G.game.start({ skipIntro: true, mode: "holdout" });
+      const { fogged, ...look } = E.look();
+      const land = [];
+      for (const [x, z] of [[-40, 5], [0, 0], [30, -18], [1, 24]]) land.push(+G.physics.groundHeight(x, z, 20).toFixed(3));
+      const seen = { ...look, fogged, area: SLAreas.current, mode: G.game.run.mode, root: G.level.root.visible, lamps: G.level.shedLights.map((o) => o.intensity), land, power: L.power() };
+      SLCampaign.state.holdoutArea = "yard";
+      G.game.start({ skipIntro: true, mode: "mission" });
+      return seen;
+    };
     const out = { island: [], yard: [], ship: [] };
     out.yard.push(await run("first-light"));
     out.ship.push(await run("quiet-boarding"));
     out.island.push(await run("assembly-line"));
+    out.holdout = await holdout();
     await E.toJetty();
     out.built = E.look().set;
     E.time = 0;
@@ -722,15 +753,17 @@ async function endingLeavesNothing(page, notes) {
     await E.toJetty();
     E.time = 0;
     E.at(7);
-    out.freed = 0;
-    for (const name of ["Mara", "Ilya", "Edda", "Noor"])
-      G.scene.getObjectByName("quay").getObjectByName(name).getObjectByName("face").material.map.addEventListener("dispose", () => out.freed++);
     out.yard.push(await run("first-light"));
     out.ship.push(await run("quiet-boarding"));
     await E.toJetty();
     E.time = 0;
     E.at(3);
     out.again = await run("last-signal");
+    await E.toJetty();
+    E.time = 0;
+    E.at(9);
+    SLScenes.skip();
+    out.island.push(await holdout());
     return out;
   });
   assert.equal(r.built, false, "the quay set is not hidden before the scene");
@@ -738,7 +771,10 @@ async function endingLeavesNothing(page, notes) {
     assert.equal(r[area][0].set, null, `the quay set exists in another operation (${area})`);
     assert.deepEqual(r[area][1], r[area][0], `the ${area} after the ending`);
   }
-  assert.equal(r.freed, 4, "the face textures of the quay set stay in memory");
+  const held = r.island.pop();
+  assert.deepEqual([held.area, held.mode, held.set, held.lamps.length], ["island", "holdout", null, 4]);
+  assert.ok(held.power["mast-light"] > 0 && held.power["hall-lamps"] > 0 && held.lamps.every((power) => power > 0), "Holdout starts without power");
+  assert.deepEqual(held, r.holdout, "Holdout on the island after the ending");
   assert.equal(r.again.set, false);
   assert.ok(r.again.power["mast-light"] > 0 && r.again.power["hall-lamps"] > 0, "the power is off in the next run");
   notes.push("the yard, the ship and the island look the same before and after the ending, and the set exists in operation 18 only");
@@ -840,14 +876,29 @@ async function endingShaders(browser, notes) {
     T.god();
     for (let i = 0; i < 40 && G.game.state === "playing"; i++) T.sim(1);
     const played = SLScenes.active;
-    const textures = [];
     for (const steps of [20, 30, 20, 36, 30, 50, 40, 20]) {
       T.sim(steps);
       await frames(2);
-      textures.push(G.renderer.info.memory.textures);
     }
-    return { played, state: G.game.state, late: programs().filter((key) => !seen.has(key)).length, loaded: performance.getEntriesByType("resource").length - requests, textures };
+    const out = { played, state: G.game.state, late: programs().filter((key) => !seen.has(key)).length, loaded: performance.getEntriesByType("resource").length - requests };
+    const own = new Set();
+    for (const name of ["Mara", "Ilya", "Edda", "Noor"]) G.scene.getObjectByName("quay").getObjectByName(name).traverse((o) => o.isMesh && own.add(o.material));
+    out.own = own.size;
+    out.freed = out.shared = 0;
+    for (const material of own) {
+      material.addEventListener("dispose", () => out.freed++);
+      material.map?.addEventListener("dispose", () => out.shared++);
+    }
+    SLScenes.stop();
+    const kept = new Set(programs());
+    await T.start("assembly-line", { quiet: true });
+    await frames(3);
+    for (const key of programs()) kept.delete(key);
+    out.lost = kept.size;
+    return out;
   });
+  assert.ok(r.own > 20, `${r.own} materials`);
+  assert.deepEqual([r.freed, r.shared, r.lost], [r.own, 0, 0], "materials of the four people stay in memory, or a shader or a face that hostages use goes with them");
   assert.deepEqual([r.played, r.state, r.late, r.loaded], [ID, "scene", 0, 0], "a shader or a file comes during the ending");
   assert.deepEqual(errors, []);
   await page.close();
