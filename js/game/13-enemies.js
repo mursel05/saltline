@@ -894,8 +894,9 @@ function XS(n, e, t, i) {
           (T = d.home.x + Math.cos(d.orbitA) * d.patrolR),
           (S = d.home.z + Math.sin(d.orbitA) * d.patrolR),
           (w = d.hoverFixed ? d.alt : d.home.y));
-    ((T = Ou(T, GULL_AREA.x0, GULL_AREA.x1)),
-      (S = Ou(S, GULL_AREA.z0, GULL_AREA.z1)),
+    const range = gullArea(s.physics);
+    ((T = Ou(T, range.x0, range.x1)),
+      (S = Ou(S, range.z0, range.z1)),
       w > d.ceil && (w = d.ceil),
       !d.hoverFixed && w < 2.2 && (w = 2.2),
       Bo.set(
@@ -947,12 +948,13 @@ function XS(n, e, t, i) {
     }
     d.pos.addScaledVector(d.vel, y);
     for (let [q, lo, hi] of [
-      ["x", GULL_AREA.x0 - 1, GULL_AREA.x1 + 1],
-      ["z", GULL_AREA.z0 - 1, GULL_AREA.z1 + 1],
+      ["x", range.x0 - 1, range.x1 + 1],
+      ["z", range.z0 - 1, range.z1 + 1],
     ])
       d.pos[q] < lo
         ? ((d.pos[q] = lo), d.vel[q] < 0 && (d.vel[q] = 0))
         : d.pos[q] > hi && ((d.pos[q] = hi), d.vel[q] > 0 && (d.vel[q] = 0));
+    for (const box of range.keepOut) keepOutOf(d, box);
     if (!d.hoverFixed) {
       let q = s.physics.groundHeight(d.pos.x, d.pos.z, d.pos.y + 0.5) + 1.1;
       d.pos.y < q && ((d.pos.y = q), d.vel.y < 0 && (d.vel.y = 0));
@@ -1885,7 +1887,22 @@ function ZS(n, e, t, i, s, o, r) {
     h = f > 1e-8 ? (c - l * u) / f : 0;
   return ((h = h < 0 ? 0 : h > 1 ? 1 : h), $S.copy(t).addScaledVector(qh, h), KS(n, e, $S, s, o, r));
 }
-var GULL_AREA = { x0: -36.5, x1: 28.5, z0: -28.5, z1: 26.5 };
+var GULL_AREA = { x0: -36.5, x1: 28.5, z0: -28.5, z1: 26.5, keepOut: [] };
+var gullArea = (physics) => physics.area.gulls || GULL_AREA;
+var GULL_RADIUS = 0.7;
+function keepOutOf(d, { min, max }) {
+  const faces = [
+    [0, min[0] - GULL_RADIUS, -1],
+    [0, max[0] + GULL_RADIUS, 1],
+    [1, max[1] + GULL_RADIUS, 1],
+    [2, min[2] - GULL_RADIUS, -1],
+    [2, max[2] + GULL_RADIUS, 1],
+  ].map(([axis, at, side]) => ({ axis, at, side, depth: (at - d.pos.getComponent(axis)) * side }));
+  if (d.pos.y < min[1] - GULL_RADIUS || faces.some((face) => face.depth <= 0)) return;
+  const { axis, at, side } = faces.reduce((a, b) => (b.depth < a.depth ? b : a));
+  d.pos.setComponent(axis, at);
+  d.vel.getComponent(axis) * side < 0 && d.vel.setComponent(axis, 0);
+}
 var SLKinds = { gull: { ground: !1 }, hound: { ground: !0 }, stevedore: { ground: !0 } };
 var Bi = {
     gull: Jy,

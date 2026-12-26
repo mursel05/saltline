@@ -362,7 +362,12 @@ async function hidden(page, notes) {
           if (!boss.hitParts().some((p) => p.open)) out.closed++;
           else dangerous(x, z) ? out.near++ : out.deep.push([rail, turn, x, z]);
         }
-    const quiet = (x, z) => {
+    const quiet = (x, z, seed = 1) => {
+      const random = Math.random;
+      Math.random = () => {
+        seed = (seed * 48271) % 2147483647;
+        return seed / 2147483647;
+      };
       const b = F.fight();
       F.stand(x, z);
       F.run(1);
@@ -380,17 +385,20 @@ async function hidden(page, notes) {
       const eye = F.V(player.pos.x, 1.62, player.pos.z);
       const before = b.hp;
       for (const { center } of b.hitParts()) __G.combat.playerShot(eye, center.clone().sub(eye).normalize(), { damage: 50 });
-      return { hurt: before - b.hp, open: b.hitParts().filter((p) => p.open).length, rings: F.at("telegraph").length, fired, came: helper ? from - helper.pos.distanceTo(player.pos) : null };
+      Math.random = random;
+      return { hurt: before - b.hp, open: b.hitParts().filter((p) => p.open).length, rings: F.at("telegraph").length, fired, from, to: helper ? helper.pos.distanceTo(player.pos) : null };
     };
     out.inside = quiet(4, -8);
-    out.away = quiet(-46, 5);
+    out.far = Array.from({ length: 20 }, (_, i) => quiet(-46, 5, 100 + i));
+    out.away = out.far[0];
     enemies.clear();
     return out;
   });
   assert.deepEqual([r.inside.rings, r.away.rings], [0, 0], "it throws at a player out of reach");
   assert.deepEqual([r.inside.hurt, r.inside.open, r.away.hurt, r.away.open], [0, 0, 0, 0], "it can be hurt from a place it cannot throw at");
   assert.ok(r.inside.fired > 2, `the helpers do not shoot at the player in the hall: ${JSON.stringify(r)}`);
-  assert.ok(r.away.came > 8, `the helpers do not look for the player: ${JSON.stringify(r)}`);
+  const walks = r.far.map(({ from, to }) => [Math.round(from), Math.round(to)]);
+  assert.ok(r.far.every(({ from, to }) => from > 40 && to < from * 0.75), `a helper does not come to a player far away, metres before and after 12 s: ${walks.join(" ")}`);
   assert.ok(r.near > 5 && r.closed > 5, `it can be hurt from ${r.near} places in the hall, not from ${r.closed}`);
   assert.deepEqual(r.deep, [], "it can be hurt from a place in the hall that no throw reaches");
   notes.push(`the crane can be seen from ${r.open} places in the hall: it can be hurt from ${r.near}, all within reach of a throw, and not from the other ${r.closed}`);

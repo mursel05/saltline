@@ -7,6 +7,7 @@ const SLFulmar = (() => {
   const EXIT = { x: -60.4, z: 5 };
   const HEADLAND = [[13, -24], [18.2, -21.5], [24, -20.6], [30.5, -20.9], [33, -24], [34, -30], [31, -37], [24, -39], [16, -37], [12.5, -31]];
   const TOP = 9;
+  const HALL_RIDGE = 2.2;
   const RIDGE = { front: -29.5, west: -38 };
   const SPAN = { x: 72, z: 52 };
   const SHORE_FALL = { from: 0.88, to: 1.1, depth: 5 };
@@ -146,7 +147,21 @@ const SLFulmar = (() => {
     };
   }
 
+  const above = (kind, list, from, to) => {
+    const { x, z, w, d } = list.find((b) => b.kind === kind);
+    return { min: [x - w / 2, from, z - d / 2], max: [x + w / 2, to, z + d / 2] };
+  };
+  const hallHeight = ROOMS.find((room) => room.kind === "hall").h;
+  const gulls = {
+    x0: -63,
+    x1: 57,
+    z0: -41,
+    z1: 38,
+    keepOut: [above("mast", BLOCKS, TOP, TOP + BLOCKS.find((b) => b.kind === "mast").h), above("hall", ROOMS, hallHeight, hallHeight + HALL_RIDGE)],
+  };
+
   const shape = {
+    gulls,
     grid: { minX: -64, maxX: 58, minZ: -42, maxZ: 39 },
     bounds: { min: [-64, 0, -42], max: [58, 40, 39] },
     groundAt,
@@ -158,5 +173,5 @@ const SLFulmar = (() => {
     surf: (x, z) => [x, SEA_Y, z],
   };
 
-  return { SEA_Y, SHORE_FALL, ISLE, JETTY, START, EXIT, BOAT, HEADLAND, TOP, RIDGE, SPAN, STAIR, LANDING, CONTAINER, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, outline, shape, MAP_WALL_HEIGHT };
+  return { SEA_Y, SHORE_FALL, ISLE, JETTY, START, EXIT, BOAT, HEADLAND, TOP, HALL_RIDGE, RIDGE, SPAN, STAIR, LANDING, CONTAINER, SPOTS, ROOMS, BLOCKS, reach, smooth, shoreHeight, onHeadland, onJetty, groundAt, ridge, runs, outline, shape, MAP_WALL_HEIGHT };
 })();
