@@ -770,6 +770,53 @@ async function crew(page, notes) {
   notes.push("four people with different faces; Noor wears a plain dark blue jacket and no helmet, also as a hostage");
 }
 
+async function brokenQuay(browser, notes) {
+  const { page, errors } = await openGame(browser, { params: { unlockall: "1", step: "1", q: "low" }, viewport: { width: 480, height: 270 } });
+  await page.evaluate(helpers);
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const sets = () => G.scene.children.filter((o) => o.name === "quay").length;
+    const look = () => {
+      const { root } = G.level;
+      return [root.visible, G.backdrop.root.visible, root.getObjectByName("moored-boat").visible, G.camera.fov, G.render.exposure];
+    };
+    const finish = async () => {
+      await L.toEscape();
+      while (SLMissions.active) SLMissions.debugSkip();
+      G.enemies.clear();
+      const before = look();
+      const { x, z } = G.level.extraction.pos;
+      T.place(x + 1, 0.6, z);
+      T.god();
+      const states = [];
+      for (let i = 0; i < 400 && G.game.state !== "complete"; i++) {
+        T.sim(1);
+        states.at(-1) === G.game.state || states.push(G.game.state);
+      }
+      return { sets: sets(), states, before, after: look() };
+    };
+    const { build } = SLPeople;
+    SLPeople.build = () => {
+      throw new Error("broken on purpose");
+    };
+    const broken = await finish();
+    SLPeople.build = build;
+    await T.start("first-light", { quiet: true });
+    const left = sets();
+    return { broken, left, healthy: await finish() };
+  });
+  await page.close();
+  assert.equal(r.broken.sets, 0, "a half-built quay set stays in the scene");
+  assert.deepEqual(r.broken.states, ["complete"], "without its set the scene has to go straight to the results");
+  assert.deepEqual(r.broken.after, r.broken.before, "a missing set leaves something changed");
+  assert.equal(r.left, 0);
+  assert.equal(r.healthy.sets, 1);
+  assert.deepEqual(r.healthy.states.slice(-2), ["scene", "complete"]);
+  assert.equal(errors.length, 1, `one line about the broken set, not ${JSON.stringify(errors)}`);
+  assert.match(errors[0], /broken on purpose/);
+  notes.push("a quay set that cannot be built is reported, leaves nothing behind and the results follow at once; the next run has the scene again");
+}
+
 async function endingShaders(browser, notes) {
   const { page, errors } = await openGame(browser, { params: { unlockall: "1", q: "low" }, viewport });
   const r = await page.evaluate(async () => {
@@ -819,6 +866,7 @@ module.exports = {
     assert.deepEqual(errors, []);
     await page.close();
     await endingShaders(browser, notes);
+    await brokenQuay(browser, notes);
     return notes;
   },
 };

@@ -87,7 +87,6 @@ const SLEnding = (() => {
     const set = new n.THREE.Group();
     set.name = "quay";
     set.visible = !1;
-    n.scene.add(set);
     const parts = new ho();
     quay(n, parts);
     shed(n, parts);
@@ -98,6 +97,7 @@ const SLEnding = (() => {
       bollard.position.set(EDGE - 0.95, 0.03, z);
       set.add(bollard);
     }
+    n.scene.add(set);
     return set;
   }
 

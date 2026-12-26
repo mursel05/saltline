@@ -48,6 +48,10 @@ const SLScenes = (() => {
   function play(id, onDone) {
     stop();
     const { camera, render, weapon, input } = n;
+    if (setOf(id) && !(isStaged(id) && staged.set)) {
+      render.post.fade = 1;
+      return onDone();
+    }
     playing = {
       id,
       scene: scenes.get(id),
