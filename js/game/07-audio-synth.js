@@ -1725,6 +1725,23 @@ function robotFall(n, e) {
   Se(out, Gn(n, 0.3, 96, 42, 0.04, 0.08, 0.002), 0.42, 1, n);
   return out;
 }
+function robotRepair(n, e, variant) {
+  const out = it(n, 0.3);
+  const tune = [1, 1.12, 0.9][variant % 3];
+  [0.004, 0.052, 0.1].forEach((at) => Se(out, Xt(n, 0.08, [[1900 * tune, 0.008, 1], [3400 * tune, 0.005, 0.6]], e), at, 0.5, n));
+  Se(out, xt(n, e, 0.14, 0.03, { hp: 3000 }), 0.14, 0.8, n);
+  return out;
+}
+function robotUp(n) {
+  const out = new Float32Array(Math.floor(n * 0.6));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / n;
+    phase += (2 * Math.PI * (260 + 1500 * t)) / n;
+    out[i] = Math.tanh(1.8 * Math.sin(phase) + 0.4 * Math.sin(3 * phase)) * Math.min(1, t / 0.03) * Math.min(1, (0.6 - t) / 0.15);
+  }
+  return out;
+}
 function alarmKlaxon(n) {
   let i = new Float32Array(Math.floor(n * 3)),
     s = 0,
@@ -4384,6 +4401,8 @@ var hn = 44100,
     robot_step: { gen: robotStep, n: 3, sr: _n, peak: 0.55, bus: "world", max: 4, pri: 3, ref: 4, roll: 0.9 },
     robot_punch: { gen: robotPunch, n: 1, sr: _n, peak: 0.8, bus: "world", max: 2, pri: 7, ref: 5, roll: 0.6 },
     robot_fall: { gen: robotFall, n: 1, sr: _n, peak: 0.8, bus: "world", max: 3, pri: 7, ref: 7, roll: 0.5 },
+    robot_repair: { gen: robotRepair, n: 3, sr: _n, peak: 0.5, bus: "world", max: 3, pri: 6, ref: 6, roll: 0.6 },
+    robot_up: { gen: robotUp, n: 1, sr: _n, peak: 0.6, bus: "world", max: 2, pri: 7, ref: 8, roll: 0.5 },
     alarm: { gen: alarmKlaxon, n: 1, sr: _n, peak: 0.5, bus: "world", max: 1, pri: 9, ref: 6, roll: 0.5 },
     relay_cut: { gen: rz, n: 1, sr: _n, peak: 0.75, bus: "world", max: 2, pri: 8, ref: 6, roll: 0.5 },
     thunder: { gen: az, n: 2, sr: wu, peak: 0.8, bus: "dry", max: 2, pri: 6 },

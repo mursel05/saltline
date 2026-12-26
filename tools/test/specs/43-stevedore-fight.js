@@ -1450,6 +1450,9 @@ async function isHeardInTheGame(browser) {
 module.exports = {
   name: "stevedore-fight",
   record,
+  island,
+  installIsland,
+  installFight,
   async run(browser) {
     const notes = [];
     reportsThem(notes);

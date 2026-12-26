@@ -1,5 +1,5 @@
 const VOICES = {
-  stevedore: { fire: "robot_fire", step: "robot_step", telegraph: "robot_warn", melee: "robot_punch", killed: "robot_fall" },
+  stevedore: { fire: "robot_fire", step: "robot_step", telegraph: "robot_warn", melee: "robot_punch", killed: "robot_fall", repair: "robot_repair", repaired: "robot_up" },
 };
 var aE = {
     metal: "impact_metal",
@@ -868,6 +868,12 @@ function uE(n, e, t) {
       (Bt.death(), (ce = 1));
     }),
     Fe("enemy:spawn", (ie) => oi(ie.enemy)),
+    Fe("enemy:repair", (ie) => {
+      ke(voiceOf(ie.type, "repair", "impact_metal"), { pos: Kt(ie.pos), gain: 0.9, jitter: 0.06 });
+    }),
+    Fe("enemy:repaired", (ie) => {
+      (oi(ie.enemy), ke(voiceOf(ie.type, "repaired", "alert"), { pos: Kt(ie.pos), gain: 1, jitter: 0.03 }));
+    }),
     Fe("enemy:alert", (ie) => {
       me = Math.max(me, 0.6);
       let ae = e.currentTime;

@@ -2249,6 +2249,10 @@ async function W5(n) {
           let N = i.find((Z) => Z.type === k);
           N && (f.retire(N), (H = N));
         }
+        if (!H && SLKinds[k].ground) {
+          for (let N of F) N.fallen && (!H || N.fallen.left < H.fallen.left) && (H = N);
+          H && f.retire(H);
+        }
         return H
           ? (H.stunned && endStun(H),
             (H.stunned = !1),

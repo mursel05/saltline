@@ -155,7 +155,8 @@ var SLMissionTypes = (() => {
           spawnQueued();
         }
         for (const t of group)
-          if (!t.dead && !live(t)) {
+          if (!t.dead && !live(t) && !SLStevedores.mayReturn(t.e, t.id)) {
+            SLStevedores.writeOff(t.e, t.id);
             t.dead = !0;
             killed++;
             api().objectiveDone("elim", killed, total);
@@ -169,7 +170,7 @@ var SLMissionTypes = (() => {
         api().setObjective(this.text());
       },
       markers() {
-        const left = group.filter(live);
+        const left = group.filter((t) => live(t) || SLStevedores.mayReturn(t.e, t.id));
         if (left.length && (!entered || (revealT > 0 && left.length > 2))) return [{ id: "elim-area", short: "CLR", label, pos: center, kind: "target" }];
         return left.map((t, i) => ({ id: "elim" + i, short: "X", label: "Hostile", pos: t.e.pos, kind: "target" }));
       },
