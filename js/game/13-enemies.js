@@ -2264,20 +2264,26 @@ async function W5(n) {
         return F && F.enemy ? F : null;
       },
       nearestPart(boss, from, reach, aim = null, cone = -1) {
+        const seen = (point) => (!aim || new K().copy(point).sub(from).normalize().dot(aim) >= cone) && n.physics.lineOfSight(from, point);
+        const facing = (center, radius) => new K().copy(from).sub(center).setLength(radius).add(center);
+        const aimed = (center, radius) => {
+          const point = new K().copy(from).addScaledVector(aim, Math.max(0, new K().copy(center).sub(from).dot(aim)));
+          const beside = point.distanceTo(center);
+          return beside < radius ? point.addScaledVector(aim, -Math.sqrt(radius * radius - beside * beside)) : point.sub(center).multiplyScalar(radius / beside).add(center);
+        };
+        const spots = [aim && aimed, facing, (center, radius) => new K(center.x, center.y + radius * 0.95, center.z)].filter(Boolean);
         let best = null;
         for (const { part, center, radius, open } of boss.hitParts()) {
-          const dist = Math.max(0, from.distanceTo(center) - radius);
-          if (dist > reach || (best && (dist > best.dist || (dist === best.dist && (open || !best.open))))) continue;
-          const point = new K().copy(from);
+          let dist = Math.max(0, from.distanceTo(center) - radius);
+          if (dist > reach || (best && dist > best.dist)) continue;
+          let point = new K().copy(from);
           if (dist > 0) {
-            if (aim) {
-              point.addScaledVector(aim, Math.max(0, new K().copy(center).sub(from).dot(aim)));
-              const beside = point.distanceTo(center);
-              beside < radius ? point.addScaledVector(aim, -Math.sqrt(radius * radius - beside * beside)) : point.sub(center).multiplyScalar(radius / beside).add(center);
-              if (new K().copy(point).sub(from).normalize().dot(aim) < cone) continue;
-            } else point.sub(center).setLength(radius).add(center);
-            if (!n.physics.lineOfSight(from, point)) continue;
+            const spot = spots.find((find) => seen((point = find(center, radius))));
+            if (!spot) continue;
+            if (spot === spots.at(-1)) dist = from.distanceTo(point);
+            if (dist > reach) continue;
           }
+          if (best && (dist > best.dist || (dist === best.dist && (open || !best.open)))) continue;
           best = { enemy: boss, part: open ? part : "shield", open, dist, point, normal: new K().copy(point).sub(center).normalize() };
         }
         return best;

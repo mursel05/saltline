@@ -371,6 +371,15 @@ function xE(n) {
 function ey(n) {
   let e = { shots: 0, hits: 0, kills: 0 },
     landed = new Set();
+  function closedPart({ enemy, part }) {
+    return !!enemy.hitParts && part === "shield";
+  }
+  function hitClosedPart({ enemy, point, normal, dist }, dir, more) {
+    enemy.damage(0, point, dir, "shield", more.sparks);
+    let impact = { point, normal: normal || dir.clone().negate(), dist, surface: "enemy", enemy, part: "shield", dir, from: "player", killed: !1, ...more };
+    n.events.emit("impact", impact);
+    return impact;
+  }
   function hitEnemy(c, s, { damage: o, weak: wk, throughShield, shot } = {}) {
     let side = SLVariants.shieldHit(c.enemy, s);
     if (side === "block" && !throughShield) {
@@ -382,11 +391,12 @@ function ey(n) {
         impact: { point: c.point, dist: c.dist, surface: "metal", enemy: null, dir: s, from: "player", shield: !0 },
       };
     }
+    let sparks = shot && shot.def && shot.def.hitSparks;
+    if (closedPart(c)) return { blocked: !0, killed: !1, dealt: 0, impact: hitClosedPart(c, s, { sparks }) };
     shot ? landed.has(shot.id) || (landed.add(shot.id), e.hits++) : e.hits++;
     let u = c.part === "weak" ? wk || 2.2 : side === "back" ? SLVariants.SPEC.shield.backMul : 1,
       sn = SLStealth.sneakMul(c.enemy),
       hpBefore = c.enemy.hp,
-      sparks = shot && shot.def && shot.def.hitSparks,
       f = c.enemy.damage(o * u * sn, c.point, s, c.part, sparks) === !0,
       dealt = Math.max(0, hpBefore - Math.max(0, c.enemy.hp)),
       h = {
@@ -489,6 +499,7 @@ function ey(n) {
           bk = l.fwd.x * px + l.fwd.z * pz < -0.25;
         }
         if (!bk && SLVariants.shieldHit(l, dir) === "block") return (SLVariants.blocked(l, best.tp, dir, o), { point: best.tp, dist: best.d, enemy: null, dir, melee: !0, blocked: !0 });
+        if (closedPart({ enemy: l, part })) return { ...hitClosedPart({ enemy: l, point: best.tp, dist: best.d }, dir, { melee: !0 }), blocked: !0 };
         let dm = bk ? Math.max(o, l.hp + 1) : o,
           f = l.damage(dm, best.tp, dir, part) === !0,
           h = {
@@ -544,7 +555,7 @@ function ey(n) {
           if (!l.alive || (r === "boss" && l.isBoss)) continue;
           if (l.hitParts) {
             let p = n.enemies.nearestPart(l, i, s);
-            p && p.dist < s && (l.damage(o * (1 - p.dist / s), p.point, p.normal.clone().negate(), p.part), hits.push({ enemy: l, killed: !l.alive, part: p.part }));
+            p && p.dist < s && (l.damage(o * (1 - p.dist / s), p.point, p.normal.clone().negate(), p.part), p.open && hits.push({ enemy: l, killed: !l.alive, part: p.part }));
             continue;
           }
           if (l === direct) {

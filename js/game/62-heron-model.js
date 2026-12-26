@@ -235,6 +235,7 @@ const SLHeronModel = (() => {
   function raise(geometry) {
     const at = geometry.attributes.position;
     for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) * (1 + HEAD.taller * clamp(at.getZ(i) - HEAD.from, 0, 1)));
+    geometry.computeVertexNormals();
     return geometry;
   }
 

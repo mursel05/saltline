@@ -52,8 +52,9 @@ function helpers() {
       boss.hits.length = 0;
       heard.length = 0;
       sparks = 0;
+      const before = combat.stats.hits;
       attack();
-      return { hits: boss.hits.slice(), sparked: sparks > 0, heard: heard.slice() };
+      return { hits: boss.hits.slice(), sparked: sparks > 0, heard: heard.slice(), counted: combat.stats.hits - before };
     },
     special(id, origin, dir) {
       const { def } = SLArsenal.byId[id];
@@ -188,6 +189,7 @@ async function everyWeapon(page, notes) {
     assert.ok(open.heard.some((h) => h.part === "joint"), `${name}: the hit is not reported under the part's name`);
     assert.deepEqual(closed.hits, [], `${name}: the closed part takes damage`);
     assert.ok(closed.sparked, `${name}: the closed part gives no spark`);
+    assert.deepEqual([closed.heard.filter((h) => h.part !== "body"), closed.counted], [[], name === "arc jump" ? 1 : 0], `${name}: a closed part gives a hit marker or counts as a hit`);
     assert.deepEqual([miss.hits, miss.heard.filter((h) => h.part !== "body")], [[], []], `${name}: hits out of reach`);
   }
   notes.push(`${Object.keys(out).length} attacks hurt an open part 10 m up under its own name, spark on a closed one and miss out of reach`);
@@ -224,6 +226,13 @@ async function whichPart(page, notes) {
     };
     parts[0].open = true;
     out.opened = P.after(() => P.rifle(inside, spot(0, 1, 0))).hits;
+    P.begin([{ part: "core", at: [0, 0, 0], radius: 3, open: true }]);
+    out.within = {
+      rifle: P.after(() => P.rifle(spot(0, 1, 0), spot(0, 9, 0))).hits,
+      harpoon: P.after(() => P.special("hp1", spot(0, 1, 0), V(0, 1, 0))).hits,
+      grenade: P.after(() => P.special("gl4", spot(0, 1, 0), V(0, 1, 0))).hits,
+      arc: P.after(() => P.special("ac2", spot(0, 1, 0), V(0, 1, 0))).hits,
+    };
     __G.enemies.clear();
     return out;
   });
@@ -231,8 +240,59 @@ async function whichPart(page, notes) {
   assert.deepEqual([r.closer.hits, r.closer.sparked], [[], true], "a blast skips the closed part it is next to");
   assert.deepEqual([r.wall, r.sameSide], [[], 1], "a blast reaches a part behind a container");
   for (const [name, { hits, sparked }] of Object.entries(r.inside)) assert.deepEqual([hits, sparked], [[], true], `${name}: from inside a closed part`);
-  assert.deepEqual(r.opened, [["core", 20]], "an open shell still stops the shot");
+  assert.deepEqual(r.opened, [["shell", 20]], "a shot from inside an open part misses it");
+  for (const [name, hits] of Object.entries(r.within)) assert.deepEqual(hits.map(([part]) => part), ["core"], `${name}: from inside an open part`);
   notes.push("a blast hurts only the nearest part with a free line, and nothing passes a closed part from inside");
+}
+
+async function halfHidden(page, notes) {
+  const r = await page.evaluate(() => {
+    const { spot, V } = P;
+    const { physics, enemies } = __G;
+    const low = SLFulmar.BLOCKS.find((b) => b.kind === "wall");
+    const side = low.w < low.d ? V(1, 0, 0) : V(0, 0, 1);
+    const at = (away, y) => V(low.x, y, low.z).addScaledVector(side, away);
+    const local = (v) => v.sub(spot(0, 0, 0)).toArray();
+    const out = {};
+    const try3 = (part, from) => {
+      P.begin([part]);
+      const aim = spot(...part.at).sub(from).normalize();
+      const found = enemies.nearestPart(P.boss, from, 7, aim, 0.9);
+      return {
+        blocked: !physics.lineOfSight(from, spot(...part.at).sub(from).setLength(from.distanceTo(spot(...part.at)) - part.radius).add(from)),
+        clear: found && physics.lineOfSight(from, found.point),
+        near: found && found.point.distanceTo(spot(...part.at)) <= part.radius + 1e-6,
+        blast: P.after(() => P.blast(from, "frag")).hits.map(([name]) => name),
+      };
+    };
+    out.wall = try3({ part: "low", at: local(at(-1.4, 0.9)), radius: 0.9, open: true }, at(1.6, 1.62));
+    out.ground = try3({ part: "sunk", at: local(at(8, -0.5)), radius: 0.9, open: true }, at(10, 0.2));
+    P.begin([{ part: "low", at: local(at(-1.4, 0.2)), radius: 0.5, open: true }]);
+    out.hidden = P.after(() => P.blast(at(1.6, 0.5), "frag")).hits;
+    enemies.clear();
+    return out;
+  });
+  for (const name of ["wall", "ground"]) assert.deepEqual(r[name], { blocked: true, clear: true, near: true, blast: [{ wall: "low", ground: "sunk" }[name]] }, `a half hidden part (${name})`);
+  assert.deepEqual(r.hidden, [], "a hidden part is hit through the wall");
+  notes.push("a part half behind a low wall or half in the ground is still hit");
+}
+
+async function oldShield(page, notes) {
+  const r = await page.evaluate(() => {
+    const { enemies, combat, events } = __G;
+    enemies.clear();
+    const boss = SLBosses.spawn("albatross", [38, 12]);
+    Object.assign(boss, { state: "test", shield: true, _update() {} });
+    boss.pos.set(38, 6, 12);
+    const heard = [];
+    events.on("player:hitEnemy", (e) => heard.push([e.part, e.damage]));
+    const before = combat.stats.hits;
+    P.rifle(P.V(38, 6, 25), P.V(38, 6, 12));
+    enemies.clear();
+    return { heard, counted: combat.stats.hits - before };
+  });
+  assert.deepEqual(r, { heard: [["shield", 0]], counted: 1 }, "the rifle on the Albatross shield behaves differently");
+  notes.push("a rifle shot on the Albatross shield is counted as before");
 }
 
 async function unchanged(page, notes) {
@@ -255,7 +315,7 @@ module.exports = {
       __G.enemies.clear();
     });
     await page.evaluate(helpers);
-    for (const part of [unchanged, everyWeapon, whichPart]) await part(page, notes);
+    for (const part of [unchanged, oldShield, everyWeapon, whichPart, halfHidden]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

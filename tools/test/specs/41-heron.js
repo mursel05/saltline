@@ -208,16 +208,30 @@ async function together(page, notes) {
     const size = new __G.THREE.Box3().setFromObject(heron.container);
     const hang = heron.hook.getWorldPosition(H.V()).y - size.max.y;
     const has = [heron.hasJoint(0), heron.hasJoint(1)];
+    let bent = 0;
+    const [a, b, c, n, m] = Array.from({ length: 5 }, () => H.V());
+    for (const mesh of H.meshes(heron).filter((o) => H.within(o, heron.group.getObjectByName("heron-head")))) {
+      const { index, attributes } = mesh.geometry;
+      const at = (i) => (index ? index.getX(i) : i);
+      for (let i = 0; i < (index || attributes.position).count; i += 3) {
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(attributes.position, at(i + k)));
+        n.subVectors(b, a).cross(m.subVectors(c, a));
+        if (n.length() < 1e-4) continue;
+        n.normalize();
+        for (let k = 0; k < 3; k++) bent = Math.max(bent, n.angleTo(m.fromBufferAttribute(attributes.normal, at(i + k))));
+      }
+    }
     heron.loseJoint(1);
     has.push(heron.hasJoint(0), heron.hasJoint(1));
     H.drop(heron);
-    return { wrong, made, size: size.getSize(H.V()).toArray(), hang, given: SLHeronModel.CONTAINER, has };
+    return { wrong, made, size: size.getSize(H.V()).toArray(), hang, given: SLHeronModel.CONTAINER, has, bent };
   }, PLACE);
   assert.deepEqual(r.wrong, [], "pose() differs from the single setters");
   assert.equal(r.made, 0, "the first grab builds geometry");
   const { length, width, height, hang } = r.given;
   for (const [name, given, real] of [["length", length, r.size[0]], ["height", height, r.size[1]], ["width", width, r.size[2]], ["hang", hang, r.hang]]) assert.ok(Math.abs(given - real) < 0.1, `container ${name} is ${real}, not ${given}`);
   assert.deepEqual(r.has, [true, true, true, false]);
+  assert.ok(r.bent < 0.02, `the light on the head is off by ${r.bent.toFixed(2)} rad`);
   notes.push("pose() sets everything at once like the single setters, and the first grab builds nothing");
 }
 
