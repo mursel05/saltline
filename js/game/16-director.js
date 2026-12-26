@@ -486,8 +486,8 @@ function pT(n) {
       ne = V.filter((ye) => ye.type === he);
     return ne.length ? ne : V;
   }
-  function O(Y, { minDist: he = xi.spawnFar, from: V = i.pos, preferHidden: ne = !0 } = {}) {
-    let ye = j(Y),
+  function O(Y, { minDist: he = xi.spawnFar, from: V = i.pos, preferHidden: ne = !0, side: at = null } = {}) {
+    let ye = at ? at(j(Y)) : j(Y),
       Te = null,
       Re = -1e9;
     for (let Ve of ye) {
@@ -541,7 +541,11 @@ function pT(n) {
   function calm(Y) {
     ((g.calm = Y), (g.calmEscort = SLMissions.escortPending), (g.queue.length = 0));
   }
-  function de(Y) {
+  function sideOf(sides, k) {
+    const away = (pos, [x, z]) => Math.hypot(pos.x - x, pos.z - z);
+    return (list) => list.filter(({ pos }) => sides.every((other) => away(pos, sides[k % sides.length]) <= away(pos, other)));
+  }
+  function de(Y, sides) {
     if (g.calm > 0) return;
     if (SLStealth.quiet) return SLStealth.nudge();
     let he = xi.waves[Math.min(Y, xi.waves.length - 1)],
@@ -552,7 +556,7 @@ function pT(n) {
     let ne = 0,
       ye = 0;
     (V.forEach((Re, Ue) => {
-      let Ve = O(Re);
+      let Ve = O(Re, sides ? { side: sideOf(sides, Ue) } : {});
       ((ne += Ve.x - i.pos.x),
         (ye += Ve.z - i.pos.z),
         g.queue.push({ type: Re, pos: Ve, at: g.time + 1.6 + Ue * xi.spawnStagger }));
@@ -894,7 +898,7 @@ function pT(n) {
     setObjective: (Y) => o.setObjective(Y),
     refreshMarkers: () => J(),
     objectiveDone: (Y, he, V) => n.events.emit("objective:done", { id: Y, index: he, total: V }),
-    wave: (Y) => de(Math.max(0, Y)),
+    wave: (Y, sides) => de(Math.max(0, Y), sides),
     calm,
     finish: finishObjectives,
     fail: missionFail,

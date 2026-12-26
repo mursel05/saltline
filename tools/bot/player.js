@@ -142,7 +142,9 @@ window.BOT = (() => {
   function plan() {
     const run = G.game.run, ex = G.level.extraction.pos, type = SLMissions.taskType;
     if (run.allCut) return { pos: ex, reach: 0.3, push: false, k: "exit" };
-    if (SLMissions.escortPending) return { pos: ex, reach: 1.2, escort: true, k: "escort" };
+    const shelter = mark("shelter")[0];
+    if (shelter) return { pos: V(shelter.pos.x, 0, shelter.pos.z), reach: 1.2, escort: true, k: "shelter" };
+    if (SLMissions.escortPending && type !== "uplink") return { pos: ex, reach: 1.2, escort: true, k: "escort" };
     if (type === "hostage") return { pos: mark("hostage")[0].pos, reach: 1.1, hold: true, k: "free" };
     if (type === "relays") { const r = run.relays.filter((x) => !x.cut).map((x) => [x, pathLen(x.o.pos) + (x.o.pos.y > 2 ? 40 : 0)]).sort((a, b) => a[1] - b[1])[0]; if (!r) return null; return { pos: r[0].o.pos, reach: 0.95, hold: true, relay: r[0], k: "relay" }; }
     if (type === "defuse") {

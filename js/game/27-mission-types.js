@@ -125,6 +125,7 @@ var SLMissionTypes = (() => {
     const center = V3(cx, k.ground(cx, cz), cz);
     const R = spec.radius || 10;
     const label = spec.label || "area";
+    const { stand } = spec;
     const queue = [];
     for (const [type, count] of Object.entries(spec.enemies || { hound: 3 })) for (let i = 0; i < count; i++) queue.push(type);
     const total = queue.length;
@@ -135,9 +136,12 @@ var SLMissionTypes = (() => {
     let revealT = spec.reveal ?? 20;
     const spawnQueued = () => {
       for (let i = queue.length - 1; i >= 0; i--) {
-        const [x, z] = nearPoint(cx, cz, R * 0.7);
-        const e = spawnAt(queue[i], x, z, { patrolRadius: R * 0.6, yaw: Math.random() * 6.28 });
+        const type = queue[i];
+        const place = stand?.[type]?.[queue.slice(0, i).filter((other) => other === type).length];
+        const [x, z] = place || nearPoint(cx, cz, R * 0.7);
+        const e = spawnAt(type, x, z, { patrolRadius: R * 0.6, yaw: place ? stand.yaw : Math.random() * 6.28 });
         if (!e) continue;
+        place && SLKinds[type].ground && (e.waitT = Infinity);
         group.push(tag(e));
         queue.splice(i, 1);
       }

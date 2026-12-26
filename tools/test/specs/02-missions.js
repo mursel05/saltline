@@ -6,11 +6,25 @@ function step() {
   const G = __G;
   for (const e of G.enemies.list) !e.isBoss && e.alive && e.damage(1e5, e.pos.clone(), new G.THREE.Vector3(0, 0, 1), "body");
   const t = SLMissions.taskType;
+  const hold = () => {
+    const { x, y, z } = T.marker("uplink").pos;
+    T.place(x + 1, y, z + 1);
+    T.god();
+    T.tick(140, 0.5);
+    return "hold";
+  };
   if (G.game.run.allCut) return "done";
   if (G.game.state !== "playing") return "state:" + G.game.state;
   if (!t || (t === "uplink" && SLMissions.escortPending)) {
     if (!SLMissions.escortPending) return "idle";
+    const shelter = T.marker("shelter");
+    if (shelter) {
+      T.marker("hostage").pos.copy(shelter.pos);
+      T.tick(40);
+      return "shelter";
+    }
     const hm = T.marker("hostage");
+    if (T.marker("uplink")) return hold();
     if (hm && Math.hypot(hm.pos.x - G.player.pos.x, hm.pos.z - G.player.pos.z) > 15) {
       T.tp(hm.pos.x + 1, hm.pos.z + 1);
       T.tick(5);
@@ -31,14 +45,17 @@ function step() {
     return SLMissions.carrying ? "fail:pour" : "pour";
   }
   if (t === "hostage") {
-    T.holdAt(T.marker("hostage").pos, 2.8);
+    const { x, y, z } = T.marker("hostage").pos;
+    T.place(x + 0.6, Math.max(y, G.physics.groundHeight(x, z, y + 1.4)), z + 0.3);
+    T.god();
+    window.__hold = true;
+    T.tick(28);
+    window.__hold = false;
+    T.tick(1);
     return "free";
   }
   if (t === "uplink") {
-    const m = T.marker("uplink");
-    T.tp(m.pos.x + 1, m.pos.z + 1);
-    T.tick(140, 0.5);
-    return "hold";
+    return hold();
   }
   if (t === "charges") {
     const m = T.marker("gen") || T.marker("charge");

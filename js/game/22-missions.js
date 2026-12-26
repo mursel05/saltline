@@ -530,7 +530,7 @@ var SLMissions = (() => {
           waveT -= dt;
           if (waveT <= 0) {
             waveT = spec.waveEvery || 14;
-            api.wave(waveI++);
+            api.wave(waveI++, spec.waveSides);
           }
           api.setObjective(this.text());
         },

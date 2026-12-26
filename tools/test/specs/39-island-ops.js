@@ -130,8 +130,8 @@ async function fourLights(page) {
 }
 
 async function playsThrough(browser) {
-  const { page, errors } = await openGame(browser, { viewport, storage: saved(EARLIER) });
-  for (const id of ACT_V) {
+  const { page, errors } = await openGame(browser, { viewport, storage: saved([...EARLIER, "landfall", "three-short"]) });
+  for (const id of ACT_V.slice(2)) {
     const run = await page.evaluate(async (id) => {
       const G = __G;
       const { START } = SLFulmar;
@@ -553,13 +553,288 @@ async function shelter(browser) {
   await page.close();
 }
 
+function robotHelpers() {
+  const G = __G;
+  const { player, enemies, physics } = G;
+  const V = (...a) => new G.THREE.Vector3(...a);
+  const robots = () => enemies.list.filter((e) => e.type === "stevedore" && !e.passive);
+  const R = {
+    V,
+    spawned: [],
+    most: 0,
+    alive: () => enemies.list.filter((e) => e.alive && !e.passive),
+    robots,
+    record() {
+      R.spawned.length = R.most = 0;
+    },
+    facing(e) {
+      const [dx, dz] = [player.pos.x - e.pos.x, player.pos.z - e.pos.z];
+      return (Math.sin(e.yaw) * dx + Math.cos(e.yaw) * dz) / Math.hypot(dx, dz);
+    },
+    sim(seconds, each) {
+      for (let t = 0; t < seconds; t += 0.05) {
+        T.sim(1);
+        R.most = Math.max(R.most, robots().filter((e) => e.alive || e.fallen).length);
+        each && each();
+      }
+    },
+    kill() {
+      for (const e of R.alive()) e.damage(1e5, e.pos.clone(), V(0, 0, 1), "head");
+    },
+    spots(roost) {
+      return G.level.coverPoints.filter(({ x, z }) => {
+        const eye = V(x, physics.groundHeight(x, z, 1) + 1.62, z);
+        const d = eye.distanceTo(roost.top);
+        return d > 6 && d < 45 && physics.lineOfSight(eye, eye.clone().sub(roost.top).normalize().multiplyScalar(0.9).add(roost.top));
+      });
+    },
+    paint(roost) {
+      const { x, z } = R.spots(roost)[0];
+      T.tp(x, z);
+      G.camera.position.set(x, player.pos.y + 1.62, z);
+      G.camera.lookAt(roost.top);
+      G.camera.updateMatrixWorld(true);
+      player.ads = 1;
+      T.tick(16);
+      player.ads = 0;
+      return roost.tagged;
+    },
+    async toBoat() {
+      const { x, z } = G.level.extraction.pos;
+      T.place(x + 1, 0, z);
+      T.god();
+      R.sim(10, R.kill);
+      return { state: G.game.state, unlocked: document.querySelector(".sl-unlocks").textContent };
+    },
+    reason: () => document.querySelector('.m-screen[data-s="dead"]').textContent.replace(/\s+/g, " "),
+    programs: () => G.renderer.info.programs.map((p) => p.cacheKey),
+    async frames(n) {
+      for (const until = window.__frames + n; window.__frames < until; ) await new Promise((r) => setTimeout(r, 50));
+    },
+  };
+  G.events.on("enemy:spawn", ({ enemy: e }) => e.passive || R.spawned.push({ type: e.type, role: e.role, x: e.pos.x, z: e.pos.z, t: G.game.run.time }));
+  window.R = R;
+}
+
+async function landfall(page) {
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const { player } = G;
+    const out = {};
+    out.loud = SLOperations.OPS.filter((o) => o.tasks[0].type === "elim" && SLStealth.supports(o)).map((o) => o.id);
+    R.record();
+    await T.start("landfall", { quiet: true });
+    const seen = new Set(R.programs());
+    const jetty = () => R.robots().filter((e) => e.alive && Math.hypot(e.pos.x + 46, e.pos.z - 5) < 9);
+    const three = jetty();
+    out.group = three.map((e) => ({ role: e.role, away: Math.hypot(e.pos.x + 46, e.pos.z - 5) }));
+    out.gulls = R.alive().filter((e) => e.type === "gull" && Math.hypot(e.pos.x + 46, e.pos.z - 5) < 9).length;
+    out.nearest = Math.min(...R.alive().map((e) => Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z)));
+    out.text = SLMissions.text;
+    const at = three.map((e) => e.pos.clone());
+    out.backs = three.map(R.facing);
+    R.sim(6);
+    out.later = three.map(R.facing);
+    out.moved = Math.max(...three.map((e, i) => e.pos.distanceTo(at[i])));
+    out.quiet = SLStealth.quiet;
+    await R.frames(3);
+
+    G.events.emit("weapon:fire", { origin: player.eye.clone() });
+    T.god();
+    R.sim(3);
+    out.alarm = { quiet: SLStealth.quiet, fighting: three.every((e) => e.mode === "engage") };
+    player.invulnerable = false;
+    player.damage(1e4, null, "stevedore");
+    out.dead = G.game.state;
+    R.sim(2);
+
+    R.record();
+    await T.start("landfall", { quiet: true });
+    out.again = { text: SLMissions.text, robots: jetty().length, quiet: SLStealth.quiet };
+    R.sim(1);
+    T.god();
+    R.kill();
+    R.sim(1);
+    out.next = SLMissions.taskType;
+    const { roosts } = SLMissions.current;
+    out.masts = roosts.map((m) => ({ at: [m.base.x, m.base.z], spots: R.spots(m).length }));
+    out.painted = roosts.map((m) => {
+      const done = R.paint(m);
+      T.god();
+      R.sim(6);
+      return done;
+    });
+    for (let i = 0; i < 20 && SLMissions.active; i++) R.sim(1, R.kill);
+    await R.frames(3);
+    out.late = R.programs().filter((key) => !seen.has(key)).length;
+    Object.assign(out, await R.toBoat());
+    out.roles = [...new Set(R.spawned.filter((e) => e.type === "stevedore").map((e) => e.role))];
+    out.most = R.most;
+    out.lamps = G.level.shedLights.length;
+    return out;
+  });
+  assert.deepEqual(r.loud, ["landfall"], "an operation that opens with elim starts quietly");
+  assert.deepEqual([r.group.length, r.gulls], [3, 2], "the group at the jetty");
+  for (const { role, away } of r.group) assert.ok(role === "rifleman" && away < 8, `a ${role} stands ${away.toFixed(1)} m from the end of the jetty`);
+  assert.ok(r.nearest >= 9, `a machine stands ${r.nearest.toFixed(1)} m from the start`);
+  assert.match(r.text, /Clear the jetty \(0\/5\)/);
+  for (const facing of [...r.backs, ...r.later]) assert.ok(facing < -0.7, `a Stevedore looks at the player at the start: ${r.backs} ${r.later}`);
+  assert.ok(r.quiet && r.moved < 0.3, `6 s at the start: quiet ${r.quiet}, moved ${r.moved}`);
+  assert.deepEqual(r.alarm, { quiet: false, fighting: true }, "a shot does not alert the three");
+  assert.equal(r.dead, "dead");
+  assert.deepEqual(r.again, { text: "Clear the jetty (0/5)", robots: 3, quiet: true }, "a restart does not bring the jetty back");
+  assert.equal(r.next, "recon");
+  for (const [i, [x, z]] of [[-35, 22], [-9, -8], [18, 30]].entries()) {
+    const { at, spots } = r.masts[i];
+    assert.ok(Math.hypot(at[0] - x, at[1] - z) <= 3 && spots >= 2, `mast ${i}: at ${at}, visible from ${spots} covered spots`);
+  }
+  assert.deepEqual(r.painted, [true, true, true]);
+  assert.equal(r.late, 0, "shaders compiled during Landfall");
+  assert.equal(r.state, "complete");
+  assert.match(r.unlocked, /^Unlocked: Op 15 .+ · GL-4/);
+  assert.deepEqual(r.roles, ["rifleman"], "Landfall has Riflemen only");
+  assert.ok(r.most <= 8 && r.lamps === 4, `${r.most} Stevedores, ${r.lamps} lamps`);
+}
+
+async function threeShort(page) {
+  const r = await page.evaluate(async () => {
+    const G = __G;
+    const { player, enemies, physics } = G;
+    const out = {};
+    const INSIDE = SLOperations.byId["three-short"].tasks[0].shelter.inside;
+    const HOUSE = [1, 24];
+    const free = async () => {
+      R.record();
+      await T.start("three-short", { quiet: true });
+      T.god();
+      S.noor = T.marker("hostage").pos;
+      S.walls.clear();
+      S.put(S.noor.x, S.noor.z + 1);
+      window.__hold = true;
+      T.tick(28);
+      window.__hold = false;
+      T.tick(1);
+    };
+    const frozen = new Map();
+    const guard = (x, z) => {
+      const e = enemies.spawn("stevedore", R.V(x, 0, z), { role: "rifleman", state: "alert" });
+      frozen.has(e) || frozen.set(e, e._update);
+      e._update = () => {};
+      e.mode = "engage";
+      e.hp = 1e5;
+      e.pos.set(x, physics.groundHeight(x, z, 1), z);
+      return e;
+    };
+    const thaw = () => {
+      for (const [e, update] of frozen) e._update = update;
+      frozen.clear();
+      S.quiet();
+    };
+
+    await T.start("three-short", { quiet: true });
+    out.start = { text: SLMissions.text, quiet: SLStealth.quiet, noor: T.marker("hostage").pos.toArray() };
+    await free();
+    out.freed = SLMissions.text;
+    SLStealth.settle();
+    S.quiet();
+    S.put(-24, 6);
+    guard(S.noor.x + 1, S.noor.z + 6);
+    for (let i = 0; i < 60 && G.game.state === "playing"; i++) S.sim(1);
+    out.lost = { state: G.game.state, reason: R.reason() };
+    thaw();
+
+    await free();
+    SLStealth.settle();
+    S.walk(-6.5, 24, R.kill);
+    S.walk(1, 24, R.kill);
+    S.sim(4, R.kill);
+    out.inside = Math.hypot(S.noor.x - INSIDE[0], S.noor.z - INSIDE[1]);
+    out.before = R.spawned.filter((e) => e.type === "stevedore").map((e) => e.role);
+    S.quiet();
+    const guards = [guard(-6.5, 24), guard(8.5, 24), guard(INSIDE[0], 18.5), guard(INSIDE[0], 29.5)];
+    out.sheltered = S.loss(4);
+    out.armed = guards.every((e) => e.alive && e.mode === "engage" && e.pos.distanceTo(S.noor) < 24);
+    thaw();
+
+    await free();
+    SLStealth.settle();
+    S.walk(-6.5, 24, R.kill);
+    S.walk(1, 24, R.kill);
+    S.sim(3, R.kill);
+    const seen = new Set(R.programs());
+    out.hold = { left: S.left(), holding: S.holding(), quiet: SLStealth.quiet };
+    R.spawned.length = 0;
+    const from = G.game.run.time;
+    let held = 0;
+    for (; held < 80 && SLMissions.active; held += 1) S.sim(1, () => {
+      T.god();
+      R.most = Math.max(R.most, R.robots().filter((e) => e.alive || e.fallen).length);
+      for (const e of R.alive()) G.game.run.time - from > 0 && e.pos.distanceTo(player.pos) < 14 && e.damage(1e5, e.pos.clone(), R.V(0, 0, 1), "body");
+    });
+    out.held = held;
+    out.waves = R.spawned.map((e) => ({ ...e, side: e.x < HOUSE[0] ? "west" : "east" }));
+    out.most = R.most;
+    R.spawned.length = 0;
+    R.kill();
+    S.sim(2);
+    out.calm = R.spawned.length;
+    out.behind = Math.hypot(S.noor.x - player.pos.x, S.noor.z - player.pos.z);
+    S.quiet();
+    for (const e of [guard(INSIDE[0], 18.5), guard(INSIDE[0], 29.5)]) e.hp = 1e5;
+    S.put(INSIDE[0], INSIDE[1] - 1);
+    out.walls = S.loss(3);
+    thaw();
+    R.spawned.length = 0;
+    await R.frames(3);
+    out.late = R.programs().filter((key) => !seen.has(key)).length;
+    const { x, z } = G.level.extraction.pos;
+    S.walk(x + 3, z, null, () => !SLMissions.escortPending);
+    out.calm += R.spawned.length;
+    out.through = [...S.walls];
+    Object.assign(out, await R.toBoat());
+    return out;
+  });
+  assert.equal(r.start.text, "Free Noor");
+  assert.ok(r.start.quiet && Math.hypot(r.start.noor[0] + 29, r.start.noor[2] + 2) < 1.5, `the start: ${JSON.stringify(r.start)}`);
+  assert.match(r.freed, /generator house/);
+  assert.equal(r.lost.state, "dead", "a Rifleman cannot kill Noor on the first walk");
+  assert.match(r.lost.reason, /Noor was killed/);
+  assert.ok(r.inside < 0.4, `Noor stops ${r.inside.toFixed(1)} m from the place inside`);
+  assert.ok(!r.before.includes("mechanic") && !r.before.includes("foreman"), `before the hold: ${r.before}`);
+  assert.ok(r.armed, "no Rifleman was shooting at the generator house");
+  assert.deepEqual([r.sheltered, r.walls], [0, 0], "Riflemen shoot Noor through the walls");
+  assert.ok(r.hold.holding && r.hold.left <= 60 && r.hold.left > 45 && !r.hold.quiet, `the hold: ${JSON.stringify(r.hold)}`);
+  assert.ok(r.held >= 50 && r.held < 70, `the hold took ${r.held} s`);
+  for (const side of ["west", "east"]) assert.ok(r.waves.filter((e) => e.side === side && e.type !== "gull").length >= 3, `few machines come from the ${side}: ${JSON.stringify(r.waves)}`);
+  const roles = r.waves.filter((e) => e.type === "stevedore").map((e) => e.role);
+  assert.ok(roles.includes("rifleman") && roles.includes("mechanic") && !roles.includes("foreman"), `robots in the hold: ${roles}`);
+  assert.ok(r.most <= 8, `${r.most} Stevedores at once`);
+  assert.ok(r.behind < 3.5, `Noor stays ${r.behind.toFixed(1)} m behind after the hold`);
+  assert.equal(r.calm, 0, "machines arrive on the way to the boat");
+  assert.deepEqual(r.through, [], "Noor walks through a wall");
+  assert.equal(r.late, 0, "shaders compiled during Three Short");
+  assert.equal(r.state, "complete");
+  assert.match(r.unlocked, /^Unlocked: Op 16 .+ · HP-1/);
+}
+
+async function firstTwo(browser) {
+  const { page, errors } = await openGame(browser, { viewport, storage: saved(EARLIER) });
+  await page.evaluate(shelterHelpers);
+  await page.evaluate(robotHelpers);
+  await landfall(page);
+  await threeShort(page);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 module.exports = {
   name: "island-ops",
   async run(browser) {
     await menuAndLight(browser);
     await shelter(browser);
+    await firstTwo(browser);
     await playsThrough(browser);
     await whiteTintChangesNothing(browser);
-    return ["clearing 13 opens 14, and 14 to 16 give one gun each", "a freed person waits unharmed in a shelter during the hold, then follows in 60 calm seconds", "operations 14 to 17 can be played to the boat without a late shader", "a tint of 1 1 1 leaves the yard as it was, on Low and on Medium"];
+    return ["clearing 13 opens 14, and 14 to 16 give one gun each", "a freed person waits unharmed in a shelter during the hold, then follows in 60 calm seconds", "Landfall opens quietly behind three robots; Noor is safe from Riflemen in the generator house", "operations 14 to 17 can be played to the boat without a late shader", "a tint of 1 1 1 leaves the yard as it was, on Low and on Medium"];
   },
 };

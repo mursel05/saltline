@@ -46,8 +46,9 @@ const SLStealth = (() => {
 
   const op = () => SLOperations.current;
   const quiet = () => phase === "quiet";
-  const supports = (o) => o.id !== "walk" && !LOUD.has((SLOperations.tasksOf(o)[0] || {}).type);
-  const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => LOUD.has(t.type) || (t.type === "charges" && !t.arm) || t.type === "recon");
+  const isLoud = (t) => LOUD.has(t.type) && !t.quiet;
+  const supports = (o) => o.id !== "walk" && !isLoud(SLOperations.tasksOf(o)[0] || {});
+  const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => isLoud(t) || (t.type === "charges" && !t.arm) || t.type === "recon");
 
   function init(game) {
     n = game;
@@ -71,7 +72,7 @@ const SLStealth = (() => {
   function objectiveSpots(o) {
     const out = [];
     for (const t of SLOperations.tasksOf(o) || []) {
-      if (LOUD.has(t.type)) break;
+      if (isLoud(t)) break;
       if (t.type === "relays") for (const r of n.level.objectives || []) out.push([r.pos.x, r.pos.z]);
       for (const p of t.cans || t.targets || t.bombs || []) out.push([p[0], p[1]]);
       t.type === "hostage" && t.pos && out.push(t.pos);
@@ -298,7 +299,7 @@ const SLStealth = (() => {
 
   function update(dt) {
     if (!quiet()) return;
-    if (LOUD.has(SLMissions.taskType)) return settle();
+    if (SLMissions.current && isLoud(SLMissions.current.spec)) return settle();
     tickReports(dt);
     if (!quiet()) return;
     findBodies(dt);
