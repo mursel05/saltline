@@ -40,7 +40,7 @@ const SLStevedoreModel = (() => {
     blue: [0.12, 0.42, 1.5],
     white: [1.9, 1.9, 1.85],
     amber: [2, 0.8, 0.03],
-    charge: [0.8, 0.14, 0.002],
+    charge: [0.8, 0.06, 0.001],
     metal: [1, 1, 1],
     bright: [2.2, 2.2, 2.3],
   };

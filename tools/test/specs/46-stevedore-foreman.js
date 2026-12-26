@@ -570,7 +570,7 @@ async function looksHeavy({ page }, notes) {
   const [rest, hit, after, dead] = lit.map((rgb) => Math.max(...rgb));
   assert.ok(rest > 1.5 && hit > 2 * rest && after === rest && dead < 0.1, `strips glow ${[rest, hit, after, dead]}`);
   for (const [mood, [r, g, b]] of Object.entries(moods)) {
-    assert.ok(r > 2.5 * g && g > 8 * b, `${mood} strips are not orange: ${[r, g, b]}`);
+    assert.ok(r > 8 * g && g > 8 * b, `${mood} strips are not orange: ${[r, g, b]}`);
     mood !== "fight" && assert.ok(r < moods.fight[0], `${mood} strips are as bright as in a fight: ${r} against ${moods.fight[0]}`);
   }
   assert.ok(warned && warned[0] > 1.5 && warned[1] > 2 * warned[0] && warned[2] === warned[0], `hit during a warning: ${warned}`);
