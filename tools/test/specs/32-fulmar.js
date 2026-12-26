@@ -533,6 +533,21 @@ const budget = () => {
   return { tris: Math.round(tris), boxes: G.physics.boxes.length };
 };
 
+const besideTheStairs = () => {
+  const G = __G;
+  const V = G.THREE.Vector3;
+  const nav = G.physics.nav;
+  const jetty = new V(SLFulmar.SPOTS.jetty[0], 0, SLFulmar.SPOTS.jetty[1]);
+  const { blocked, w, minX, minZ, cell } = nav._grid();
+  const start = Math.floor((jetty.z - minZ) / cell) * w + Math.floor((jetty.x - minX) / cell);
+  const reached = new Set([start]);
+  for (const at of reached) for (const next of [at - 1, at + 1, at - w, at + w]) if (!blocked[next]) reached.add(next);
+  const open = blocked.reduce((sum, b) => sum + (b ? 0 : 1), 0);
+  const player = new V(25.8, 0, -19.8);
+  const path = nav.findPath(jetty, player);
+  return { open, cut: open - reached.size, short: path && path.length ? path[path.length - 1].distanceTo(player) : null };
+};
+
 async function keepsThePlayerAshore(browser) {
   const { page, errors } = await openGame(browser, { params: { walk: "island" }, viewport });
   await page.evaluate(() => {
@@ -575,6 +590,10 @@ async function keepsThePlayerAshore(browser) {
   assert.ok(Array.isArray(smoke), smoke);
   assert.ok(smoke.some((g) => g.drawn < -0.3 && g.drawn > -1.6), `no smoke grenade landed down the beach: ${JSON.stringify(smoke)}`);
   for (const g of smoke) assert.ok(Math.abs(g.y - Math.max(g.drawn, -1.6)) <= 0.1, `a smoke cloud starts off the sand: ${JSON.stringify(g)}`);
+  const stairs = await page.evaluate(besideTheStairs);
+  assert.ok(stairs.open > 16000, `only ${stairs.open} cells can be walked`);
+  assert.equal(stairs.cut, 0, "ground that no path reaches counts as walkable");
+  assert.ok(stairs.short !== null && stairs.short < 4, `enemies find no way to a player beside the broken stairs: ${JSON.stringify(stairs)}`);
   const { tris, boxes } = await page.evaluate(budget);
   assert.ok(tris <= MAX_TRIS, `the island is ${tris} triangles`);
   assert.ok(boxes <= YARD_BOXES, `the island has ${boxes} collision boxes`);

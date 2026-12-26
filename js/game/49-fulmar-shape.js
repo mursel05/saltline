@@ -154,6 +154,7 @@ const SLFulmar = (() => {
     landHeight: shoreHeight,
     isle: ISLE,
     pathLimit: 40000,
+    walkFrom: [START.x, START.z],
     surf: (x, z) => [x, SEA_Y, z],
   };
 
