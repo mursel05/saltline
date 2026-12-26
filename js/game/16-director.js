@@ -81,13 +81,17 @@ function pT(n) {
         (he.gull.cooldown = he.gull.cooldown.map((Ne) => Ne * _e)),
         (he.hound.cooldown = he.hound.cooldown.map((Ne) => Ne * _e)));
     }
+    he && SLStevedores.scale(he, f.enemies, he.hound.hp / f.enemies.hound.hp, he.hound.shotDamage / f.enemies.hound.shotDamage);
     xi.maxAlive += cs.extraAlive(Y);
-    let boss = Y % cs.bossEvery === 0 ? cs.bossKinds[(Y / cs.bossEvery - 1) % cs.bossKinds.length] : null,
+    let area = SLAreas.current,
+      kinds = cs.bossKinds[area],
+      boss = Y % cs.bossEvery === 0 ? kinds[(Y / cs.bossEvery - 1) % kinds.length] : null,
       V = boss ? Math.round(cs.count(Y) * cs.bossEscort) : cs.count(Y),
       ne = Math.round(V * cs.houndShare(Y)),
+      robots = area === "island" ? Math.round(V * cs.robotShare(Y)) : 0,
       ye = [];
     for (let ze = 0; ze < V; ze++) ye.push("gull");
-    for (let ze = 0; ze < ne; ze++) ye[Math.min(V - 1, 1 + Math.floor((ze * V) / Math.max(1, ne)))] = "hound";
+    for (let ze = 0; ze < ne; ze++) ye[Math.min(V - 1, 1 + Math.floor((ze * V) / Math.max(1, ne)))] = ze < robots ? "stevedore" : "hound";
     let Te = 0,
       Re = 0,
       Ue = cs.stagger(Y);
@@ -98,14 +102,31 @@ function pT(n) {
       (g.waveOn = !0),
       (g.waveHot = 30));
     let Ve = ((Math.atan2(Te, -Re) * 180) / Math.PI + 360) % 360;
-    boss && SLBosses.spawn(boss, cs.bossPos[SLAreas.current][boss], { hp: cs.bossHp(Y) });
-    (o.warn && o.warn(boss ? `Wave ${Y} \u2014 ${boss === "mastiff" ? "Mastiff" : "Albatross"}` : `Wave ${Y} \u2014 ${dT[Math.round(Ve / 45) % 8]}`, 3.6),
+    boss && SLBosses.spawn(boss, cs.bossPos[area][boss], { hp: cs.bossHp(Y), lastThrow: !1 });
+    (o.warn && o.warn(boss ? `Wave ${Y} \u2014 ${SLCampaign.bossName(boss)}` : `Wave ${Y} \u2014 ${dT[Math.round(Ve / 45) % 8]}`, 3.6),
       o.setObjective(SLAreas.get(SLAreas.current).hold),
       m(),
       n.events.emit("holdout:wave", { wave: Y, count: V, boss }));
   }
+  const standing = () => n.enemies.list.filter((Y) => Y.alive && Y.type === "stevedore").length;
+  function recall() {
+    for (let Y of n.enemies.list) {
+      if (!Y.alive || Y.type !== "gull" || Y.noSeeT < cs.strayAfter) continue;
+      let he = O("gull", { preferHidden: !1 });
+      (Y.pos.copy(he), Y.home.copy(he), Y.vel.set(0, 0, 0), Y.lastKnown.copy(i.pos));
+      ((Y.mode = "investigate"), (Y.modeT = cs.strayAfter), (Y.noSeeT = 0));
+    }
+  }
+  function lure(dt) {
+    let Y = SLBosses.list.find((he) => he.alive && he.kind === "heron");
+    if (!Y || g.queue.length || Math.hypot(i.pos.x - Y.pos.x, i.pos.z - Y.pos.z) <= cs.heronReach || n.enemies.list.filter((he) => he.alive && he.type === "gull").length >= cs.lureGulls)
+      return void (g.lureT = cs.lureEvery);
+    if ((g.lureT -= dt) > 0) return;
+    ((g.lureT = cs.lureEvery), g.queue.push({ type: "gull", pos: O("gull"), at: g.time }));
+  }
   function v() {
     ((g.waveOn = !1), (g.wavesCleared = g.wave), (g.breakT = cs.breather), (g.score += cs.waveBonus * g.wave));
+    for (let Y of n.enemies.list.slice()) Y.type === "stevedore" && SLStevedores.writeOff(Y);
     try {
       let Y = n.weapon.slots && n.weapon.slots[0];
       let he = (Y && Y.resupplyScale) || 1;
@@ -121,6 +142,7 @@ function pT(n) {
       n.events.emit("objective:done", { id: "wave", index: g.wave, total: g.wave }));
   }
   function y(Y) {
+    g.waveOn && SLAreas.current === "island" && (lure(Y), g.queue.length || recall());
     g.waveOn
       ? !g.queue.length && se() === 0 && v()
       : ((g.breakT -= Y),
@@ -134,7 +156,7 @@ function pT(n) {
   n.events.on("enemy:killed", (Y) => {
     !p() ||
       C.state !== "playing" ||
-      (g.kills++, (g.score += (cs.killScore[Y && Y.type] || 100) * (1 + 0.1 * (g.wave - 1))), m());
+      (g.kills++, (g.score += (cs.killScore[Y && Y.enemy && Y.enemy.role] || cs.killScore[Y && Y.type] || 100) * (1 + 0.1 * (g.wave - 1))), m());
   });
   function b() {
     let Y = 0;
@@ -177,6 +199,7 @@ function pT(n) {
       breakT: 0,
       score: 0,
       kills: 0,
+      lureT: 0,
       wavesCleared: 0,
     },
     E = 0,
@@ -311,13 +334,14 @@ function pT(n) {
       (g.breakT = cs.firstDelay),
       (g.score = 0),
       (g.kills = 0),
+      (g.lureT = cs.lureEvery),
       (g.wavesCleared = 0),
       h(C.difficulty),
       (g.relays = k().map((Y, he) => {
         let V = (/([a-z0-9])$/i.exec(String(Y.id || "")) || [0, String.fromCharCode(65 + he)])[1].toUpperCase();
         return (W(Y, "live"), { o: Y, id: Y.id || "relay_" + he, short: V, t: 0, cut: !1, cutting: !1 });
       })),
-      i.reset(n.level.playerStart),
+      i.reset((p() && n.level.holdoutStart) || n.level.playerStart),
       o.reset && o.reset(),
       (e.saturation = t * SLOperations.saturation(n, g.mode)),
       (e.flash = 0),
@@ -528,7 +552,7 @@ function pT(n) {
     let ne = null;
     try {
       let ye = SLVariants.assign(Y, V || {});
-      ne = n.enemies.spawn(Y, he, Y === "stevedore" ? SLStevedores.assignRole(ye) : ye);
+      ne = n.enemies.spawn(Y, he, Y === "stevedore" ? SLStevedores.assignRole(p() ? { ...ye, roles: cs.roles(g.wave) } : ye) : ye);
     } catch (ye) {
       console.error("[game] enemies.spawn threw", ye);
     }
@@ -576,7 +600,7 @@ function pT(n) {
     for (let V = 0; V < g.queue.length; V++) {
       let ne = g.queue[V];
       if (g.time < ne.at) continue;
-      if (he >= xi.maxAlive) {
+      if (he >= xi.maxAlive || (p() && ne.type === "stevedore" && standing() >= n.enemies.TUNE.poolStevedores)) {
         ne.at = g.time + 1;
         continue;
       }

@@ -12,11 +12,19 @@ var SLCampaign = (() => {
       name: "Yard",
       premise: "The yard never stops sending machines. Pick your guns and stay alive as long as you can.",
       card: "Saltline Terminal \u00B7 Berth 4 \u00B7 05:42",
+      threats: ["Gulls", "Hounds", "Mastiff", "Albatross"],
     },
     ship: {
       name: "Ship",
       premise: "The Kittiwake keeps calling machines from up the coast. Pick your guns and hold the deck as long as you can.",
       card: "MV Kittiwake \u00B7 Open sea \u00B7 05:42",
+      threats: ["Gulls", "Hounds", "Mastiff", "Albatross"],
+    },
+    island: {
+      name: "Island",
+      premise: "The hall keeps printing machines. Pick your guns and hold the island as long as you can.",
+      card: "Fulmar Island \u00B7 Open sea \u00B7 05:42",
+      threats: ["Gulls", "Hounds", "Stevedores", "Heron", "Albatross"],
     },
   };
   const BOSSES = { mastiff: ["Mastiff", "heavy walker"], albatross: ["Albatross", "gunship"], heron: ["Heron", "walking crane"] };
@@ -487,7 +495,7 @@ var SLCampaign = (() => {
     for (const b of els.areas) b.setAttribute("aria-pressed", String(b.dataset.area === st.holdoutArea));
     els.d.tasksK.textContent = "Rules";
     els.d.tasks.innerHTML = ["Every wave is bigger and tougher", `A boss leads every ${cs.bossEvery}th wave`, "Clearing a wave restores health and ammo"].map((t) => `<li>${esc(t)}</li>`).join("");
-    els.d.threats.innerHTML = ["Gulls", "Hounds", "Mastiff", "Albatross"].map((t) => `<li>${t}</li>`).join("");
+    els.d.threats.innerHTML = HOLDOUT[st.holdoutArea].threats.map((t) => `<li>${t}</li>`).join("");
     els.d.cond.innerHTML = "<li>No extraction</li>";
     els.d.best.textContent = best ? `Best score ${best.toLocaleString("en-US")}` : "No score yet";
     els.deployBtn.disabled = !1;
@@ -575,6 +583,7 @@ var SLCampaign = (() => {
     beginRun,
     operation,
     setNotice,
+    bossName: (kind) => BOSSES[kind][0],
     get holdoutArea() {
       return st.holdoutArea;
     },

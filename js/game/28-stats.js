@@ -84,7 +84,8 @@ const SLStats = (() => {
   }
 
   function holdoutInfo() {
-    return SLAreas.current === "ship" ? { op: "holdout-ship", opName: "Holdout \u00B7 Ship" } : { op: "holdout", opName: "Holdout" };
+    const area = { ship: "Ship", island: "Island" }[SLAreas.current];
+    return area ? { op: `holdout-${SLAreas.current}`, opName: `Holdout \u00B7 ${area}` } : { op: "holdout", opName: "Holdout" };
   }
 
   function begin({ mode = "mission", attempt = 1 } = {}) {
