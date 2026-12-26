@@ -44,6 +44,7 @@ const SLStevedores = (() => {
     stuck: 0.8,
     stride: 0.8,
     apart: 0.9,
+    push: 8,
     lean: 0.7,
     stepOut: 0.4,
     stepSpeed: 1.6,
@@ -497,14 +498,14 @@ const SLStevedores = (() => {
       if (other === e || !other.alive || other.type !== "stevedore") continue;
       const far = flat(e.pos, other.pos);
       if (far >= SPEC.apart) continue;
-      const by = ((SPEC.apart - far) * 4 * dt) / (far || 1);
+      const by = ((SPEC.apart - far) * SPEC.push * dt) / (far || 1);
       x += far ? (e.pos.x - other.pos.x) * by : (e.id % 2 ? 1 : -1) * dt;
       z += (e.pos.z - other.pos.z) * by;
     }
     const player = n.player;
     const near = player ? flat(e.pos, player.pos) : Infinity;
     if (near < SPEC.apart && near > 0) {
-      const by = ((SPEC.apart - near) * 4 * dt) / near;
+      const by = ((SPEC.apart - near) * SPEC.push * dt) / near;
       x += (e.pos.x - player.pos.x) * by;
       z += (e.pos.z - player.pos.z) * by;
     }

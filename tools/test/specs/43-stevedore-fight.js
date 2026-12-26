@@ -307,7 +307,7 @@ function installIsland() {
 }
 
 async function island(browser) {
-  const opened = await openGame(browser, { params: { walk: "island" }, viewport });
+  const opened = await openGame(browser, { params: { walk: "island", step: "1" }, viewport });
   await opened.page.evaluate(installIsland);
   await opened.page.evaluate(async () => {
     await S.walk();
@@ -733,10 +733,14 @@ function installFight() {
   S.engage = (e, seconds = 6) => S.run(seconds, () => e.mode === "engage");
 }
 
+let battlefield = null;
+
 async function fight(browser) {
-  const opened = await island(browser);
-  await opened.page.evaluate(installFight);
-  return opened;
+  if (!battlefield) {
+    battlefield = await island(browser);
+    await battlefield.page.evaluate(installFight);
+  }
+  return battlefield;
 }
 
 async function firesFromCoverInTurns(browser, notes) {
@@ -790,7 +794,6 @@ async function firesFromCoverInTurns(browser, notes) {
   assert.ok(hits.length >= 3 && hits.every((l) => l.amount === 5), `hits on the player: ${hits.map((l) => l.amount)}`);
   assert.deepEqual(errors, []);
   notes.push(`${delays.length} bursts in 60 s, each ${Math.min(...delays).toFixed(2)}-${Math.max(...delays).toFixed(2)} s after its warning, at most ${got.most} at once, ${hits.length} hits, behind cover ${Math.round(share * 100)}% of still moments, closest pair ${got.closest.toFixed(2)} m`);
-  await page.close();
 }
 
 async function oneFlanks(browser, notes) {
@@ -838,7 +841,6 @@ async function oneFlanks(browser, notes) {
   assert.ok(got.changes <= 4, `a lone one changed its point ${got.changes} times in 30 s`);
   assert.deepEqual(errors, []);
   notes.push(`after ${got.after.toFixed(1)} s without moving, one reaches a point ${Math.round(got.angle)} degrees off`);
-  await page.close();
 }
 
 async function losesArmsAndLegs(browser, notes) {
@@ -887,7 +889,6 @@ async function losesArmsAndLegs(browser, notes) {
   assert.deepEqual(got.limp.parts, ["leg"]);
   assert.deepEqual(errors, []);
   notes.push(`without a gun it punches for 12, ${(hit.t - warned.t).toFixed(2)} s after the warning; lame it runs at ${got.limp.most.toFixed(1)} instead of ${got.sound.most.toFixed(1)}`);
-  await page.close();
 }
 
 async function stopsForSmokeAndStun(browser, notes) {
@@ -923,11 +924,10 @@ async function stopsForSmokeAndStun(browser, notes) {
   assert.ok(got.again, "it never fires again");
   assert.deepEqual(errors, []);
   notes.push("smoke and a stun end the burst and give the turn back");
-  await page.close();
 }
 
 async function diesQuietlyOnlyUnaware(browser, notes) {
-  const { page, errors } = await openGame(browser, { viewport });
+  const { page, errors } = await openGame(browser, { params: { step: "1" }, viewport });
   await page.evaluate(installIsland);
   await page.evaluate(installFight);
   const got = await page.evaluate(async () => {
@@ -1055,7 +1055,6 @@ async function answersAPlayerOutOfReach(browser, notes) {
   assert.ok(got.tries.every((t) => t.n >= 2 && t.closest >= 0.98), `failing searches: ${JSON.stringify(got.tries)}`);
   assert.deepEqual(errors, []);
   notes.push(`on the headland: ${got.shots} shots in 30 s, ${got.calls} path searches, failing ones ${Math.min(...got.tries.map((t) => t.closest)).toFixed(2)} s apart or more`);
-  await page.close();
 }
 
 async function comesBackClean(browser) {
@@ -1087,7 +1086,6 @@ async function comesBackClean(browser) {
   for (const part of ["hips", "head", "foot", "gun"]) assert.ok(Math.abs(got.again[part] - got.fresh[part]) <= 0.03, `the ${part} is ${got.again[part]}, fresh it was ${got.fresh[part]}`);
   assert.deepEqual(got.flags, [false, false, false, 100]);
   assert.deepEqual(errors, []);
-  await page.close();
 }
 
 async function hasItsOwnSounds(browser) {
@@ -1100,7 +1098,6 @@ async function hasItsOwnSounds(browser) {
   );
   assert.deepEqual(got.filter(([, ok]) => !ok), []);
   assert.deepEqual(errors, []);
-  await page.close();
 }
 
 
@@ -1118,6 +1115,8 @@ module.exports = {
     await takesTurns(browser);
     await hidesAndHunts(browser, notes);
     for (const test of [firesFromCoverInTurns, oneFlanks, losesArmsAndLegs, stopsForSmokeAndStun, diesQuietlyOnlyUnaware, answersAPlayerOutOfReach, comesBackClean, hasItsOwnSounds]) await test(browser, notes);
+    await battlefield.page.close();
+    battlefield = null;
     await keepsOtherOperationsAsTheyWere(browser);
     notes.push("every operation and Holdout wave is as it was");
     return notes;
