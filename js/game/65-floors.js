@@ -32,6 +32,10 @@ const SLFloors = (() => {
         const i = leg(s);
         return Math.atan2(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
       },
+      steep(s) {
+        const i = leg(s);
+        return points[i].y !== points[i - 1].y;
+      },
       find(x, y, z) {
         if (!within(room, x, z)) return -1;
         let best = -1;

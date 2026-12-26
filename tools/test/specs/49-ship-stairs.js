@@ -236,6 +236,89 @@ function checkHounds(climb, crowd, seen) {
   assert.ok(seen.same !== null, "a Hound sees nobody on its own floor");
 }
 
+const escorts = () => {
+  const G = __G;
+  const { physics, player } = G;
+  const { V, nav, places } = N;
+  const solid = physics.boxes.filter((b) => !b.bulletOnly && !b.playerOnly);
+  const said = [];
+  const { message } = G.hud;
+  G.hud.message = (text, ...rest) => (said.push(text), message.call(G.hud, text, ...rest));
+  const faults = new Set();
+  const at = () => T.marker("hostage").pos;
+  const put = (p) => {
+    player.pos.copy(p);
+    player.hitPos && player.hitPos.copy(p);
+    player.vel.set(0, 0, 0);
+  };
+  const tick = () => {
+    G.enemies.clear();
+    G.game.run.queue.length = 0;
+    SLMissions.update(0.05);
+    const p = at();
+    for (const b of solid) if (b.max.y > p.y + 0.7 && b.min.y < p.y + 1.3 && p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z) faults.add(`in a wall ${N.round(p)}`);
+    if (Math.abs(physics.groundHeight(p.x, p.z, p.y + 0.6) - p.y) > 0.5) faults.add(`off the floor ${N.round(p)}`);
+  };
+  const arrive = (seconds) => {
+    for (let t = 0; t < seconds; t += 0.05) {
+      if (at().distanceTo(player.pos) < 3) return +t.toFixed(1);
+      tick();
+    }
+    return null;
+  };
+  const lead = (to) => {
+    const spot = V();
+    let last = player.pos.clone();
+    for (const p of nav.findPath(player.pos, to)) {
+      const along = p.stair && last.stair === p.stair;
+      const length = along ? Math.abs(p.s - last.s) : last.distanceTo(p);
+      for (let d = 0.2; d < length; d += 0.2) {
+        put(along ? p.stair.at(last.s + Math.sign(p.s - last.s) * d, spot) : spot.lerpVectors(last, p, d / length));
+        tick();
+      }
+      last = p;
+    }
+    put(to);
+  };
+  const result = (name, move, to, seconds) => {
+    faults.clear();
+    move(to);
+    const took = arrive(seconds);
+    return { name, took, faults: [...faults].slice(0, 4), at: N.round(at()) };
+  };
+  T.god();
+  SLMissions.reset([{ type: "hostage", pos: [-29.5, 6.15], rot: 0, name: "Edda", where: "hold" }]);
+  SLMissions.begin();
+  put(V(-28.7, 0, 6.15));
+  window.__hold = true;
+  T.tick(28);
+  window.__hold = false;
+  const ground = V(-14, 0, 11.5);
+  const walks = [
+    ["deck", places.deck],
+    ["bridge", places.bridge],
+    ["starboard wing", places.starboard],
+    ["quarter deck", ground],
+    ["port wing", places.port],
+    ["control room", places.control],
+  ].map(([name, to]) => result(name, lead, to, 25));
+  const jumps = [["bridge at once", places.bridge], ["down at once", places.control]].map(([name, to]) => result(name, put, to, 45));
+  said.length = 0;
+  const box = solid.find((b) => b.max.y > 2 && b.max.y < 3.2 && b.min.y < 0.3 && b.max.x - b.min.x > 2 && b.max.z - b.min.z > 2 && b.min.x > -18 && b.min.x < 0);
+  const top = V((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
+  put(top);
+  for (let i = 0; i < 200; i++) tick();
+  const climb = { said: said.filter((text) => /climb/.test(text)).length, y: at().y };
+  const after = result("after a container", put, ground, 45);
+  G.hud.message = message;
+  return { walks: [...walks, ...jumps, after], climb };
+};
+
+function checkEscorts({ walks, climb }) {
+  for (const r of walks) assert.ok(r.took !== null && !r.faults.length, `the hostage does not follow well: ${JSON.stringify(r)}`);
+  assert.deepEqual([climb.said, climb.y < 0.3], [1, true], `the hostage does not wait below a container: ${JSON.stringify(climb)}`);
+}
+
 module.exports = {
   name: "ship-stairs",
   async run(browser) {
@@ -248,8 +331,9 @@ module.exports = {
     checkFloors(await page.evaluate(floors));
     await page.evaluate(houndHelpers);
     checkHounds(await page.evaluate(climbs), await page.evaluate(crowds), await page.evaluate(quiet));
+    checkEscorts(await page.evaluate(escorts));
     assert.deepEqual(errors, []);
     await page.close();
-    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other"];
+    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other", "a hostage follows up and down both stairs"];
   },
 };

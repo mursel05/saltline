@@ -12,10 +12,12 @@ const SLWalker = (() => {
     freed: 1.2,
     gravity: 14,
     settle: 10,
+    stairs: { speed: 2.8, reached: 0.02, step: 0.6 },
   };
 
   function create(n, pos) {
     const body = pos.clone();
+    const ride = SLFloors.rider(body);
     const velocity = new n.THREE.Vector3();
     const from = pos.clone();
     const to = pos.clone();
@@ -33,6 +35,8 @@ const SLWalker = (() => {
     const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
     function clear(target) {
+      const { nav } = n.physics;
+      if (ride.stair || nav.floor(body) !== nav.floor(target) || nav.stairAt(body).stair || nav.stairAt(target).stair) return false;
       if (flat(body, target) > SPEC.direct) return n.physics.nav.clearLine(body, target);
       from.set(body.x, body.y + SPEC.knee, body.z);
       to.set(target.x, target.y + SPEC.knee, target.z);
@@ -47,6 +51,27 @@ const SLWalker = (() => {
       around = direct ? null : around || body.clone();
       way = direct ? [target] : n.physics.nav.findPath(body, target) || [];
       unreachable = !way.length;
+      stayOnStairs();
+    }
+
+    function stayOnStairs() {
+      if (!way.length) return;
+      const on = n.physics.nav.stairAt(body);
+      if (on.stair && on.stair === way[0].stair) ride.stair || ride.board(on.stair, on.s, 1);
+      else ride.leave();
+    }
+
+    function useStairs() {
+      if (!way.length) return;
+      const [stop, next] = way;
+      if (ride.stair) {
+        if (Math.abs(stop.s - ride.s) > SPEC.stairs.reached || !next) return;
+        way.shift();
+        if (next.stair !== ride.stair) ride.leave();
+      } else if (stop.stair && next?.stair === stop.stair && flat(stop, body) < SPEC.corner) {
+        way.shift();
+        ride.board(stop.stair, stop.s, Math.sign(next.s - stop.s) || 1);
+      }
     }
 
     function finishWay() {
@@ -59,6 +84,8 @@ const SLWalker = (() => {
       if (pos.x === body.x && pos.z === body.z) return;
       body.set(pos.x, n.physics.groundHeight(pos.x, pos.z, pos.y + 1.2), pos.z);
       goal = null;
+      ride.leave();
+      ride.leave();
     }
 
     function aim(target, dt) {
@@ -66,7 +93,12 @@ const SLWalker = (() => {
       wait -= dt;
       if (aside > 0) (aside -= dt) <= 0 && plan(target);
       else if (goal !== target || (!way.length && wait <= 0)) plan(target);
-      while (way.length > 1 && flat(way[0], body) < SPEC.corner) way.shift();
+      useStairs();
+      if (ride.stair) {
+        unreachable = !way.length || Math.abs(way[0].s - ride.s) < SPEC.stairs.reached;
+        return unreachable ? null : way[0];
+      }
+      while (way.length > 1 && !way[0].stair && flat(way[0], body) < SPEC.corner) way.shift();
       if (way.length === 1 && !aside) finishWay();
       return way[0] || null;
     }
@@ -94,10 +126,22 @@ const SLWalker = (() => {
     function slide(dt) {
       velocity.y = grounded ? 0 : velocity.y - SPEC.gravity * dt;
       grounded = n.physics.moveCapsule(body, velocity, dt, SPEC.radius, SPEC.height, grounded).onGround;
+      settle(dt);
+    }
+
+    function climb(stop, speed, dt) {
+      ride.dir = Math.sign(stop.s - ride.s) || ride.dir;
+      ride.move(stop.s, Math.min(speed, SPEC.stairs.speed) * dt, dt);
+      body.y = n.physics.groundHeight(body.x, body.z, body.y + SPEC.stairs.step);
+      settle(dt);
+    }
+
+    function settle(dt) {
       pos.set(body.x, pos.y + (body.y - pos.y) * Math.min(1, dt * SPEC.settle), body.z);
     }
 
     function step(point, speed, dt) {
+      if (ride.stair) return climb(point, speed, dt);
       const [x, z] = [body.x, body.z];
       const length = flat(point, body);
       const wanted = Math.min(length, speed * dt);
@@ -110,6 +154,7 @@ const SLWalker = (() => {
 
     function rest(dt) {
       follow();
+      if (ride.stair) return settle(dt);
       velocity.x = velocity.z = 0;
       slide(dt);
     }
@@ -119,6 +164,13 @@ const SLWalker = (() => {
       aim,
       step,
       rest,
+      yawTo: (point) => (ride.stair ? ride.yaw : Math.atan2(point.x - body.x, point.z - body.z)),
+      get riding() {
+        return !!ride.stair;
+      },
+      get steep() {
+        return !!ride.stair && ride.stair.steep(ride.s);
+      },
       get start() {
         return around || body;
       },

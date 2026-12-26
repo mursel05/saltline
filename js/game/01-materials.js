@@ -1859,6 +1859,7 @@ function v_(n) {
           return T >= 0 && w >= 0 && f(T, w);
         },
         floor: (pos) => levelOf(pos),
+        base: (pos) => floors.heightOf(levelOf(pos)),
         stairAt: (pos) => floors.stairAt(pos),
         get stairs() {
           return floors.stairs;
