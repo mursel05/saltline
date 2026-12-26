@@ -1161,6 +1161,64 @@ async function closes(page, notes) {
   notes.push("restart, death and quitting close the headland, during the flight and after it");
 }
 
+async function lowCover(page, notes) {
+  const r = await page.evaluate(() => {
+    const { physics, player, input } = __G;
+    const ring = () => F.named("heron-ring");
+    const hurt = (height, crouch) => {
+      const boss = F.fight();
+      F.stand(24, 20);
+      boss.wait.throw = 0;
+      F.until(() => ring().visible, 15);
+      const { x, z } = ring().position;
+      const wall = physics.addBox([x - 1.5, 0, z + 1], [x + 1.5, height, z + 1.4], { surface: "metal", noNav: true });
+      input.crouch = crouch;
+      F.forget();
+      F.until(() => {
+        F.stand(x, z + 2);
+        return !ring().visible;
+      }, 4);
+      input.crouch = false;
+      physics.removeBox(wall);
+      return F.hits.length;
+    };
+    const both = (height) => [hurt(height, false), hurt(height, true)];
+    const out = { low: both(0.8), waist: both(1.2), chest: both(1.6), health: player.alive };
+    __G.enemies.clear();
+    return out;
+  });
+  assert.deepEqual(r, { low: [1, 1], waist: [0, 0], chest: [0, 0], health: true }, "hits behind an object of 0.8, 1.2 and 1.6 m, standing and crouched");
+  notes.push("an object of 1.2 m or more between the player and a thrown container stops it, standing or crouched; one of 0.8 m does not");
+}
+
+async function crushes(page, notes) {
+  const r = await page.evaluate(() => {
+    const { enemies, level, player } = __G;
+    const { climb } = level;
+    const spot = climb.wreck.getWorldPosition(F.V());
+    const kinds = [["hound"], ["stevedore", "rifleman"], ["stevedore", "mechanic"], ["stevedore", "foreman"]];
+    const out = kinds.map(([type, role]) => {
+      climb.set(false);
+      const boss = F.fight({ lastThrow: true });
+      F.open();
+      F.stand(24, 20);
+      const enemy = enemies.spawn(type, F.V(20, 0, 20), { role, state: "alert", target: player.pos });
+      boss.damage(1e5, boss.hitParts()[0].center.clone(), F.V(0, 0, 1), "core");
+      F.until(() => {
+        player.health = player.maxHealth;
+        enemy.pos.set(spot.x, 0, spot.z);
+        return climb.object.visible;
+      }, 20);
+      return [role || type, climb.object.visible, enemy.alive, !!enemy.fallen];
+    });
+    climb.set(false);
+    enemies.clear();
+    return out;
+  });
+  assert.deepEqual(r, ["hound", "rifleman", "mechanic", "foreman"].map((name) => [name, true, false, false]), "who the last container leaves alive or repairable");
+  notes.push("the last container crushes Hounds and every kind of Stevedore for good");
+}
+
 module.exports = {
   name: "heron-fight",
   async run(browser) {
@@ -1174,7 +1232,7 @@ module.exports = {
     });
     await page.evaluate(parts.helpers);
     await page.evaluate(helpers);
-    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, distance, interrupted, stuckThings, thrown, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, leaves, closes]) await part(page, notes);
+    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, distance, interrupted, stuckThings, thrown, lowCover, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, crushes, leaves, closes]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;
