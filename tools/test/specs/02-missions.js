@@ -119,7 +119,6 @@ function step() {
     return "paint";
   }
   if (t === "payload") {
-    __G.enemies.clear();
     const mu = T.marker("mule");
     if (!mu) return T.tick(20), "emp";
     T.place(mu.pos.x + 1.5, mu.pos.y, mu.pos.z + 1.5);

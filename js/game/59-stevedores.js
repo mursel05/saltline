@@ -124,6 +124,7 @@ const SLStevedores = (() => {
 
   let n = null;
   let spawned = 0;
+  const awaited = new Set();
   let squad = null;
   let squadLevel = null;
   let flanker = null;
@@ -148,6 +149,12 @@ const SLStevedores = (() => {
   const inPlay = (role) => n.enemies.list.some((e) => e.alive && e.type === "stevedore" && e.role === role);
   const mayReturn = (e, id) => e.id === id && !!e.fallen && inPlay("mechanic");
   const holds = (role) => n.enemies.list.some((e) => e.type === "stevedore" && e.role === role && (e.alive || mayReturn(e, e.id)));
+
+  function full() {
+    if (!awaited.size) return false;
+    const taken = n.enemies.list.filter((e) => e.type === "stevedore" && (e.alive || mayReturn(e, e.id))).length;
+    return taken >= SPEC.most - awaited.size;
+  }
 
   function writeOff(e, id = e.id) {
     e.id === id && e.fallen && e._writeOff();
@@ -1386,9 +1393,12 @@ const SLStevedores = (() => {
     roster,
     assignRole,
     mayReturn,
+    awaited,
+    full,
     writeOff,
     reset() {
       spawned = 0;
+      awaited.clear();
       squad = flanker = stillSince = null;
       searchedAt = -1;
       while (searchers.length) leaveQueue();

@@ -240,7 +240,7 @@ var SLMissionTypes = (() => {
       text: () => (total === 1 ? `Hunt the ${name.toLowerCase()}` : `${goal} (${killed}/${total})`),
       start() {
         spawnPending();
-        api().radio(spec.radio || `Three ${name.toLowerCase()}s are running the packs. Their positions ping every few seconds. Put them down.`, 4.6);
+        api().radio(spec.radio ?? `Three ${name.toLowerCase()}s are running the packs. Their positions ping every few seconds. Put them down.`, 4.6);
       },
       update(dt) {
         if (pending.length && (retryT -= dt) <= 0) {
@@ -264,7 +264,7 @@ var SLMissionTypes = (() => {
             api().objectiveDone("hunt", killed, total);
             if (killed < total) {
               api().wave(killed - 1);
-              api().radio(SLStealth.quiet ? `${name} down, and the pack has not noticed.` : killed === 1 ? spec.firstLine || `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
+              api().radio(SLStealth.quiet ? spec.quietLine || `${name} down, and the pack has not noticed.` : killed === 1 ? spec.firstLine || `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
             } else api().radio(spec.allLine || `Last ${name.toLowerCase()} is scrap. The packs have gone deaf.`, 3.4);
             continue;
           }
@@ -470,8 +470,9 @@ var SLMissionTypes = (() => {
     }
     function print(s, target) {
       const [x, z] = spec.blockPaths ? besideDock(s) : s.door;
-      if (kind !== "stevedore" || spec.blockPaths) return spawnAt(kind, x, z, { state: "alert", target });
-      const e = spawnAt(kind, s.pos.x, s.pos.z, { state: "alert", target, yaw: s.rot });
+      const how = { state: "alert", target, ...(kind === "stevedore" && { role: "rifleman" }) };
+      if (kind !== "stevedore" || spec.blockPaths) return spawnAt(kind, x, z, how);
+      const e = spawnAt(kind, s.pos.x, s.pos.z, { ...how, yaw: s.rot });
       return e && Object.assign(e, { path: [V3(x, e.pos.y, z)], wp: 0, planT: STEP_OUT });
     }
     const counts = (t) => live(t) || SLStevedores.mayReturn(t.e, t.id);
@@ -989,6 +990,7 @@ var SLMissionTypes = (() => {
     const waves = spec.waveAt || [0.22, 0.48, 0.74];
     const st = { s: 0, hp: HP, state: "waiting", wi: 0, dmgT: 0.5, repairCd: 0, bar: null, arrivedT: -1, flash: null, said: {} };
     const guards = (spec.guards || []).map((g) => ({ ...g, near: g.near || 14, came: !1 }));
+    for (const g of guards) SLStevedores.awaited.add(g);
     const pct = () => Math.min(100, Math.round((st.s / L) * 100));
     function at(s, out) {
       let i = 1;
@@ -1009,7 +1011,8 @@ var SLMissionTypes = (() => {
         const [x, z] = g.pos;
         const [dx, dz] = [pos.x - x, pos.z - z];
         if (g.came || Math.hypot(dx, dz) > g.near) continue;
-        g.came = !!spawnAt(g.type, x, z, { role: g.role, state: "alert", target: pos, yaw: Math.atan2(dx, dz) });
+        g.came = !!spawnAt(g.type, x, z, { role: g.role, state: "alert", target: pos, yaw: Math.atan2(dx, dz), awaited: true });
+        g.came && SLStevedores.awaited.delete(g);
       }
     }
     function repair() {
@@ -1116,6 +1119,7 @@ var SLMissionTypes = (() => {
       },
       isDone: () => st.arrivedT > 1.4,
       dispose() {
+        for (const g of guards) SLStevedores.awaited.delete(g);
         st.bar && (st.bar.remove(), (st.bar = null));
         st.flash && (k.root.remove(st.flash), (st.flash = null));
       },

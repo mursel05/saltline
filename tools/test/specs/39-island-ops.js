@@ -877,16 +877,24 @@ async function provingGround(page) {
       gulls();
       out.snipers.push(snipers());
     }
-    T.god();
-    SLStealth.settle();
-    R.record();
-    const last = R.alive().find((e) => e.elite);
     const said = [];
     const { radio } = G.hud;
     G.hud.radio = function (text, ...rest) {
       said.push(text);
       return radio.call(this, text, ...rest);
     };
+    await T.start("proving-ground", { quiet: true });
+    const first = R.alive().find((e) => e.elite);
+    first.damage(1e5, first.pos.clone(), R.V(0, 0, 1), "head");
+    T.sim(1);
+    out.quiet = [SLStealth.quiet, ...said];
+    said.length = 0;
+    await T.start("proving-ground", { quiet: true });
+    T.place(-32, 0, -9);
+    T.god();
+    SLStealth.settle();
+    R.record();
+    const last = R.alive().find((e) => e.elite);
     for (let i = 0; i < 60 && SLMissions.active; i++) {
       R.sim(1, T.god);
       out.most = Math.max(out.most || 0, snipers());
@@ -916,6 +924,8 @@ async function provingGround(page) {
   assert.ok(r.kinds.includes("rifleman") && !r.kinds.includes("foreman"), `who comes: ${r.kinds}`);
   assert.ok(r.robots <= 8, `${r.robots} Stevedores`);
   assert.ok(r.said.includes("One prototype down. The other one is still on the range."), `radio: ${r.said.join(" | ")}`);
+  assert.ok(r.quiet[0] && r.quiet.includes("One prototype down, and nobody heard it. The other one is still on the range."), `quiet radio: ${r.quiet.join(" | ")}`);
+  assert.doesNotMatch([...r.quiet, ...r.said].join(" "), /pack/, "there is no pack on the range");
   assert.equal(r.late, 0, "shaders compiled during Proving Ground");
   assert.equal(r.state, "complete");
   assert.match(r.unlocked, /^Unlocked: Op 17 .+ · AC-2/);
@@ -954,6 +964,29 @@ async function assemblyLine(page) {
     G.events.emit("explosion", { pos: SLMissions.current.mule.pos.clone(), size: 1 });
     R.sim(1);
     out.lost = { state: G.game.state, reason: R.reason() };
+
+    await start();
+    T.place(15, 0, 4.5);
+    out.prints = [];
+    for (let i = 0; i < 6; i++) {
+      R.sim(10, T.god);
+      for (const s of SLMissions.current.sites) for (const { e } of s.out) out.prints.push(e.role);
+      R.kill();
+      R.sim(0.2);
+    }
+    wreck();
+    const crowd = () => {
+      for (let i = 0; i < 12; i++) G.enemies.spawn("stevedore", R.V(-30 + i, 0, 14), SLStevedores.assignRole({ state: "alert" }));
+      return R.alive().filter((e) => e.type === "stevedore").map((e) => e.role);
+    };
+    G.enemies.clear();
+    out.crowd = crowd().length;
+    const { mule } = SLMissions.current;
+    mule.pos.set(-12, 0, -2.2);
+    T.sim(2);
+    out.nearGuard = Math.hypot(mule.pos.x - 1.2, mule.pos.z + 1);
+    const packed = crowd();
+    out.packed = [packed.length, packed.filter((role) => role === "foreman").length];
 
     await start();
     const seen = new Set(R.programs());
@@ -1020,6 +1053,10 @@ async function assemblyLine(page) {
   assert.equal(r.second, "payload");
   assert.equal(r.lost.state, "dead", "a destroyed Mule does not end the operation");
   assert.match(r.lost.reason, /Mule/);
+  assert.ok(r.prints.length >= 8 && r.prints.every((role) => role === "rifleman"), `the docks printed ${r.prints}`);
+  assert.equal(r.crowd, 7, "robots while the guard is still to come");
+  assert.ok(r.nearGuard <= 16, `the Mule is ${r.nearGuard} m from the guard`);
+  assert.deepEqual(r.packed, [8, 1], "robots and Foremen once the Mule has met the guard");
   assert.equal(r.text, "Destroy the assembly docks (0/2)");
   assert.ok(r.docks.length === 2 && r.inHall && r.docks.every(([, , free]) => free), `the docks: ${JSON.stringify(r.docks)}`);
   assert.ok(r.printed.every((n) => n > 0 && n <= 2), `the docks printed ${r.printed}`);

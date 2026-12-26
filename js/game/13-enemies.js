@@ -2270,7 +2270,7 @@ async function W5(n) {
       },
       spawn(k, C, A = {}) {
         let F = pools[k];
-        if (!F) return null;
+        if (!F || (k === "stevedore" && !A.awaited && SLStevedores.full())) return null;
         let H = null;
         for (let N of F)
           if (!N.active) {
