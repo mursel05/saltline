@@ -631,9 +631,8 @@ const climbRoute = () => {
   const { CONTAINER, STAIR, SPOTS, onHeadland } = SLFulmar;
   const { low, along, length } = CONTAINER;
   const at = (d, side = 0) => [low[0] + along[0] * d - along[1] * side, low[1] + along[1] * d + along[0] * side];
-  const before = new Set(G.physics.boxes);
   G.level.climb.set(true);
-  const cells = G.physics.boxes.filter((b) => !before.has(b));
+  const cells = G.level.climb.boxes;
   const alongOf = (b) => ((b.min.x + b.max.x) / 2 - low[0]) * along[0] + ((b.min.z + b.max.z) / 2 - low[1]) * along[1];
   const firstStep = {
     minX: STAIR.foot - STAIR.step,
@@ -1006,6 +1005,7 @@ async function ignoresAnUnknownPlace(browser) {
 }
 
 module.exports = {
+  climbRoute,
   name: "fulmar",
   async run(browser) {
     await walksTheIsland(browser);

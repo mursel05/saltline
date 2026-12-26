@@ -739,6 +739,7 @@ function pT(n) {
   }
   function ve() {
     (clearField(),
+      n.level.climb?.set(!1),
       SLIsland.begin(),
       r.setGameplay && r.setGameplay(!1),
       r.exitLock(),

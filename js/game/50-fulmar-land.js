@@ -413,10 +413,19 @@ const SLFulmarLand = (() => {
       if (on === object.visible) return;
       object.visible = on;
       if (on) boxes = collide();
-      else boxes.forEach((box) => t.G.physics.removeBox(box));
+      else {
+        boxes.forEach((box) => t.G.physics.removeBox(box));
+        boxes = [];
+      }
       t.G.events.emit("shadows:stale");
     };
-    return { object, set };
+    const over = (x, z, margin = 0) => {
+      const { low, along, length, width } = CONTAINER;
+      const [dx, dz] = [x - low[0], z - low[1]];
+      const run = dx * along[0] + dz * along[1];
+      return run >= -margin && run <= length + margin && Math.abs(dz * along[0] - dx * along[1]) <= width / 2 + margin;
+    };
+    return { object, wreck, over, set, get boxes() { return boxes; } };
   }
 
   function build(t) {

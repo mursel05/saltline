@@ -13,6 +13,7 @@ const SLHeron = (() => {
     cover: 1.2,
     hit: { joint: [1.05, 0.95], shell: 1.5, core: 0.95 },
     wreck: 4,
+    last: { ring: 1.6, flight: 1.2, clear: 4, tell: 3, rise: 6, lift: 12, beside: 0.5, text: "Control: it has one throw left, and you are standing where it lands. Get away from the cliff." },
   };
   const STACK = [43, 1.5];
   const HIP_Z = 1.9;
@@ -106,6 +107,7 @@ const SLHeron = (() => {
     let smoke = 0;
     let wreck = 0;
     let bangs = 0;
+    let last = null;
 
     const limit = () => SPEC.sweep.reach - stumps.length * SPEC.reach.perJoint;
     const flat = (x, z) => Math.hypot(x - b.pos.x, z - b.pos.z);
@@ -403,11 +405,11 @@ const SLHeron = (() => {
     }
 
     function showBar() {
-      const label = core.open ? "SHOOT THE CORE" : b.state === "sink" ? "IT OPENS" : "SHOOT THE RED JOINTS";
+      const label = last ? "ONE LAST THROW" : core.open ? "SHOOT THE CORE" : b.state === "sink" ? "IT OPENS" : "SHOOT THE RED JOINTS";
       kit.showBar(`${b.title} · ${label}`, b.hp / b.maxHp, false);
     }
 
-    const steps = { idle, back, sweep, grab, carry, throw: throwing, sink: sinking, rest: (dt) => (reachFor(arm.turn, IDLE.reach, IDLE.lift, dt, 0, 6), b.stateT > 0.6 && enter("idle")) };
+    const steps = { idle, back, sweep, grab, carry, throw: throwing, sink: sinking, last: lastThrow, rest: (dt) => (reachFor(arm.turn, IDLE.reach, IDLE.lift, dt, 0, 6), b.stateT > 0.6 && enter("idle")) };
 
     function fight(dt) {
       b.t += dt;
@@ -424,7 +426,7 @@ const SLHeron = (() => {
       swinging && touch();
       if (!b.alive) return;
       fly(dt);
-      call(dt);
+      last || call(dt);
       smokeFrom(dt);
       showBar();
     }
@@ -446,6 +448,104 @@ const SLHeron = (() => {
       }
       if (wreck > SPEC.wreck) b._deactivate();
     }
+
+    function startLast() {
+      const { climb } = n.level;
+      const thrown = climb.wreck.clone();
+      thrown.name = "heron-thrown";
+      thrown.position.set(0, -CENTRE, 0);
+      thrown.rotation.set(0, 0, 0);
+      cancelFlight();
+      coming = 0;
+      parts.length = 0;
+      model.container.children[0].visible = false;
+      model.container.add(thrown);
+      last = { climb, thrown, ring: 0, flight: 0, near: 0, told: false, flying: false, from: V(), turnFrom: new ut.Quaternion(), turnTo: climb.wreck.quaternion.clone(), to: climb.wreck.position.clone() };
+      pose.held = true;
+      ring.position.set(last.to.x, physics.groundHeight(last.to.x, last.to.z, 1) + 0.06, last.to.z);
+      ring.visible = true;
+      kit.play("container_bang", hookAt, 0.9, 1.1);
+      kit.play("telegraph", ring.position, 1.2, 0.7);
+      enter("last");
+    }
+
+    function waitForRoom(dt) {
+      const p = n.player;
+      const near = Math.hypot(p.pos.x - last.to.x, p.pos.z - last.to.z) < SPEC.last.clear;
+      last.near = near ? last.near + dt : 0;
+      if (near && !last.told && last.near >= SPEC.last.tell) {
+        last.told = true;
+        n.hud && n.hud.radio && n.hud.radio(SPEC.last.text, 4);
+      }
+      return near || !p.alive;
+    }
+
+    function letGo() {
+      const { thrown } = last;
+      last.flying = true;
+      thrown.getWorldPosition(last.from);
+      thrown.getWorldQuaternion(last.turnFrom);
+      cargo.visible = false;
+      flying.add(thrown);
+      flying.position.set(0, 0, 0);
+      flying.rotation.set(0, 0, 0);
+      flying.visible = true;
+      pose.held = false;
+      moveThrown(0);
+      kit.play("whiz", hookAt, 1.5, 0.4);
+    }
+
+    function moveThrown(k) {
+      const { thrown, from, to, turnFrom, turnTo } = last;
+      thrown.position.lerpVectors(from, to, k);
+      thrown.position.y += Math.sin(k * Math.PI) * SPEC.last.rise;
+      thrown.quaternion.slerpQuaternions(turnFrom, turnTo, k * k);
+    }
+
+    function clearUnder() {
+      const { climb } = last;
+      const top = SLFulmar.CONTAINER.highTop;
+      for (const e of [...n.enemies.list]) if (e.alive && !e.isBoss && e.pos.y < top && climb.over(e.pos.x, e.pos.z, SPEC.last.beside)) e.damage(1e5, e.pos.clone(), V(0, -1, 0), "body");
+      const p = n.player;
+      if (p.pos.y >= top || !climb.over(p.pos.x, p.pos.z, SPEC.last.beside)) return;
+      const free = physics.nav.nearest(p.pos.x, p.pos.z);
+      if (!free) return;
+      p.pos.set(free.x, physics.groundHeight(free.x, free.z, 1), free.z);
+      p.vel.set(0, 0, 0);
+    }
+
+    function lastImpact() {
+      const { climb } = last;
+      climb.set(true);
+      clearUnder();
+      const [x, z] = SLFulmar.CONTAINER.low;
+      for (const side of [-1.6, 0, 1.6]) {
+        spot.set(x + side * 0.67, 0.4, z - side * 0.74);
+        fx.dust(spot, null, 4);
+        fx.smoke(spot, { size: 3, life: 2.2, color: 0x8f877b, rise: 0.6, count: 6 });
+      }
+      fx.debris(spot, { count: 30, color: 0x55514a, size: 0.3, speed: 10, spread: 3 });
+      kit.play("container_bang", spot, 2, 0.5);
+      kit.play("explosion", spot, 0.8);
+      n.player.addShake(Math.max(0.3, 1.1 - spot.distanceTo(n.player.pos) / 40));
+      die();
+    }
+
+    function lastThrow(dt) {
+      reachFor(yawTo(last.to.x, last.to.z), last.flying ? limit() : SLHeronModel.REACH.held, SPEC.last.lift, dt, 3.6, last.flying ? 14 : 6);
+      if (last.flying) {
+        last.flight += dt;
+        moveThrown(Math.min(1, last.flight / SPEC.last.flight));
+        if (last.flight >= SPEC.last.flight - 1e-6) lastImpact();
+        return;
+      }
+      glow.opacity = 0.45 + 0.55 * Math.abs(Math.sin(b.t * 9));
+      if (waitForRoom(dt)) return;
+      last.ring += dt;
+      if (last.ring >= SPEC.last.ring - 1e-6) letGo();
+    }
+
+    const canOpenTheWay = () => spec.lastThrow !== false && !!n.level.climb && !n.level.climb.object.visible;
 
     function die() {
       cancelFlight();
@@ -471,7 +571,7 @@ const SLHeron = (() => {
     }
 
     function damage(amount, point, dir, name) {
-      if (!b.alive) return false;
+      if (!b.alive || last) return false;
       const part = parts.find((p) => p.part === name) || parts[0];
       if (!part.open) return false;
       if (part === core) b.hp = Math.max(0, b.hp - amount);
@@ -483,6 +583,10 @@ const SLHeron = (() => {
       n.events.emit("enemy:hit", { enemy: b, point, part: "body" });
       if (part !== core && part.hp <= 0) loseJoint(part);
       if (b.hp > 0) return false;
+      if (canOpenTheWay()) {
+        startLast();
+        return false;
+      }
       die();
       return true;
     }
@@ -506,6 +610,7 @@ const SLHeron = (() => {
       _update: (dt) => b.active && (b.alive ? fight(dt) : fallApart(dt)),
       _deactivate() {
         b.active = b.alive = false;
+        last && last.thrown.removeFromParent();
         kit.remove(b.group, ring, flying);
         ring.geometry.dispose();
         glow.dispose();
