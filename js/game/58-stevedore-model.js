@@ -40,7 +40,7 @@ const SLStevedoreModel = (() => {
     blue: [0.12, 0.42, 1.5],
     white: [1.9, 1.9, 1.85],
     amber: [2, 0.8, 0.03],
-    charge: [1.7, 0.3, 0.004],
+    charge: [0.8, 0.14, 0.002],
     metal: [1, 1, 1],
     bright: [2.2, 2.2, 2.3],
   };
@@ -522,21 +522,9 @@ const SLStevedoreModel = (() => {
     };
   }
 
-  function facePaint(mats) {
-    const paint = mats.emissive(0xffffff, 1).clone();
-    const glow = { value: 1 };
-    paint.vertexColors = true;
-    paint.userData.glow = glow;
-    paint.onBeforeCompile = (shader) => {
-      shader.uniforms.slGlow = glow;
-      shader.fragmentShader = `uniform float slGlow;\n${shader.fragmentShader.replace("#include <color_fragment>", "if (vColor.r > 1.5) diffuseColor.rgb = vColor.rgb * slGlow;\nelse diffuseColor.rgb *= vColor.rgb;")}`;
-    };
-    paint.customProgramCacheKey = () => "sl-stevedore-face";
-    return paint;
-  }
-
   function build(mats, { ground = (x, z, top) => __G.physics.groundHeight(x, z, top) } = {}) {
-    const paint = facePaint(mats);
+    const paint = mats.emissive(0xffffff, 1).clone();
+    paint.vertexColors = true;
     const materials = {
       body: mats.get("armor_white", { triplanar: true, vertexColors: true }),
       cloth: mats.get("glove_fabric", { triplanar: true, vertexColors: true }),
@@ -816,7 +804,6 @@ const SLStevedoreModel = (() => {
       bones.gun.scale.setScalar(1);
       group.updateMatrixWorld(true);
       face.set("patrol");
-      face.glow(1);
     }
 
     const face = {
@@ -824,9 +811,6 @@ const SLStevedoreModel = (() => {
       set(mood) {
         const [color, power] = MOODS[mood];
         paint.color.setHex(color).multiplyScalar(power);
-      },
-      glow(strength) {
-        paint.userData.glow.value = strength;
       },
     };
 

@@ -386,7 +386,7 @@ async function countElimKills() {
   out.again = read();
   seen.clear();
   S.hit(b);
-  S.run(12, () => (awake(), m.es === "repair"));
+  out.knelt = S.run(12, () => (awake(), m.es === "repair"));
   watch(2);
   out.during = [[...seen], SLMissions.current.isDone(), !!b.fallen];
   S.hit(m);
@@ -406,6 +406,7 @@ async function countsInElim(browser, notes) {
   assert.equal(got.repaired, true, `not repaired in time: ${said}`);
   assert.deepEqual(got.steady, ["0/2 2"], `the counter or the markers flickered: ${said}`);
   assert.deepEqual(got.again, ["1/2", 1], said);
+  assert.equal(got.knelt, true, `the Mechanic never knelt: ${said}`);
   assert.deepEqual(got.during, [["1/2 1"], false, true], said);
   assert.deepEqual(got.noMechanic, [["done", 0], null, true], said);
   assert.deepEqual(errors, []);

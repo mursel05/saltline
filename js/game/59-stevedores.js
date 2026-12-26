@@ -21,7 +21,7 @@ const SLStevedores = (() => {
     foreman: {
       hp: 320,
       shotDamage: 4,
-      burst: 14,
+      burst: 12,
       burstGap: 0.09,
       telegraph: 0.7,
       cooldown: [2.2, 3.2],
@@ -107,11 +107,12 @@ const SLStevedores = (() => {
     gain: 3,
     rethink: 1,
     nearAim: 2,
+    behind: Math.PI / 2,
+    proud: 0.05,
     aimGain: 20,
     facing: 0.5,
     clankEvery: 0.1,
     jolt: 0.18,
-    stripFlare: 2.8,
   };
   const REST = { speed: 0, turn: 0, aim: null, crouch: 0, lean: 0, down: 0, armOff: false, legOff: false, act: null };
 
@@ -437,6 +438,7 @@ const SLStevedores = (() => {
     if (gunsUp() >= SPEC.guns || !e.ctx.requestToken(e)) return;
     e.es = "warn";
     e.esT = e.numbers.telegraph;
+    markAim(e);
     e.beat = -1;
     warnGlare(e);
     n.events.emit("enemy:telegraph", { enemy: e, type: e.type, time: e.numbers.telegraph, pos: e.pos });
@@ -484,6 +486,12 @@ const SLStevedores = (() => {
     leavePost(e);
   }
 
+  function markAim(e) {
+    const at = n.player.hitPos || n.player.pos;
+    e.mark.height = n.player.pos.y + SPEC.chest;
+    e.mark.far = Math.max(SPEC.nearAim, flat(at, e.pos));
+  }
+
   const bearing = (e) => Math.abs(wrap(Math.atan2(target.pos.x - e.pos.x, target.pos.z - e.pos.z) - e.yaw));
   const offAim = (e) => !!e.numbers.arc && bearing(e) > e.numbers.arc;
 
@@ -497,6 +505,7 @@ const SLStevedores = (() => {
     e.aiming = true;
     const committed = !!e.numbers.sprayTurn;
     if (n.player.alive === false || (!committed && (!e.los || offAim(e) || SLThrow.blocks(e.sensor, target.eye)))) return standDown(e);
+    if (committed && bearing(e) < SPEC.behind && clearShot(e)) markAim(e);
     e.esT -= dt;
     if (e.es === "warn") {
       if (e.esT > 0) return warnGlare(e);
@@ -529,26 +538,35 @@ const SLStevedores = (() => {
     const at = player.hitPos || player.pos;
     const { muzzle, dir, end, numbers } = e;
     e.body.muzzle.getWorldPosition(muzzle);
-    end.set(at.x, player.pos.y + SPEC.chest, at.z);
-    if (numbers.sprayTurn) {
-      const ahead = Math.max(SPEC.nearAim, flat(at, e.pos));
-      end.x = e.pos.x + Math.sin(e.yaw) * ahead;
-      end.z = e.pos.z + Math.cos(e.yaw) * ahead;
-    }
+    if (numbers.sprayTurn) end.set(e.pos.x + Math.sin(e.yaw) * e.mark.far, e.mark.height, e.pos.z + Math.cos(e.yaw) * e.mark.far);
+    else end.set(at.x, player.pos.y + SPEC.chest, at.z);
     dir.copy(end).sub(muzzle).normalize();
     const spread = (numbers.spreadFar + (numbers.spreadNear - numbers.spreadFar) * e.exposure) * (1 + e.ctx.playerSpeed * 0.3);
     dir.x += (e.rng() - 0.5) * 2 * spread;
     dir.y += (e.rng() - 0.5) * 2 * spread;
     dir.z += (e.rng() - 0.5) * 2 * spread;
     dir.normalize();
-    const wall = n.physics.raycast(muzzle, dir, 200);
-    const reach = muzzle.distanceTo(end);
-    const hit = n.combat.enemyShot(muzzle, dir, { damage: numbers.shotDamage, range: 200, src: "stevedore" });
-    end.copy(muzzle).addScaledVector(dir, hit ? reach : wall ? wall.dist : 90);
-    n.fx.tracer(muzzle, end, { color: 16760944, speed: 260, width: 0.035 });
+    const barrier = buried(e);
+    if (barrier) {
+      muzzle.copy(barrier.point).addScaledVector(barrier.normal, SPEC.proud);
+      n.events.emit("impact", { point: barrier.point, normal: barrier.normal, dist: barrier.dist, surface: barrier.surface, enemy: null, dir, from: "enemy", box: barrier.box });
+    } else {
+      const wall = n.physics.raycast(muzzle, dir, 200);
+      const reach = muzzle.distanceTo(end);
+      const hit = n.combat.enemyShot(muzzle, dir, { damage: numbers.shotDamage, range: 200, src: "stevedore" });
+      end.copy(muzzle).addScaledVector(dir, hit ? reach : wall ? wall.dist : 90);
+      n.fx.tracer(muzzle, end, { color: 16760944, speed: 260, width: 0.035 });
+    }
     n.fx.muzzleFlash(muzzle, dir, { scale: numbers.flash || 0.9 });
     n.render && n.render.lightPool && n.render.lightPool.flash(muzzle, 16756832, 22, 7, 0.05);
     n.events.emit("enemy:fire", { enemy: e, pos: muzzle, dir, type: e.type });
+  }
+
+  function buried(e) {
+    const { muzzle, axis, way } = e;
+    axis.set(e.pos.x, muzzle.y, e.pos.z);
+    const length = axis.distanceTo(muzzle);
+    return n.physics.raycast(axis, way.copy(muzzle).sub(axis).divideScalar(length), length);
   }
 
   function reaches(e) {
@@ -922,7 +940,8 @@ const SLStevedores = (() => {
       const dx = target.pos.x - e.pos.x;
       const dz = target.pos.z - e.pos.z;
       aim.yaw = e.numbers.sprayTurn ? 0 : wrap(Math.atan2(dx, dz) - e.yaw);
-      aim.pitch = Math.atan2(target.pos.y + SPEC.chest - e.pos.y - SPEC.aimHeight, Math.hypot(dx, dz));
+      const held = e.numbers.sprayTurn && (e.es === "warn" || e.es === "burst");
+      aim.pitch = Math.atan2((held ? e.mark.height : target.pos.y + SPEC.chest) - e.pos.y - SPEC.aimHeight, held ? e.mark.far : Math.hypot(dx, dz));
       state.aim = aim;
     }
     e.body.group.rotation.y = e.yaw;
@@ -1043,6 +1062,9 @@ const SLStevedores = (() => {
       state: { ...REST },
       aim: { yaw: 0, pitch: 0 },
       muzzle: new T.Vector3(),
+      axis: new T.Vector3(),
+      way: new T.Vector3(),
+      mark: { height: 0, far: 0 },
       dir: new T.Vector3(),
       end: new T.Vector3(),
       probe: new T.Vector3(),
@@ -1223,7 +1245,6 @@ const SLStevedores = (() => {
       if (n.time.t < e.clankAt) return;
       e.clankAt = n.time.t + SPEC.clankEvery;
       e.jolt = SPEC.jolt;
-      e.body.face.glow(SPEC.stripFlare);
       if (e.es !== "warn") e.lens.color.setRGB(e.lensC[0] * 3 + 5, e.lensC[1] * 3 + 3.5, e.lensC[2] * 3 + 2.5);
       e.probe.copy(point);
       e.end.copy(dir).negate().normalize();
@@ -1235,7 +1256,6 @@ const SLStevedores = (() => {
     function flare(dt) {
       e.jolt -= dt;
       if (e.jolt > 0) return;
-      e.body.face.glow(1);
       if (e.es === "warn") return;
       glare(e, e.es === "burst" ? 2.5 : 1);
     }
@@ -1274,7 +1294,6 @@ const SLStevedores = (() => {
 
     function die(beyondRepair) {
       e.alive = false;
-      e.body.face.glow(0);
       e.beyondRepair = beyondRepair || e.repaired || !!e.numbers.unrepairable;
       e.fallen = e.beyondRepair ? null : e.grave;
       e.grave.left = SPEC.fallen;
