@@ -3,6 +3,7 @@ var SLBosses = (() => {
   let T = null;
   let root = null;
   const bosses = [];
+  const makers = new Map();
   const shots = [];
   const marks = [];
   let bar = null;
@@ -799,10 +800,33 @@ var SLBosses = (() => {
     b.strobe.color.setScalar(b.t % 1.2 < 0.08 ? 12 : 0.4);
   }
 
+  function register(kind, make) {
+    makers.set(kind, make);
+  }
+
+  register("mastiff", mastiff);
+  register("albatross", albatross);
+
+  function shieldClosedParts(b) {
+    const hurt = b.damage;
+    b._raycast = (o, d, max, out) => {
+      let hit = !1;
+      for (const { part, center, radius, open } of b.hitParts()) if (KS(o, d, center, radius, max, out)) ((out.part = open ? part : "shield"), (out.enemy = b), (hit = !0));
+      return hit;
+    };
+    b.damage = (amt, point, dir, part, share) => {
+      if (part !== "shield") return hurt(amt, point, dir, part, share);
+      point && !(share < 1) && n.fx.sparks(point, dir ? dir.clone().negate() : new T.Vector3(0, 1, 0), 4);
+      return !1;
+    };
+  }
+
   function spawn(kind, pos, spec = {}) {
     if (!n) return null;
-    const make = kind === "albatross" ? albatross : mastiff;
+    const make = makers.get(kind);
+    if (!make) throw new Error(`Unknown boss: ${kind}`);
     const b = make(pos, spec);
+    b.hitParts && shieldClosedParts(b);
     bosses.push(b);
     n.enemies.list.push(b);
     bar = bar || topBar(b.title);
@@ -847,6 +871,7 @@ var SLBosses = (() => {
 
   return {
     init,
+    register,
     spawn,
     update,
     clear: wipe,

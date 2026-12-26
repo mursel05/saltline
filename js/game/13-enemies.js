@@ -2257,9 +2257,7 @@ async function W5(n) {
             Q = N.pos.y + (N.hitY ?? (N.type === "hound" ? 0.6 : 0)) - k.y,
             W = N.pos.z - k.z,
             J = Z * C.x + Q * C.y + W * C.z;
-          J < -1.5 ||
-            J > A + 1.5 ||
-            Z * Z + Q * Q + W * W - J * J > (N.hitR2 || 1.7) ||
+          (!N.hitParts && (J < -1.5 || J > A + 1.5 || Z * Z + Q * Q + W * W - J * J > (N.hitR2 || 1.7))) ||
             (F || (F = { dist: 1 / 0, point: new K(), normal: new K(), enemy: null, part: "body" }),
             N._raycast(k, C, A, F));
         }
