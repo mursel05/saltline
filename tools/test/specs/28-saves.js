@@ -5,7 +5,7 @@ const { openGame, reloadGame, root } = require("../harness");
 const SAVE = "saltline.campaign.v1";
 const CAMPAIGN = path.join(root, "js", "game", "21-campaign.js");
 const OLD = ["first-light", "dry-tanks", "dockworker", "last-light", "kennel-master", "storm-surge", "blackout", "iron-gulls", "black-water", "quiet-boarding", "passenger", "sink-the-signal", "saltline-zero"];
-const NEW = ["first-light", "dry-tanks", "dockworker", "kennel-master", "storm-surge", "iron-gulls", "saltline-zero", "black-water", "quiet-boarding", "passenger", "bad-cargo", "dead-drift", "sink-the-signal", "landfall", "three-short", "proving-ground", "assembly-line"];
+const NEW = ["first-light", "dry-tanks", "dockworker", "kennel-master", "storm-surge", "iron-gulls", "saltline-zero", "black-water", "quiet-boarding", "passenger", "bad-cargo", "dead-drift", "sink-the-signal", "landfall", "three-short", "proving-ground", "assembly-line", "last-signal"];
 const CHANGED = ["kennel-master", "saltline-zero", "black-water", "sink-the-signal"];
 
 function stillUnlocked(cleared, opened = []) {
@@ -78,7 +78,7 @@ module.exports = {
     };
 
     assert.deepEqual(await page.evaluate(() => SLOperations.OPS.map((o) => o.id)), NEW);
-    assert.deepEqual(await page.evaluate(() => SLOperations.OPS.map((o) => o.chapter.split(" ")[1])), ["I", "I", "I", "II", "II", "II", "III", "III", "IV", "IV", "IV", "IV", "IV", "V", "V", "V", "V"]);
+    assert.deepEqual(await page.evaluate(() => SLOperations.OPS.map((o) => o.chapter.split(" ")[1])), ["I", "I", "I", "II", "II", "II", "III", "III", "IV", "IV", "IV", "IV", "IV", "V", "V", "V", "V", "V"]);
 
     for (let done = 0; done <= OLD.length; done++) {
       const cleared = OLD.slice(0, done);
@@ -170,14 +170,14 @@ module.exports = {
 
     const endingAfter = (ids) =>
       page.evaluate((ids) => {
-        Object.assign(SLCampaign.state, { cleared: ids, open: ["assembly-line"], op: "assembly-line" });
+        Object.assign(SLCampaign.state, { cleared: ids, open: ["last-signal"], op: "last-signal" });
         SLCampaign.beginRun();
         SLCampaign.complete(300, "Clean");
         const line = document.querySelector(".sl-unlocks");
         return line.hidden ? "" : line.textContent;
       }, ids);
     assert.equal(await endingAfter(NEW.filter((id) => !["bad-cargo", "dead-drift"].includes(id))), "", "the campaign is called complete with two operations left");
-    assert.equal(await endingAfter(NEW), "Campaign complete. The assembly line has stopped, but the mast on the headland is still sending.");
+    assert.equal(await endingAfter(NEW), "Campaign complete. The mast is dark, and the Harbormaster is off.");
 
     await page.evaluate(() => {
       const gun = (id, unlockAfter) => {

@@ -245,8 +245,8 @@ function sT(n) {
         M.setAttribute("stroke-dashoffset", (rb * (1 - Re)).toFixed(2)),
         E.classList.toggle("busy", Re > 0));
     },
-    radio(he, V = 4.5) {
-      he && O.push({ text: he, secs: V });
+    radio(he, V = 4.5, who = "Control") {
+      he && O.push({ text: he, secs: V, who });
     },
     clearRadio() {
       ((O.length = 0), (q = null), Z.classList.remove("on"));
@@ -462,6 +462,7 @@ function sT(n) {
         (de = 0),
         ($ = q.secs),
         (Q.textContent = ""),
+        (Z.querySelector(".comms-who").textContent = q.who),
         Z.classList.add("on"),
         n.events.emit("radio:line", { text: q.text }));
     }

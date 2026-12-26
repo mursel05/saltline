@@ -423,6 +423,43 @@ var SLOperations = (() => {
         done: "Breacher is aboard. The hall is dark, but the mast on the headland is still sending.",
       },
     },
+    {
+      id: "last-signal",
+      area: "island",
+      name: "Last Signal",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "21:15",
+      premise: "What sank with the Kittiwake was a copy. The original Harbormaster runs in the control house on the headland, right under the mast. The Heron, a crane that learned to walk, guards the works yard below, and there is no way up the cliff. Bring the Heron down, find a way, and switch the Harbormaster off.",
+      card: "Bring down the Heron, shut the Harbormaster off, get out",
+      tasks: [
+        { type: "boss", kind: "heron", pos: [38, 12] },
+        {
+          type: "escape",
+          pos: [28, -32],
+          y: 9,
+          seconds: 45,
+          hold: 4,
+          prop: "console",
+          texts: { goal: "Shut down the Harbormaster in the control house", hold: "Shut it down", lit: "Generators overloading", bar: "Generators overloading" },
+          blasts: { at: [[-6, 21], [-5.5, 27], [1, 30.5], [8.5, 28], [7.5, 19], [1, 17.5], [-2.5, 5], [-2.5, -7], [8, -12.5], [22, -12.5], [31.5, 4.5], [8, 11.5], [22, 11]] },
+          lines: [
+            { at: 0.1, text: "Breacher. The gates only stayed closed because someone told me to keep the port safe." },
+            { at: 2.9, text: "There are other ports. They are louder than you think." },
+          ],
+          failText: "The generators took the island with them",
+          radio: "Its last throw landed against the cliff. Climb that container. The control house is at the top, under the mast.",
+          litRadio: "Its last order went to the generators, and they are overloading. Back to the boat. Now.",
+        },
+      ],
+      atmos: { rain: 0, exposure: 0.62, saturation: 0.8, sun: 0.25, tint: [0.72, 0.84, 1.15] },
+      mods: { maxAliveAdd: -2, pursuitAdd: -1 },
+      par: [450, 630],
+      debrief: "The signal is dead",
+      radio: {
+        intro: "Control. One light is still on out there, and it is the one on the mast. The original runs in the control house below it. Careful in the works yard. Noor says that crane is not a crane.",
+        done: "Breacher is aboard. The mast is dark, and nothing on that island is sending. Come home.",
+      },
+    },
   ];
 
   for (const op of OPS) {
@@ -525,6 +562,7 @@ var SLOperations = (() => {
     const lvl = n.level;
     if (!lvl) return;
     lvl.climb?.set(current === walkOp && climbAsked);
+    lvl.power?.(!0);
     const all = lvl.relaysAll || lvl.objectives || [];
     expired = !1;
     thunderT = 6;

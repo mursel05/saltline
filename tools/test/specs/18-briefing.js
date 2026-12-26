@@ -19,6 +19,7 @@ const EXPECTED = {
   "three-short": ["1"],
   "proving-ground": ["1"],
   "assembly-line": ["1"],
+  "last-signal": ["1", "2"],
 };
 
 module.exports = {
@@ -55,14 +56,14 @@ module.exports = {
         };
       }),
     );
-    assert.equal(ops.length, 17);
-    assert.match(await page.evaluate(() => document.querySelector(".m-premise").textContent), /Seventeen operations/);
+    assert.equal(ops.length, 18);
+    assert.match(await page.evaluate(() => document.querySelector(".m-premise").textContent), /Eighteen operations/);
     for (const id of ["kennel-master", "bad-cargo"]) assert.match(ops.find((o) => o.id === id).tasks, /Hunt down the armored alpha/);
     assert.match(ops.find((o) => o.id === "black-water").tasks, /Hold the quay for 60s/, "the briefing and the HUD name one task differently");
     const EXIT = { yard: ["Boat", "Reach the boat"], ship: ["Ladder", "Reach the bow ladder"], island: ["Boat", "Reach the boat"] };
-    const ISLAND = ["landfall", "three-short", "proving-ground", "assembly-line"];
+    const ISLAND = ["landfall", "three-short", "proving-ground", "assembly-line", "last-signal"];
     for (const op of ops) {
-      assert.equal(op.area, ISLAND.includes(op.id) ? "island" : /quiet|passenger|cargo|drift|signal/.test(op.id) ? "ship" : "yard", `${op.id} plays in ${op.area}`);
+      assert.equal(op.area, ISLAND.includes(op.id) ? "island" : /quiet|passenger|cargo|drift|sink/.test(op.id) ? "ship" : "yard", `${op.id} plays in ${op.area}`);
       const [label, last] = EXIT[op.area];
       assert.ok(op.names.includes("Start") && op.names.includes(label), `${op.id}: map labels ${op.names}`);
       assert.ok(op.tasks.endsWith(last), `${op.id}: objectives "${op.tasks}"`);

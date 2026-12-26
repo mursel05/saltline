@@ -18,9 +18,10 @@ var SLCampaign = (() => {
       card: "MV Kittiwake \u00B7 Open sea \u00B7 05:42",
     },
   };
+  const BOSSES = { mastiff: ["Mastiff", "heavy walker"], albatross: ["Albatross", "gunship"], heron: ["Heron", "walking crane"] };
   const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4", holdoutArea: "yard", gunCredit: 0 });
   const STORY =
-    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Seventeen operations to take the harbor back, hunt it down at sea and follow its signal to land.";
+    "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Eighteen operations to take the harbor back, hunt it down at sea and follow its signal to land.";
   let st = load();
   let menu = null;
   let els = null;
@@ -151,8 +152,8 @@ var SLCampaign = (() => {
       else if (t.type === "uplink")
         out.push(`${t.holdText || "Hold the uplink zone"} for ${t.seconds || 45}s`);
       else if (t.type === "charges") out.push(t.arm ? `Plant ${t.targets.length} charges in the ${t.unit || "hull"}` : `Plant charges on ${t.targets.length} generators`);
-      else if (t.type === "escape") out.push("Light the fuses and get off the ship");
-      else if (t.type === "boss") out.push(t.kind === "albatross" ? "Destroy the Albatross gunship" : "Destroy the Mastiff heavy walker");
+      else if (t.type === "escape") out.push(t.texts ? `${t.texts.goal}, then get out` : "Light the fuses and get off the ship");
+      else if (t.type === "boss") out.push(`Destroy the ${BOSSES[t.kind].join(" ")}`);
       else if (t.type === "elim") out.push(`Clear the ${t.label || "area"} of hostiles`);
       else if (t.type === "hunt") {
         const name = (t.name || "alpha").toLowerCase();
@@ -177,7 +178,7 @@ var SLCampaign = (() => {
     const out = [];
     out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : "Gulls and Hounds");
     const boss = (SLOperations.tasksOf(op) || []).find((t) => t.type === "boss");
-    boss && out.push(boss.kind === "albatross" ? "Boss: Albatross" : "Boss: Mastiff");
+    boss && out.push(`Boss: ${BOSSES[boss.kind][0]}`);
     for (const k of Object.keys(m.variants || {})) SLVariants.SPEC[k] && out.push(SLVariants.SPEC[k].label + "s");
     (m.maxAliveAdd || 0) > 0 && out.push("Heavier waves");
     return out;
@@ -547,7 +548,7 @@ var SLCampaign = (() => {
     els.unlockLine.textContent = lastUnlocks.length
       ? `Unlocked: ${lastUnlocks.join(" · ")}`
       : ended
-        ? "Campaign complete. The assembly line has stopped, but the mast on the headland is still sending."
+        ? "Campaign complete. The mast is dark, and the Harbormaster is off."
         : "";
     els.unlockLine.hidden = !els.unlockLine.textContent;
   }

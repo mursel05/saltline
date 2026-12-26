@@ -107,7 +107,7 @@ function xE(n) {
           (w = Math.min(1, w + 0.35 + J / 40)),
           A.addShake(0.22 + J / 70),
           n.events.emit("player:hit", { amount: J, fromPos: G, src: src || "other" }),
-          A.health <= 0 && ((A.alive = !1), (R = 0), (A.sprinting = !1), n.events.emit("player:dead", {})));
+          A.health <= 0 && ((A.alive = !1), (R = 0), (A.sprinting = !1), n.events.emit("player:dead", { src })));
       },
       heal(J) {
         A.alive && (A.health = Math.min(A.maxHealth, A.health + J));

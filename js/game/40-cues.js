@@ -68,9 +68,38 @@ const SLCues = (() => {
     relief: [{ breath: 0.2 }, { from: "o", to: "o", time: 0.14, pitch: [1.02, 1], loud: 0.75 }, { gap: 0.05 }, { from: "e", to: "i", time: 0.26, pitch: [1.1, 0.86], loud: 0.8 }],
   };
 
-  function speak(speaker, word) {
+  const HARBORMASTER = { pitch: 66, tract: 0.84, pace: 0.125, rest: 0.22, pause: 0.35 };
+
+  function sentence(text, { pace, rest }) {
+    const words = text.toLowerCase().match(/[a-z]+|\./g);
+    const out = [];
+    let fall = 1.12;
+    for (const word of words) {
+      if (word === ".") {
+        out.push({ gap: rest });
+        fall = 1.12;
+        continue;
+      }
+      const clean = /[aeiouy].*[^aeiouy]e$/.test(word) ? word.slice(0, -1) : word;
+      for (const [group] of clean.matchAll(/[aeiouy]+|[^aeiouy]+/g)) {
+        if (!/[aeiouy]/.test(group)) {
+          out.push(/[ptkbdg]/.test(group) ? { stop: 0.03 } : /[sfhc]/.test(group) ? { breath: 0.035 } : { gap: 0.015 });
+          continue;
+        }
+        const [from, to] = [group[0], group.at(-1)].map((c) => (c === "y" ? "i" : c));
+        out.push({ from, to: from === to ? "x" : to, time: pace, pitch: [fall, fall * 0.95], loud: 0.95 });
+        fall = Math.max(0.86, fall * 0.975);
+      }
+      out.push({ gap: 0.02 });
+    }
+    return out;
+  }
+
+  const lengthOf = (part) => part.time || part.breath || part.stop || part.gap;
+
+  function speak(speaker, words) {
     return (sr, rnd) => {
-      const parts = WORDS[word].map((p) => ({ ...p, length: p.time || p.breath || p.stop || p.gap }));
+      const parts = words.map((p) => ({ ...p, length: lengthOf(p) }));
       const out = new Float32Array(Math.round((parts.reduce((a, p) => a + p.length, 0) + 0.08) * sr));
       const poles = [0, 1, 2].map(() => ({ y1: 0, y2: 0, a: 0, b: 0, c: 0 }));
       const widths = [90, 120, 170];
@@ -115,6 +144,17 @@ const SLCues = (() => {
     };
   }
 
+  let quietAt = 0;
+  const harborLines = () => SLOperations.OPS.flatMap((op) => op.tasks).flatMap((task) => task.lines || []);
+
+  function harbormaster(index, text, pos) {
+    const secs = sentence(text, HARBORMASTER).reduce((sum, part) => sum + lengthOf(part), 0);
+    const delay = Math.max(0, quietAt - clock);
+    quietAt = clock + delay + secs + HARBORMASTER.pause;
+    n.audio.play(`voice_harbormaster_${index}`, { pos, gain: 1.2, delay, jitter: 0 });
+    return secs;
+  }
+
   function register() {
     Ci.loops.music_boss = BOSS.bars;
     $l.push("music_boss");
@@ -123,7 +163,10 @@ const SLCues = (() => {
     Ir.cue_task = Ga(phrase([[0, 62, 0.5, 0.35], [0.16, 69, 0.6, 0.4], [0.32, 74, 0.7, 0.7]], 1.8), 1, Ko, 0.42, 1);
     Ir.cue_signal = Ga(phrase([[0, 81, 0.6, 0.16]], 0.8), 1, Ko, 0.3, 3);
     for (const [who, speaker] of Object.entries(SPEAKERS))
-      for (const word of Object.keys(WORDS)) Ir[`voice_${who}_${word}`] = { gen: speak(speaker, word), n: 1, sr: Ko, peak: 0.7, bus: "world", max: 2, pri: 7, ref: 5, roll: 0.5 };
+      for (const word of Object.keys(WORDS)) Ir[`voice_${who}_${word}`] = { gen: speak(speaker, WORDS[word]), n: 1, sr: Ko, peak: 0.7, bus: "world", max: 2, pri: 7, ref: 5, roll: 0.5 };
+    harborLines().forEach(({ text }, i) => {
+      Ir[`voice_harbormaster_${i}`] = { gen: speak(HARBORMASTER, sentence(text, HARBORMASTER)), n: 1, sr: Ko, peak: 0.8, bus: "world", max: 1, pri: 9, ref: 8, roll: 0.4 };
+    });
   }
 
   const BARKS = {
@@ -173,6 +216,7 @@ const SLCues = (() => {
 
   function reset() {
     clock = 0;
+    quietAt = 0;
     taskCue = 0;
     spoke = {};
     heard.length = 0;
@@ -190,5 +234,5 @@ const SLCues = (() => {
 
   register();
 
-  return { init, bark, reset, tick, heard, BARKS };
+  return { init, bark, harbormaster, reset, tick, heard, BARKS };
 })();

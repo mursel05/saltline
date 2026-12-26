@@ -16,7 +16,9 @@ var SLMissions = (() => {
   const ARM_SECONDS = 1.8;
   const LIGHT_SECONDS = 1.5;
   const SHELTER = { speed: 3.4, there: 0.25, blocked: 1.3 };
-  const BLAST = { every: 3, near: 10, far: 17, spread: 0.6, size: 1.2, barrel: 4.6, tries: 12 };
+  const BLAST = { every: 3, near: 10, far: 17, spread: 0.6, size: 1.2, barrel: 4.6, tries: 12, apart: 8 };
+  const LINGER = 0.65;
+  const ESCAPE_TEXTS = { goal: "Light the fuses in the control room", hold: "Light the fuses", lit: "Fuses lit", bar: "Ship going down" };
 
   const V3 = (x = 0, y = 0, z = 0) => new n.THREE.Vector3(x, y, z);
   const ground = (x, z, y = 2.4) => {
@@ -679,17 +681,32 @@ var SLMissions = (() => {
     return null;
   }
 
+  function fixedBlast(list) {
+    const { pos } = player();
+    const open = list.filter(([x, z]) => Math.hypot(x - pos.x, z - pos.z) > BLAST.apart);
+    if (!open.length) return null;
+    const [x, z] = open[Math.floor(Math.random() * open.length)];
+    return V3(x, ground(x, z, 30) + 0.3, z);
+  }
+
   function escapeTask(spec) {
     const [x, z] = spec.pos;
-    const at = V3(x, ground(x, z), z);
-    const detonator = SLMissionTypes.detonatorModel();
+    const at = V3(x, spec.y ?? ground(x, z), z);
+    const isConsole = spec.prop === "console";
+    const detonator = isConsole ? SLMissionTypes.consoleModel() : SLMissionTypes.detonatorModel();
     const mark = beacon(0xff3a22);
     for (const o of [detonator, mark]) {
       o.position.copy(at);
       o.visible = !1;
       root.add(o);
     }
-    const { seconds } = spec;
+    if (isConsole) {
+      detonator.visible = !0;
+      solidify(detonator);
+    }
+    const { seconds, blasts, lines = [] } = spec;
+    const texts = { ...ESCAPE_TEXTS, ...spec.texts };
+    const spoken = new Set();
     let left = null;
     let bar = null;
     let blastT = 1;
@@ -698,36 +715,50 @@ var SLMissions = (() => {
       left = seconds;
       mark.visible = !1;
       bar = makeBar("escape");
-      n.input.touch || api.warn(`Fuses lit — ${seconds} seconds`, 3);
+      n.level.power?.(!1);
+      n.input.touch || api.warn(`${texts.lit} — ${seconds} seconds`, 3);
       if (!spec.litRadio) return;
-      api.clearRadio();
+      lines.length || api.clearRadio();
       api.radio(spec.litRadio, 4);
+    }
+    function speak(held) {
+      lines.forEach((line, i) => {
+        if (spoken.has(i) || held < line.at) return;
+        spoken.add(i);
+        const secs = SLCues.harbormaster(i, line.text, at);
+        i || api.clearRadio();
+        api.radio(line.text, secs * LINGER, "Harbormaster");
+      });
+    }
+    function explode() {
+      if (blasts === !1) return;
+      const spot = blasts ? fixedBlast(blasts.at) : blastSpot();
+      spot && n.fx.explosion(spot, BLAST.size);
     }
     return {
       spec,
-      text: () => (left === null ? "Light the fuses in the control room" : `Get to the ${exit().name} — ${count()}`),
+      text: () => (left === null ? texts.goal : `Get to the ${exit().name} — ${count()}`),
       start() {
         detonator.visible = mark.visible = !0;
         api.radio(spec.radio || "Light the fuses, then run.", 4);
       },
-      targets: () => (left === null ? [{ key: "detonator", pos: at, range: 1.9, hold: LIGHT_SECONDS, label: "Light the fuses", done: light }] : []),
+      targets: () => (left === null ? [{ key: "detonator", pos: at, range: 1.9, hold: spec.hold || LIGHT_SECONDS, label: texts.hold, holding: speak, done: light }] : []),
       update(dt) {
         if (left === null) return;
         left -= dt;
-        SLShip.lean = spec.lean * Math.min(1, 1 - left / seconds);
+        if (spec.lean) SLShip.lean = spec.lean * Math.min(1, 1 - left / seconds);
         blastT -= dt;
         if (blastT <= 0) {
           blastT = BLAST.every * (0.85 + Math.random() * 0.3);
-          const spot = blastSpot();
-          spot && n.fx.explosion(spot, BLAST.size);
+          explode();
         }
-        bar && bar.set(`Ship going down — ${count()}`, left / seconds);
+        bar && bar.set(`${texts.bar} — ${count()}`, left / seconds);
         api.setObjective(this.text());
         left <= 0 && api.fail(spec.failText || "You ran out of time");
       },
       markers: () =>
         left === null
-          ? [{ id: "detonator", short: "DT", label: "Detonator", pos: at, kind: "task" }]
+          ? [{ id: "detonator", short: isConsole ? "CH" : "DT", label: isConsole ? "Control house" : "Detonator", pos: at, kind: "task" }]
           : [{ id: "escape", short: "EX", label: exit().label, pos: api.boatPos(), kind: "extract" }],
       isDone() {
         const { pos, alive } = player();
@@ -735,7 +766,7 @@ var SLMissions = (() => {
         return left > 0 && alive && dist2(pos, goal) < n.level.extraction.radius && Math.abs(pos.y - goal.y) < 3.5;
       },
       dispose() {
-        SLShip.lean = 0;
+        if (spec.lean) SLShip.lean = 0;
         bar && bar.remove();
         bar = null;
       },
@@ -907,6 +938,7 @@ var SLMissions = (() => {
       if (hold.key !== best.key) hold = { key: best.key, t: 0 };
       if (n.input.down("interact")) {
         hold.t += dt / best.hold;
+        best.holding && best.holding(hold.t * best.hold);
         if (hold.t >= 1) {
           hold = { key: null, t: 0 };
           best.done();

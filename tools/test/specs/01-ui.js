@@ -30,7 +30,7 @@ module.exports = {
       on: document.querySelector(".sl-opc.on").dataset.op,
       deploy: document.querySelector('[data-sl="deploy"]').textContent,
     }));
-    assert.deepEqual(ops, { cards: 17, locked: 14, on: "dockworker", deploy: "Deploy · Op 03" });
+    assert.deepEqual(ops, { cards: 18, locked: 15, on: "dockworker", deploy: "Deploy · Op 03" });
 
     await page.click('[data-op="kennel-master"]');
     assert.equal(await q(() => document.querySelector('[data-sl="deploy"]').disabled), true, "locked op must disable deploy");
@@ -148,7 +148,7 @@ module.exports = {
         menu.dataset.screen = screen;
         return out;
       });
-      assert.equal(debriefs.length, 17);
+      assert.equal(debriefs.length, 18);
       const cut = debriefs.filter((d) => !d.wide || !d.fits || !d.onScreen);
       assert.deepEqual(cut, [], `debrief titles cut off at ${width}x${height}: ${JSON.stringify(cut)}`);
     }

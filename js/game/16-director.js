@@ -697,7 +697,8 @@ function pT(n) {
       i.alive &&
       (SLMissions.markFailed(), SLCampaign.setDeadReason(Y), (i.invulnerable = !1), i.damage(1e4, null, "fail"));
   }
-  n.events.on("player:dead", () => {
+  n.events.on("player:dead", ({ src } = {}) => {
+    src === "fall" && SLCampaign.setDeadReason("The fall killed you");
     (C.state !== "playing" && C.state !== "paused") ||
       (r.setGameplay && r.setGameplay(!1),
       r.exitLock(),
@@ -881,7 +882,7 @@ function pT(n) {
     },
     setRelaysActive() {},
     boatPos: () => (n.level.extraction && n.level.extraction.pos) || new K(29, 0, 20),
-    radio: (Y, he) => o.radio && o.radio(Y, he),
+    radio: (...line) => o.radio && o.radio(...line),
     clearRadio: () => o.clearRadio && o.clearRadio(),
     message: (Y, he) => o.message(Y, he),
     warn: (Y, he) => (o.warn ? o.warn(Y, he) : o.message(Y, he)),

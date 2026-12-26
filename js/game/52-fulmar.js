@@ -111,9 +111,13 @@
     const climb = SLFulmarLand.container(t);
     root.add(climb.object);
     const at = (x, y, z) => new n.THREE.Vector3(x, y, z);
-    return {
+    const level = {
       root,
       climb,
+      power(on) {
+        works.power(on);
+        SLLowLook.lightRoom(level);
+      },
       playerStart: { pos: at(START.x, 0, START.z), yaw: -Math.PI / 2 },
       objectives: [],
       relaysAll: [],
@@ -134,7 +138,7 @@
       skylights: [],
       shedLights: works.lights,
       barrelSpots: [],
-      disposables: atlas.material ? [atlas.material, atlas.material.map] : [],
+      disposables: [...works.materials, ...(atlas.material ? [atlas.material, atlas.material.map] : [])],
       placed: t.placed,
       explosives: t.explosives,
       groundSurfaceAt: (x, z) => (onJetty(x, z) ? "wood" : "dirt"),
@@ -142,6 +146,7 @@
         atlas.update(dt);
       },
     };
+    return level;
   }
 
   SLAreas.register("island", {

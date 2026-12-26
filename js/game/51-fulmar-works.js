@@ -12,6 +12,8 @@ const SLFulmarWorks = (() => {
   const roomsOf = (kind) => ROOMS.filter((r) => r.kind === kind);
   const span = ({ x, z, w, d }) => [x - w / 2, z - d / 2, x + w / 2, z + d / 2];
 
+  let switched = [];
+
   function box(t, material, block, surface = "concrete", opts) {
     const [x0, z0, x1, z1] = span(block);
     const y = block.y || 0;
@@ -494,6 +496,13 @@ const SLFulmarWorks = (() => {
     for (const [x, z] of [[31, 1], [45.5, -3.5], [23, 19.5]]) t.place("barrel", x, z, 0, { color: "red", seed: 440 });
   }
 
+  function own(t, color, strength, name) {
+    const material = t.G.mats.emissive(color, strength).clone();
+    material.name = name;
+    switched.push(material);
+    return material;
+  }
+
   function mast(t) {
     const { x, z, w, h } = blocksOf("mast")[0];
     const top = TOP + h;
@@ -513,7 +522,7 @@ const SLFulmarWorks = (() => {
       for (const s of [-1, 1]) t.slab("paint_grey", x + s * arm - 0.12, y - 0.6, z - 0.18, x + s * arm + 0.12, y + 0.7, z + 0.18);
     }
     t.cyl("steel_dark", 0.12, 1, x, top + 0.4, z, { seg: 8 });
-    t.add(new t.THREE.SphereGeometry(0.45, 14, 10), t.G.mats.emissive(16726815, 3), { p: [x, top + 1.1, z] });
+    t.add(new t.THREE.SphereGeometry(0.45, 14, 10), own(t, 16726815, 3, "mast-light"), { p: [x, top + 1.1, z] });
   }
 
   function controlHouse(t) {
@@ -532,7 +541,7 @@ const SLFulmarWorks = (() => {
   }
 
   function lamps(t) {
-    const tube = t.G.mats.emissive(16773328, 3);
+    const tube = own(t, 16773328, 3, "hall-lamps");
     return [
       [8, 5, -1, 70, 7],
       [22, 5, -1, 70, 7],
@@ -550,17 +559,34 @@ const SLFulmarWorks = (() => {
     });
   }
 
+  function switchOf(lights) {
+    const full = switched.map((material) => ({ material, color: material.color.clone(), emissive: material.emissive?.clone() }));
+    const powers = lights.map((lamp) => lamp.intensity);
+    return (on) => {
+      const share = on ? 1 : 0;
+      for (const { material, color, emissive } of full) {
+        material.color.copy(color).multiplyScalar(share);
+        emissive && material.emissive.copy(emissive).multiplyScalar(share);
+      }
+      lights.forEach((lamp, i) => (lamp.intensity = powers[i] * share));
+    };
+  }
+
   function build(t) {
+    switched = [];
     for (const part of [jetty, village, range, generatorHouse, hall, works, controlHouse, mast]) part(t);
     const volume = ({ x, z, w, d }, height) => ({
       min: new t.THREE.Vector3(x - w / 2, 0, z - d / 2),
       max: new t.THREE.Vector3(x + w / 2, height, z + d / 2),
     });
     const [hallRoom] = roomsOf("hall");
+    const lights = lamps(t);
     return {
       box: volume(hallRoom, hallRoom.h + HALL_RIDGE),
       shelters: [...roomsOf("hut"), ...roomsOf("generator")].map((room) => volume(room, room.h)),
-      lights: lamps(t),
+      lights,
+      power: switchOf(lights),
+      materials: switched,
     };
   }
 

@@ -36,12 +36,12 @@ async function opensAfterTheShip(page) {
     const ops = SLOperations.OPS;
     return { order: ops.map((o) => o.id), act: ids.map((id) => ops.find((o) => o.id === id)).map((o) => o && { area: o.area, chapter: o.chapter, clock: o.clock, par: o.par }) };
   }, ACT_V);
-  assert.deepEqual(entries.order, [...EARLIER, ...ACT_V]);
+  assert.deepEqual(entries.order, [...EARLIER, ...ACT_V, "last-signal"]);
   assert.deepEqual(entries.act, ACT_V.map((_, i) => ({ area: "island", chapter: "Act V \u00B7 Fulmar Island", clock: CLOCKS[i], par: PARS[i] })));
 
   const finished = await page.evaluate(readMenu);
   assert.deepEqual(finished.ops, [...EARLIER, "landfall"], "a save with 13 cleared does not open exactly operation 14");
-  assert.match(finished.home, /13\/17 cleared · next: Op 14 Landfall/);
+  assert.match(finished.home, /13\/18 cleared · next: Op 14 Landfall/);
   const unfinished = await page.evaluate(readMenu, { cleared: EARLIER.slice(0, 12) });
   assert.deepEqual(unfinished.ops, EARLIER, "operation 14 is open before 13 is cleared");
 
@@ -54,7 +54,7 @@ async function opensAfterTheShip(page) {
     GUN_AFTER[id] && guns.push(GUN_AFTER[id]);
     const s = await page.evaluate(readMenu, { cleared: [...cleared], gunCredit: 0 });
     assert.deepEqual(s.guns, [...guns].sort(), `guns after ${id}`);
-    assert.deepEqual(s.ops, [...EARLIER, ...ACT_V].slice(0, Math.min(17, cleared.length + 1)), `operations after ${id}`);
+    assert.deepEqual(s.ops, [...EARLIER, ...ACT_V, "last-signal"].slice(0, cleared.length + 1), `operations after ${id}`);
   }
 }
 
@@ -97,7 +97,7 @@ async function endingLine(page) {
   }, { cleared, op });
   assert.doesNotMatch(await after(EARLIER, "sink-the-signal"), /complete/i, "the campaign is called complete after 13");
   assert.doesNotMatch(await after([...EARLIER, ...ACT_V].filter((id) => id !== "landfall"), "assembly-line"), /campaign complete/i);
-  assert.match(await after([...EARLIER, ...ACT_V], "assembly-line"), /Campaign complete\./);
+  assert.doesNotMatch(await after([...EARLIER, ...ACT_V], "assembly-line"), /campaign complete/i);
 }
 
 async function toTitle(page) {

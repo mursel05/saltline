@@ -109,11 +109,14 @@ const SLBriefing = (() => {
       { x: t.from[0], z: t.from[1], to: t.to },
       { x: t.to[0], z: t.to[1] },
     ],
-    escape: (t) => [{ x: SLShip.LADDER.x, z: SLShip.LADDER.z, to: t.pos }],
+    escape: (t, { area }) => {
+      const { x, z } = area === "island" ? SLFulmar.EXIT : SLShip.LADDER;
+      return [{ x, z, to: t.pos }];
+    },
   };
 
   function pins(op) {
-    return SLOperations.tasksOf(op).flatMap((task, i) => (spots[task.type] ? spots[task.type](task) : []).map((s) => ({ text: String(i + 1), type: task.type, ...s })));
+    return SLOperations.tasksOf(op).flatMap((task, i) => (spots[task.type] ? spots[task.type](task, op) : []).map((s) => ({ text: String(i + 1), type: task.type, ...s })));
   }
 
   function pinMarkup(p) {
