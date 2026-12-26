@@ -239,12 +239,236 @@ async function menuAndLight(browser) {
   await page.close();
 }
 
+function shelterHelpers() {
+  const G = __G;
+  const { player, enemies, physics } = G;
+  const V = (...a) => new G.THREE.Vector3(...a);
+  const HUT = [-29, -2];
+  const INSIDE = [1, 24];
+  const ZONE = [9, 24];
+  const spawned = [];
+  G.events.on("enemy:spawn", ({ enemy }) => spawned.push(enemy));
+  const S = {
+    HUT,
+    INSIDE,
+    ZONE,
+    spawned,
+    noor: null,
+    walls: new Set(),
+    async begin(seconds) {
+      SLOperations.byId.landfall.tasks = [
+        { type: "hostage", pos: HUT, rot: 0, name: "Noor", where: "north hut", shelter: { pos: INSIDE, radius: 10, inside: INSIDE, text: "Bring Noor to the generator house" } },
+        { type: "uplink", pos: ZONE, radius: 3, seconds, waveEvery: 6, mast: false, holdText: "Hold the yard", awaitShelter: "Get Noor into the generator house", releases: true, calm: 60 },
+      ];
+      await T.start("landfall");
+      T.god();
+      S.quiet();
+      S.noor = T.marker("hostage").pos;
+      S.walls.clear();
+      return S.noor.toArray();
+    },
+    quiet() {
+      G.game.run.queue.length = 0;
+      enemies.clear();
+    },
+    put(x, z) {
+      player.pos.set(x, physics.groundHeight(x, z, 1), z);
+      player.hitPos && player.hitPos.copy(player.pos);
+      player.vel.set(0, 0, 0);
+    },
+    sim(seconds, each) {
+      for (let t = 0; t < seconds; t += 0.05) {
+        T.sim(1);
+        const { x, y, z } = S.noor;
+        for (const b of physics.boxes) if (!b.bulletOnly && b.max.y > y + 1.2 && b.min.y < y + 1 && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z) S.walls.add([x, z].map((v) => +v.toFixed(1)).join());
+        each && each();
+      }
+    },
+    walk(x, z, each, until = () => false) {
+      for (const point of physics.nav.findPath(player.pos, V(x, 0, z)))
+        for (let left; (left = Math.hypot(point.x - player.pos.x, point.z - player.pos.z)) > 0.05 && !until(); ) {
+          const k = Math.min(1, 0.17 / left);
+          S.put(player.pos.x + (point.x - player.pos.x) * k, player.pos.z + (point.z - player.pos.z) * k);
+          S.sim(0.05, each);
+        }
+    },
+    free() {
+      S.put(HUT[0], HUT[1] + 1);
+      window.__hold = true;
+      T.tick(28);
+      window.__hold = false;
+      T.tick(1);
+      S.quiet();
+    },
+    frozen(x, z, mode) {
+      const e = enemies.spawn("hound", V(x, physics.groundHeight(x, z, 1), z), { state: "alert" });
+      e._update = () => {};
+      e.mode = mode;
+      return e;
+    },
+    bring() {
+      S.free();
+      S.walk(-6.5, 22, S.quiet);
+      S.sim(6, S.quiet);
+    },
+    health: () => parseFloat(document.querySelector(".sl-bar.hostage i").style.width),
+    holding: () => !!document.querySelector(".sl-bar.uplink"),
+    left: () => +(/(\d+)s$/.exec(SLMissions.text) || [])[1],
+    fromInside: () => +Math.hypot(S.noor.x - INSIDE[0], S.noor.z - INSIDE[1]).toFixed(2),
+  };
+  window.S = S;
+}
+
+async function waitsInShelter(page) {
+  const r = await page.evaluate(async () => {
+    const { enemies, player, game } = __G;
+    const out = {};
+    await S.begin(20);
+    S.free();
+    out.freed = SLMissions.text;
+    S.put(...S.ZONE);
+    S.sim(4, S.quiet);
+    out.alone = { text: SLMissions.text, holding: S.holding(), marker: !!T.marker("uplink") };
+
+    await S.begin(20);
+    S.free();
+    const door = [];
+    S.walk(-6.5, 22, () => {
+      if (door.length) return;
+      S.quiet();
+      if (S.noor.x > -14) door.push(S.frozen(-3.3, 24, "patrol"));
+    });
+    S.sim(5);
+    out.blocked = { x: S.noor.x, holding: S.holding(), health: S.health() };
+    door[0].damage(1e5, door[0].pos.clone(), new __G.THREE.Vector3(0, 0, 1), "body");
+    S.sim(6);
+    out.inside = S.fromInside();
+
+    S.quiet();
+    S.put(-20, 24);
+    const guard = S.frozen(S.INSIDE[0] + 2, S.INSIDE[1], "engage");
+    guard.hp = 1e5;
+    const blasts = [];
+    __G.events.on("explosion", ({ pos }) => blasts.push(pos.distanceTo(S.noor)));
+    SLThrow.frag(S.noor.clone().add(new __G.THREE.Vector3(1, 0.3, 0)));
+    S.sim(4);
+    out.hurt = 100 - S.health();
+    out.seen = guard.alive && guard.mode;
+    out.blast = blasts[0];
+    S.quiet();
+
+    S.put(...S.ZONE);
+    S.spawned.length = 0;
+    S.sim(8, () => enemies.list.forEach((e) => (e.passive = true)));
+    out.hold = { left: S.left(), waves: S.spawned.length };
+    S.quiet();
+    S.put(-50, 5);
+    SLCues.heard.length = 0;
+    S.sim(30, S.quiet);
+    out.away = { left: S.left(), inside: S.fromInside(), health: S.health(), alive: player.alive, said: SLCues.heard.map((h) => h.kind) };
+
+    S.put(...S.ZONE);
+    for (let i = 0; i < 40 && SLMissions.active; i++) S.sim(1, () => enemies.list.forEach((e) => (e.passive = true)));
+    out.ended = !SLMissions.active;
+    out.escort = SLMissions.escortPending;
+    enemies.clear();
+    const stays = S.frozen(-35, 20, "patrol");
+    S.spawned.length = 0;
+    S.sim(30);
+    game.reinforce({ hound: 2 });
+    S.sim(27);
+    out.calm = { spawned: S.spawned.length, stays: stays.alive && enemies.list.includes(stays), near: Math.hypot(S.noor.x - player.pos.x, S.noor.z - player.pos.z) };
+    S.sim(4);
+    game.reinforce({ hound: 2 });
+    S.sim(6);
+    out.after = S.spawned.length;
+
+    S.quiet();
+    S.frozen(player.pos.x + 3, player.pos.z, "engage");
+    S.sim(1.5);
+    out.exposed = 100 - S.health();
+    S.quiet();
+    const { x, z } = __G.level.extraction.pos;
+    S.walk(x + 2, z, S.quiet, () => !SLMissions.escortPending);
+    S.sim(3, S.quiet);
+    out.boarded = !SLMissions.escortPending;
+    out.walls = [...S.walls];
+    return out;
+  });
+  assert.equal(r.freed, "Get Noor into the generator house");
+  assert.deepEqual(r.alone, { text: "Get Noor into the generator house", holding: false, marker: false }, "the hold starts without Noor");
+  assert.ok(r.blocked.x < -3.5 && r.blocked.x > -9 && !r.blocked.holding, `Noor passes an enemy in the doorway: ${JSON.stringify(r.blocked)}`);
+  assert.ok(r.inside < 0.4, `Noor stands ${r.inside} m from the place inside once the doorway is free`);
+  assert.equal(r.seen, "engage", "nothing was firing at the shelter");
+  assert.ok(r.blast < 2, `the frag went off ${r.blast} m from Noor`);
+  assert.equal(r.hurt, 0, "a frag and a firing Hound hurt Noor in the shelter");
+  assert.ok(r.hold.left <= 13 && r.hold.waves > 0, `the hold does not run: ${JSON.stringify(r.hold)}`);
+  assert.deepEqual(r.away, { left: 20, inside: r.inside, health: 100, alive: true, said: [] }, "leaving changes more than the progress");
+  assert.deepEqual([r.ended, r.escort], [true, true], "Noor is not released after the hold");
+  assert.equal(r.calm.spawned, 0, "machines arrive during the calm");
+  assert.ok(r.calm.stays, "an enemy that was already there is gone");
+  assert.ok(r.calm.near < 3.5, `Noor stays ${r.calm.near} m behind after the hold`);
+  assert.ok(r.after > 0, "nothing arrives after the calm");
+  assert.ok(r.exposed > 0, "Noor cannot be hurt after leaving the shelter");
+  assert.ok(r.boarded, "Noor does not reach the boat");
+  assert.deepEqual(r.walls, [], "Noor walks through a wall");
+}
+
+async function dyingInTheHold(page) {
+  const r = await page.evaluate(async () => {
+    const { player, game, level } = __G;
+    const start = await S.begin(20);
+    S.bring();
+    S.put(...S.ZONE);
+    S.sim(4, S.quiet);
+    const out = { inside: S.fromInside(), holding: S.holding() };
+    player.invulnerable = false;
+    player.damage(1e4, null, "fail");
+    out.dead = !player.alive;
+    T.sim(20);
+    const again = await S.begin(3);
+    out.moved = Math.hypot(...again.map((v, i) => v - start[i]));
+    out.text = SLMissions.text;
+    out.holdingAgain = S.holding();
+
+    S.bring();
+    S.put(...S.ZONE);
+    for (let i = 0; i < 10 && SLMissions.active; i++) S.sim(1, S.quiet);
+    S.spawned.length = 0;
+    game.reinforce({ hound: 1 });
+    S.sim(5);
+    out.calm = S.spawned.length;
+    const { x, z } = level.extraction.pos;
+    S.noor.set(x, S.noor.y, z);
+    S.sim(0.2);
+    out.aboard = !SLMissions.escortPending;
+    game.reinforce({ hound: 1 });
+    S.sim(5);
+    out.after = S.spawned.length;
+    return out;
+  });
+  assert.ok(r.inside < 0.4 && r.holding && r.dead, `no death during the hold: ${JSON.stringify(r)}`);
+  assert.deepEqual([r.moved, r.text, r.holdingAgain], [0, "Free Noor", false], "a restart does not put Noor back in the hut");
+  assert.deepEqual([r.calm, r.aboard], [0, true]);
+  assert.ok(r.after > 0, "the calm goes on after Noor is aboard");
+}
+
+async function shelter(browser) {
+  const { page, errors } = await openGame(browser, { viewport, storage: saved(EARLIER) });
+  await page.evaluate(shelterHelpers);
+  await waitsInShelter(page);
+  await dyingInTheHold(page);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 module.exports = {
   name: "island-ops",
   async run(browser) {
     await menuAndLight(browser);
+    await shelter(browser);
     await playsThrough(browser);
     await whiteTintChangesNothing(browser);
-    return ["clearing 13 opens 14, and 14 to 16 give one gun each", "operations 14 to 17 can be played to the boat without a late shader", "a tint of 1 1 1 leaves the yard as it was, on Low and on Medium"];
+    return ["clearing 13 opens 14, and 14 to 16 give one gun each", "a freed person waits unharmed in a shelter during the hold, then follows in 60 calm seconds", "operations 14 to 17 can be played to the boat without a late shader", "a tint of 1 1 1 leaves the yard as it was, on Low and on Medium"];
   },
 };
