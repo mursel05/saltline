@@ -20,6 +20,8 @@ const snapshot = () => {
   };
 };
 
+const SCRATCH_RELEASE_MS = 4500;
+
 async function settled(page) {
   await page.evaluate(async () => {
     const from = __G.time.frame;
@@ -33,6 +35,33 @@ async function go(page, id) {
   const ok = await page.evaluate((id) => SLAreas.ensure(id), id);
   return { ok, ...(await settled(page)) };
 }
+
+const shipState = () => {
+  const G = __G;
+  const { ground, render, physics } = G;
+  const plain = (value) => (Array.isArray(value) ? value.map(plain) : value && value.toArray ? value.toArray() : value);
+  const outline = (uniforms) =>
+    Object.fromEntries(
+      Object.entries(uniforms)
+        .filter(([name]) => /^u(Quay|Isle|Land|Shore|BoxMin|BoxMax)$/.test(name))
+        .map(([name, { value }]) => [name, plain(value)]),
+    );
+  T.tp(10, 0);
+  render.frame(0.016);
+  const { sun } = render;
+  const { camera, mapSize } = sun.shadow;
+  return {
+    area: SLAreas.current,
+    sea: outline(ground.seaUniforms),
+    seaVertices: ground.sea.geometry.attributes.position.count,
+    seaY: ground.sea.geometry.attributes.position.getY(0) + ground.sea.position.y,
+    rain: outline(ground.rain.material.uniforms),
+    deck: physics.groundHeight(36, 0, 5),
+    beside: physics.groundHeight(0, 24, 5),
+    sun: [...sun.position.toArray(), ...sun.target.position.toArray()],
+    shadow: [camera.left, camera.right, camera.top, camera.bottom, camera.near, camera.far, mapSize.x, mapSize.y],
+  };
+};
 
 const countHandlers = () => {
   const bus = __G.events;
@@ -79,12 +108,21 @@ module.exports = {
     assert.deepEqual([boot.foam, boot.beyondQuay], [1, -1.6]);
 
     await go(page, "ship");
-    const first = await go(page, "yard");
-    for (let i = 0; i < 4; i++) {
-      await go(page, "ship");
-      await go(page, "yard");
-    }
-    const last = await settled(page);
+    const shipBefore = await page.evaluate(shipState);
+    const island = await go(page, "island");
+    assert.deepEqual([island.ok, island.area, island.levels, island.levelIsCurrent, island.explosives], [true, "island", 1, true, 1]);
+    assert.deepEqual([island.moored, island.quay, island.foam], [false, false, 0], "the quay is still there on the island");
+    await go(page, "yard");
+    await page.waitForTimeout(SCRATCH_RELEASE_MS);
+    const first = await settled(page);
+    await go(page, "ship");
+    assert.deepEqual(await page.evaluate(shipState), shipBefore, "the ship is not as before after the island");
+    await go(page, "island");
+    await go(page, "yard");
+    await go(page, "ship");
+    const last = await go(page, "yard");
+    assert.equal(last.grid, boot.grid, "the yard's walkable grid changed after the island");
+    assert.equal(last.boxes, boot.boxes, "the yard's collision changed after the island");
     assert.deepEqual(last.memory, first.memory, "swapping leaks geometry or textures");
     assert.equal(await page.evaluate(() => window.__handlers), 0, "swapping leaks event handlers");
 
@@ -120,6 +158,25 @@ module.exports = {
     assert.deepEqual([restored.area, restored.boxes, restored.grid], ["yard", boot.boxes, boot.grid], "a failed area does not bring the yard back");
     assert.ok(errors.length && errors.every((e) => e.includes("area test failure")), `unexpected errors: ${errors}`);
     errors.length = 0;
+
+    await go(page, "ship");
+    const sailing = await page.evaluate(shipState);
+    const sunk = await page.evaluate(async () => {
+      SLAreas.register("broken-island", {
+        ...SLAreas.get("island"),
+        create: async (n) => {
+          n.physics.addBox([0, 0, 0], [1, 1, 1], {});
+          throw new Error("island test failure");
+        },
+      });
+      return SLAreas.ensure("broken-island");
+    });
+    await settled(page);
+    assert.equal(sunk, false);
+    assert.deepEqual(await page.evaluate(shipState), sailing, "a failed island does not bring the ship back");
+    assert.ok(errors.length && errors.every((e) => e.includes("island test failure")), `unexpected errors: ${errors}`);
+    errors.length = 0;
+    await go(page, "yard");
 
     const played = await page.evaluate(() => {
       T.start("first-light");

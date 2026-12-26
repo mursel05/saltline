@@ -709,6 +709,7 @@ function XS(n, e, t, i) {
         ? ((d.hp -= y),
           s.events.emit("enemy:hit", { enemy: d, point: b, part: E || "body" }),
           g &&
+            (!d.stunned || d.hp <= 0) &&
             (d.vel.addScaledVector(g, Math.min(3, y * 0.09)),
             (d.roll += (o() - 0.5) * 0.5),
             (d.pitch += (o() - 0.5) * 0.4)),
@@ -1231,7 +1232,7 @@ function jS(n, e, t, i) {
       maxSpeed: c0.patrolSpeed,
       damage(k, C, A, F) {
         if (!g.alive) return !1;
-        if (((g.hp -= k), s.events.emit("enemy:hit", { enemy: g, point: C, part: F || "body" }), A)) {
+        if (((g.hp -= k), s.events.emit("enemy:hit", { enemy: g, point: C, part: F || "body" }), A && (!g.stunned || g.hp <= 0))) {
           let H = Math.cos(g.yaw),
             N = Math.sin(g.yaw),
             Z = Math.min(1.6, k / 28),
@@ -1885,6 +1886,7 @@ function ZS(n, e, t, i, s, o, r) {
   return ((h = h < 0 ? 0 : h > 1 ? 1 : h), $S.copy(t).addScaledVector(qh, h), KS(n, e, $S, s, o, r));
 }
 var GULL_AREA = { x0: -36.5, x1: 28.5, z0: -28.5, z1: 26.5 };
+var SLKinds = { gull: { ground: !1 }, hound: { ground: !0 }, stevedore: { ground: !0 } };
 var Bi = {
     gull: Jy,
     hound: tb,
@@ -1900,6 +1902,7 @@ var Bi = {
     exposureDown: 0.45,
     poolGulls: 10,
     poolHounds: 8,
+    poolStevedores: 8,
     maxWrecks: 5,
     maxBolts: 32,
   },
@@ -1914,6 +1917,7 @@ var Bi = {
   PB = new K(0, -1, 0),
   nT = new K(),
   iT = new K();
+const STUN_IMMUNE = 4;
 async function W5(n) {
   let e = su(+((n.params && n.params.eseed) || 9001)),
     t = [],
@@ -1974,7 +1978,7 @@ async function W5(n) {
       tokens: 0,
       tokenT: -9,
       lastType: "",
-      wantT: { gull: -9, hound: -9 },
+      wantT: Object.fromEntries(Object.keys(SLKinds).map((k) => [k, -9])),
       mergeSimple: (k) => Tr(k, !1),
       requestToken(k) {
         if (k.hasToken) return !0;
@@ -1982,8 +1986,8 @@ async function W5(n) {
         for (let Z of t) Z.alive && C++;
         let A = C > 5 ? Bi.maxTokensCrowd : Bi.maxTokens,
           F = f.t - f.tokenT,
-          H = k.type === "gull" ? "hound" : "gull",
-          N = f.lastType === k.type && f.t - f.wantT[H] < 0.5 && F < Bi.tokenGap * 2.2;
+          H = Object.keys(f.wantT).some((Z) => Z !== k.type && f.t - f.wantT[Z] < 0.5),
+          N = f.lastType === k.type && H && F < Bi.tokenGap * 2.2;
         return f.tokens >= A || F < Bi.tokenGap || N
           ? ((f.wantT[k.type] = f.t), !1)
           : (f.tokens++, (f.tokenT = f.t), (f.lastType = k.type), (k.hasToken = !0), !0);
@@ -2078,7 +2082,10 @@ async function W5(n) {
     h = WS(),
     p = VS(),
     d = [],
-    m = [];
+    m = [],
+    stevedores = [],
+    pools = { gull: d, hound: m, stevedore: stevedores };
+  Bi.stevedore = SLStevedores.tune();
   for (let k = 0; k < Bi.poolGulls; k++) {
     let C = XS(f, h, u, k);
     (d.push(C), s.add(C.rig.group));
@@ -2086,6 +2093,10 @@ async function W5(n) {
   for (let k = 0; k < Bi.poolHounds; k++) {
     let C = jS(f, p, u, k);
     (m.push(C), s.add(C.rig.group));
+  }
+  for (let k = 0; k < Bi.poolStevedores; k++) {
+    let C = SLStevedores.create(f, Bi, u);
+    (stevedores.push(C), s.add(C.rig.group));
   }
   let x = [];
   for (let k = 0; k < Bi.maxBolts; k++) x.push({ on: !1, life: 0, len: 0, pos: new K(), dir: new K(), from: new K() });
@@ -2196,11 +2207,38 @@ async function W5(n) {
   }
   let I = 1,
     L = 0,
+    endStun = (k) => {
+      ((k.stunned = !1), (k.stunSafe = f.t + STUN_IMMUNE), (k.rig.group.rotation.z = k.stunRoll));
+    },
+    holdStunned = (k, C) => {
+      if (((k.stunT -= C), k.stunT <= 0)) return endStun(k);
+      k.rig.group.rotation.z = k.stunRoll + Math.sin(f.t * 95) * 0.035;
+      if (((k.stunSparkT -= C), k.stunSparkT > 0)) return;
+      k.stunSparkT = 0.08;
+      let A = k.type === "gull" ? 0 : (k.hitY ?? 0.6),
+        F = new K(k.pos.x + (e() - 0.5) * 0.6, k.pos.y + A + (e() - 0.5) * 0.4, k.pos.z + (e() - 0.5) * 0.6),
+        H = new K((e() - 0.5) * 0.7, e() * 0.5, (e() - 0.5) * 0.7).add(F);
+      n.fx.tracer(F, H, { color: 7324671, speed: 5, width: 0.014, trail: !1 });
+    },
     U = {
       list: t,
       TUNE: Bi,
+      kinds: SLKinds,
+      stun(k, C) {
+        if (k.isBoss && k.alive && k.stun) return k.stun();
+        if (k.isBoss || !k.alive || k.passive || k.stunned || f.t < k.stunSafe) return !1;
+        ((k.stunned = !0), (k.stunT = C), (k.stunSparkT = 0), (k.stunRoll = k.rig.group.rotation.z));
+        (f.releaseToken(k), (k.los = !1), (k.seeT = 0), (k.flare = 0), (k.cool = Math.max(k.cool, 0.6)));
+        k.lens.color.setRGB(k.lensC[0], k.lensC[1], k.lensC[2]);
+        k.type === "gull"
+          ? ((k.atk = "idle"), k.vel.set(0, 0, 0))
+          : ((k.es = "move"), (k.speed = 0), (k.yawRate = 0), k.push.set(0, 0, 0));
+        k.loop && k.loop.setGain(0.1);
+        n.events.emit("enemy:stun", { enemy: k, time: C });
+        return !0;
+      },
       spawn(k, C, A = {}) {
-        let F = k === "gull" ? d : k === "hound" ? m : null;
+        let F = pools[k];
         if (!F) return null;
         let H = null;
         for (let N of F)
@@ -2208,30 +2246,62 @@ async function W5(n) {
             H = N;
             break;
           }
-        if (!H && k === "hound" && i.length) {
-          let N = i[0];
-          (f.retire(N), (H = N));
+        if (!H && SLKinds[k].ground) {
+          let N = i.find((Z) => Z.type === k);
+          N && (f.retire(N), (H = N));
+        }
+        if (!H && SLKinds[k].ground) {
+          for (let N of F) N.fallen && (!H || N.fallen.left < H.fallen.left) && (H = N);
+          H && f.retire(H);
         }
         return H
-          ? ((H.id = I++), t.push(H), H._activate(C, A), (H.variant = A.variant || null), n.events.emit("enemy:spawn", { enemy: H }), H)
+          ? (H.stunned && endStun(H),
+            (H.stunned = !1),
+            (H.stunSafe = -9),
+            (H.id = I++),
+            t.push(H),
+            H._activate(C, A), (H.variant = A.variant || null), n.events.emit("enemy:spawn", { enemy: H }), H)
           : null;
       },
-      raycast(k, C, A = 300) {
+      raycast(k, C, A = 300, skip) {
         let F = null;
         for (let H = 0; H < t.length; H++) {
           let N = t[H];
-          if (!N.alive) continue;
+          if (!N.alive || (skip && skip.has(N))) continue;
           let Z = N.pos.x - k.x,
             Q = N.pos.y + (N.hitY ?? (N.type === "hound" ? 0.6 : 0)) - k.y,
             W = N.pos.z - k.z,
             J = Z * C.x + Q * C.y + W * C.z;
-          J < -1.5 ||
-            J > A + 1.5 ||
-            Z * Z + Q * Q + W * W - J * J > (N.hitR2 || 1.7) ||
+          (!N.hitParts && (J < -1.5 || J > A + 1.5 || Z * Z + Q * Q + W * W - J * J > (N.hitR2 || 1.7))) ||
             (F || (F = { dist: 1 / 0, point: new K(), normal: new K(), enemy: null, part: "body" }),
             N._raycast(k, C, A, F));
         }
         return F && F.enemy ? F : null;
+      },
+      nearestPart(boss, from, reach, aim = null, cone = -1) {
+        const seen = (point) => (!aim || new K().copy(point).sub(from).normalize().dot(aim) >= cone) && n.physics.lineOfSight(from, point);
+        const facing = (center, radius) => new K().copy(from).sub(center).setLength(radius).add(center);
+        const aimed = (center, radius) => {
+          const point = new K().copy(from).addScaledVector(aim, Math.max(0, new K().copy(center).sub(from).dot(aim)));
+          const beside = point.distanceTo(center);
+          return beside < radius ? point.addScaledVector(aim, -Math.sqrt(radius * radius - beside * beside)) : point.sub(center).multiplyScalar(radius / beside).add(center);
+        };
+        const spots = [aim && aimed, facing, (center, radius) => new K(center.x, center.y + radius * 0.95, center.z)].filter(Boolean);
+        let best = null;
+        for (const { part, center, radius, open } of boss.hitParts()) {
+          let dist = Math.max(0, from.distanceTo(center) - radius);
+          if (dist > reach || (best && dist > best.dist)) continue;
+          let point = new K().copy(from);
+          if (dist > 0) {
+            const spot = spots.find((find) => seen((point = find(center, radius))));
+            if (!spot) continue;
+            if (spot === spots.at(-1)) dist = from.distanceTo(point);
+            if (dist > reach) continue;
+          }
+          if (best && (dist > best.dist || (dist === best.dist && (open || !best.open)))) continue;
+          best = { enemy: boss, part: open ? part : "shield", open, dist, point, normal: new K().copy(point).sub(center).normalize() };
+        }
+        return best;
       },
       aliveCount() {
         let k = 0;
@@ -2239,8 +2309,7 @@ async function W5(n) {
         return k;
       },
       clear() {
-        for (let k of d) k.active && k._deactivate();
-        for (let k of m) k.active && k._deactivate();
+        for (let F of Object.values(pools)) for (let k of F) k.active && k._deactivate();
         ((t.length = 0), (i.length = 0), (f.tokens = 0));
         for (let k of x) k.on = !1;
         ((g.count = 0), _ && _.light && (_.light.intensity = 0));
@@ -2265,13 +2334,17 @@ async function W5(n) {
           let A = C.vel ? Math.hypot(C.vel.x, C.vel.z) : C.speed || 0;
           f.playerSpeed += (A - f.playerSpeed) * (1 - Math.exp(-6 * k));
         }
-        for (let A = t.length - 1; A >= 0; A--) t[A]._update(k);
+        for (let A = t.length - 1; A >= 0; A--) {
+          let F = t[A];
+          (F.stunned && !F.alive && endStun(F), F.stunned ? holdStunned(F, k) : F._update(k));
+        }
         (M(k), z(k));
       },
       debug: {
         ctx: f,
         gulls: d,
         hounds: m,
+        stevedores,
         wrecks: i,
         bolts: x,
         mats: u,

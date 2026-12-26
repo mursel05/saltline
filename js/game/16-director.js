@@ -55,6 +55,7 @@ function pT(n) {
       }
     };
     (V && (ne(V, f.enemies, he.ai), ne(V.gull, f.enemies.gull, he.gull), ne(V.hound, f.enemies.hound, he.hound)),
+      V && SLStevedores.scale(V, f.enemies, V.hound.hp / f.enemies.hound.hp, V.hound.shotDamage / f.enemies.hound.shotDamage),
       ne(i.tuning, f.player, he.player),
       Object.assign(xi, c(f.flow), c(he.flow || {})),
       SLOperations.applyTuning(xi, V, g.mode, 0),
@@ -110,7 +111,7 @@ function pT(n) {
       let he = (Y && Y.resupplyScale) || 1;
       Y &&
         Number.isFinite(Y.reserve) &&
-        (Y.reserve = Math.min(Math.round(cs.reserveCap * he), Y.reserve + Math.round(cs.resupply * he)));
+        (Y.reserve = Math.min(Y.carry ? Y.carry.max : Math.round(cs.reserveCap * he), Y.reserve + Math.round(cs.resupply * he)));
     } catch {}
     (i.heal(cs.heal),
       g.wave % 2 === 0 && a(n.explosives, "reset"),
@@ -162,6 +163,8 @@ function pT(n) {
       alertT: 0,
       pursuitT: 0,
       pursuitLeft: 0,
+      calm: 0,
+      calmEscort: !1,
       contactSaid: !1,
       lowSaid: !1,
       extractHint: 0,
@@ -212,8 +215,9 @@ function pT(n) {
       },
       update: re,
       reinforce(Y) {
+        if (g.calm > 0) return;
         let he = 0;
-        for (let V of ["gull", "hound"])
+        for (let V of Object.keys(SLKinds))
           for (let ne = 0; ne < (Y[V] || 0); ne++) g.queue.push({ type: V, pos: O(V), at: g.time + 1.8 + he++ * xi.spawnStagger });
         g.waveHot = 30;
       },
@@ -295,6 +299,7 @@ function pT(n) {
       (g.alertT = 0),
       (g.pursuitT = 0),
       (g.pursuitLeft = 0),
+      (g.calm = 0),
       (g.contactSaid = !1),
       (g.lowSaid = !1),
       (g.extractHint = 0),
@@ -321,7 +326,9 @@ function pT(n) {
     }
     (SLPickups.clear(),
       SLThrow.reset(),
+      SLSpecialFire.clear(),
       SLVariants.reset(),
+      SLStevedores.reset(),
       SLStealth.begin(!p()),
       SLMissions.reset(SLOperations.tasksOf(), p()),
       SLIsland.begin(p() ? null : SLOperations.current.island),
@@ -357,13 +364,14 @@ function pT(n) {
   }
   let loading = null;
   function modeOf({ quick, keepRetries, mode }) {
+    if (SLOperations.walk) return "mission";
     return mode || (keepRetries || quick ? g.mode : l.settings.mode) || "mission";
   }
   function launch(options = {}) {
     if (loading) return loading;
-    const area = modeOf(options) === "holdout" ? SLCampaign.holdoutArea : SLCampaign.operation().area;
-    if (area === SLAreas.current && !SLAreas.busy) return G(options);
-    loading = SLAreas.ensure(area)
+    const { area, scene } = modeOf(options) === "holdout" ? { area: SLCampaign.holdoutArea } : SLCampaign.operation();
+    if (SLAreas.isReady(area, scene)) return G(options);
+    loading = SLAreas.ensure(area, scene)
       .then((ready) => (ready ? G(options) : stayOnTitle(area)), yT)
       .finally(() => (loading = null));
     return loading;
@@ -473,20 +481,20 @@ function pT(n) {
       setTimeout(() => ee(!0), 700));
   }
   function j(Y) {
-    let he = Y === "gull" ? "air" : "ground",
+    let he = SLKinds[Y].ground ? "ground" : "air",
       V = n.level.enemySpawns || [],
       ne = V.filter((ye) => ye.type === he);
     return ne.length ? ne : V;
   }
-  function O(Y, { minDist: he = xi.spawnFar, from: V = i.pos, preferHidden: ne = !0 } = {}) {
-    let ye = j(Y),
+  function O(Y, { minDist: he = xi.spawnFar, from: V = i.pos, preferHidden: ne = !0, side: at = null } = {}) {
+    let ye = at ? at(j(Y)) : j(Y),
       Te = null,
       Re = -1e9;
     for (let Ve of ye) {
       let ze = Math.hypot(Ve.pos.x - V.x, Ve.pos.z - V.z),
         Ge = n.rng() * 1.5;
       if (((Ge += ze >= he ? 2 + Math.min(1, (ze - he) / 30) * 0.5 : -(he - ze) / 4), ne)) {
-        (L.copy(Ve.pos), (L.y += Y === "gull" ? 0 : 1));
+        (L.copy(Ve.pos), (L.y += SLKinds[Y].ground ? 1 : 0));
         let Ne = !0;
         try {
           Ne = n.physics.lineOfSight(L, i.eye);
@@ -501,7 +509,7 @@ function pT(n) {
       (g.used.set(Te, g.time), Ue.copy(Te.pos));
       let Ve = (n.rng() - 0.5) * 2.4,
         ze = (n.rng() - 0.5) * 2.4,
-        Ge = Y === "gull";
+        Ge = !SLKinds[Y].ground;
       try {
         Ge || (Ge = n.physics.nav.isWalkable(Ue.x + Ve, Ue.z + ze));
       } catch {
@@ -512,12 +520,13 @@ function pT(n) {
       let Ve = n.rng() * Math.PI * 2;
       Ue.set(Hn(V.x + Math.cos(Ve) * 26, -34, 26), 0, Hn(V.z + Math.sin(Ve) * 26, -26, 24));
     }
-    return (Y === "gull" && Ue.y < 2.5 && (Ue.y = 6 + n.rng() * 3), Ue);
+    return (!SLKinds[Y].ground && Ue.y < 2.5 && (Ue.y = 6 + n.rng() * 3), Ue);
   }
   function q(Y, he, V) {
     let ne = null;
     try {
-      ne = n.enemies.spawn(Y, he, SLVariants.assign(Y, V || {}));
+      let ye = SLVariants.assign(Y, V || {});
+      ne = n.enemies.spawn(Y, he, Y === "stevedore" ? SLStevedores.assignRole(ye) : ye);
     } catch (ye) {
       console.error("[game] enemies.spawn threw", ye);
     }
@@ -525,20 +534,29 @@ function pT(n) {
   }
   function ue() {
     let Y = (n.level.playerStart && n.level.playerStart.pos) || i.pos;
-    for (let he of ["gull", "hound"])
-      for (let V = 0, ne = xi.patrol[he] + SLStealth.extra(he); V < ne; V++)
+    for (let he of Object.keys(SLKinds))
+      for (let V = 0, ne = (xi.patrol[he] || 0) + SLStealth.extra(he); V < ne; V++)
         q(he, SLStealth.post(V, he, Y) || O(he, { minDist: 32, from: Y, preferHidden: !0 }), { state: "patrol" });
   }
-  function de(Y) {
+  function calm(Y) {
+    ((g.calm = Y), (g.calmEscort = SLMissions.escortPending), (g.queue.length = 0));
+  }
+  function sideOf(sides, k) {
+    const away = (pos, [x, z]) => Math.hypot(pos.x - x, pos.z - z);
+    return (list) => list.filter(({ pos }) => sides.every((other) => away(pos, sides[k % sides.length]) <= away(pos, other)));
+  }
+  function de(Y, sides) {
+    if (g.calm > 0) return;
     if (SLStealth.quiet) return SLStealth.nudge();
     let he = xi.waves[Math.min(Y, xi.waves.length - 1)],
       V = [];
     for (let Re = 0; Re < he.gull; Re++) V.push("gull");
     for (let Re = 0; Re < he.hound; Re++) V.splice(Math.min(V.length, 1 + Re * 2), 0, "hound");
+    for (let Re = 0; Re < (he.stevedore || 0); Re++) V.splice(Math.min(V.length, 2 + Re * 2), 0, "stevedore");
     let ne = 0,
       ye = 0;
     (V.forEach((Re, Ue) => {
-      let Ve = O(Re);
+      let Ve = O(Re, sides ? { side: sideOf(sides, Ue) } : {});
       ((ne += Ve.x - i.pos.x),
         (ye += Ve.z - i.pos.z),
         g.queue.push({ type: Re, pos: Ve, at: g.time + 1.6 + Ue * xi.spawnStagger }));
@@ -548,6 +566,10 @@ function pT(n) {
     o.warn && o.warn("Contact \u2014 " + dT[Math.round(Te / 45) % 8], 3.4);
   }
   function $(Y) {
+    if (g.calm > 0) {
+      g.calm = g.calmEscort && !SLMissions.escortPending ? 0 : g.calm - Y;
+      return;
+    }
     let he = se();
     for (let V = 0; V < g.queue.length; V++) {
       let ne = g.queue[V];
@@ -570,7 +592,7 @@ function pT(n) {
     if (g.allCut && !SLStealth.quiet) {
       if (((g.pursuitT -= Y), g.pursuitT <= 0 && g.pursuitLeft > 0 && !g.queue.length && he < xi.pursuitMinAlive)) {
         ((g.pursuitT = xi.pursuitEvery), g.pursuitLeft--);
-        let V = n.rng() < SLOperations.gullShare() ? "gull" : "hound";
+        let V = SLOperations.pursuitKind(n.rng());
         g.queue.push({ type: V, pos: O(V), at: g.time + 0.5 });
       }
       g.pursuitT <= 0 && ((g.pursuitT = 4), a(n.enemies, "alert", i.pos, 90));
@@ -683,7 +705,8 @@ function pT(n) {
       i.alive &&
       (SLMissions.markFailed(), SLCampaign.setDeadReason(Y), (i.invulnerable = !1), i.damage(1e4, null, "fail"));
   }
-  n.events.on("player:dead", () => {
+  n.events.on("player:dead", ({ src } = {}) => {
+    src === "fall" && SLCampaign.setDeadReason("The fall killed you");
     (C.state !== "playing" && C.state !== "paused") ||
       (r.setGameplay && r.setGameplay(!1),
       r.exitLock(),
@@ -718,13 +741,15 @@ function pT(n) {
   }
   function clearField() {
     (SLScenes.stop(),
-      a(n.enemies, "clear"), a(n.fx, "clear"), SLMissions.reset([], !0), SLPickups.clear(), SLThrow.clear(), SLVariants.clear());
+      a(n.enemies, "clear"), a(n.fx, "clear"), SLMissions.reset([], !0), SLPickups.clear(), SLThrow.clear(), SLSpecialFire.clear(), SLVariants.clear());
   }
   function areaChanged() {
     (SLIsland.begin(), H(), (F.t = 0));
   }
   function ve() {
     (clearField(),
+      n.level.climb?.set(!1),
+      n.level.power?.(!0),
       SLIsland.begin(),
       r.setGameplay && r.setGameplay(!1),
       r.exitLock(),
@@ -736,7 +761,7 @@ function pT(n) {
       (i.enabled = !1),
       a(n.weapon, "setVisible", !1),
       l.locationCard(!1),
-      Object.assign(e, { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: t }),
+      Object.assign(e, { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: t, tint: [1, 1, 1] }),
       (F.t = 0),
       SLCampaign.home(),
       SLStats.finish("quit"),
@@ -805,7 +830,7 @@ function pT(n) {
       case "playing": {
         if (((g.time += Y), SLStats.tick(Y), (e.fade = j0(e.fade || 0, 0, 6, Y)), w > 0 && (w -= Y), r.pressed("pause")))
           return (le(), !1);
-        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLVariants.update(Y), SLCues.tick(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return C.state !== "scene";
+        if ((SLMissions.update(Y), SLBosses.update(Y), SLPickups.update(Y), SLThrow.update(Y), SLSpecialFire.update(Y), SLVariants.update(Y), SLCues.tick(Y), SLStealth.update(Y), ge(Y), C.state !== "playing")) return C.state !== "scene";
         ($(Y), p() && y(Y), (g.alertT = Math.max(0, g.alertT - Y)), (g.waveHot = Math.max(0, g.waveHot - Y)));
         let he = se();
         g.waveHot > 0 && he === 0 && !g.queue.length && g.waveHot < 24 && (g.waveHot = 0);
@@ -854,6 +879,7 @@ function pT(n) {
   SLCues.init(n);
   SLStats.init(n);
   SLThrow.init(n);
+  SLSpecialFire.init(n);
   SLVariants.init(n);
   SLStealth.init(n);
   SLScenes.init(n);
@@ -865,14 +891,15 @@ function pT(n) {
     },
     setRelaysActive() {},
     boatPos: () => (n.level.extraction && n.level.extraction.pos) || new K(29, 0, 20),
-    radio: (Y, he) => o.radio && o.radio(Y, he),
+    radio: (...line) => o.radio && o.radio(...line),
     clearRadio: () => o.clearRadio && o.clearRadio(),
     message: (Y, he) => o.message(Y, he),
     warn: (Y, he) => (o.warn ? o.warn(Y, he) : o.message(Y, he)),
     setObjective: (Y) => o.setObjective(Y),
     refreshMarkers: () => J(),
     objectiveDone: (Y, he, V) => n.events.emit("objective:done", { id: Y, index: he, total: V }),
-    wave: (Y) => de(Math.max(0, Y)),
+    wave: (Y, sides) => de(Math.max(0, Y), sides),
+    calm,
     finish: finishObjectives,
     fail: missionFail,
     hostageDamageMul: () => (C.difficulty === "standard" ? 0.7 : C.difficulty === "brutal" ? 1.3 : 1),

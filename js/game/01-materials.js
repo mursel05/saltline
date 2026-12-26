@@ -922,6 +922,7 @@ var p_ = {
     glass: { fn: "glass", size: 0.5, tile: 1.5, bump: 1.5, p: [0.3] },
     glass_dirty: { fn: "glass", size: 0.5, tile: 1.5, bump: 1.5, p: [1], seed: 40 },
     water: { fn: "water", size: 0.25, tile: 4, bump: 30, rare: !0 },
+    soil: { fn: "soil", size: 0.5, tile: 4, bump: 9, rare: !0 },
   },
   lk = [0.42, 0.38, 0.5, 0],
   nh = [0.05, 0.62, 0.65, 0.7],
@@ -934,6 +935,8 @@ var p_ = {
   uk = [0.14, 0.1, 0.8, 0.2],
   lg = [0.07, 0.06, 3, 0],
   cg = [0, 0, 1, 0],
+  soilWet = [0.3, 0.9, 0.4, 0],
+  soilMacro = [0.4, 0.08, 0.11, 0.2],
   s0 = (n, e = {}) => ({ set: n, tint: 0, color: 16777215, rough: 1, metal: 1, wet: lk, macro: uk, nrm: 1, ...e }),
   Dl = (n) => s0("paint", { tint: 1, color: n, wet: nh, macro: [0.2, 0.16, 0.4, 0.45] }),
   ug = {
@@ -947,6 +950,10 @@ var p_ = {
       wet: [0.15, 0.55, 0.6, 0.3],
       macro: [0.14, 0.1, 0.5, 0.3],
     }),
+    island_grass: s0("soil", { color: 8227416, wet: soilWet, macro: soilMacro }),
+    island_earth: s0("soil", { color: 9210240, wet: soilWet, macro: soilMacro }),
+    island_sand: s0("soil", { color: 12889731, wet: soilWet, macro: soilMacro }),
+    island_rock: s0("soil", { color: 7302763, wet: soilWet, macro: soilMacro, nrm: 2.4 }),
     brick: s0("brick"),
     floor_epoxy: s0("epoxy", { wet: [0.04, 0.75, 0.4, 0], macro: [0.12, 0.2, 0.45, 0.25] }),
     paint_red: Dl(8200729),
@@ -1046,7 +1053,9 @@ float slN3(vec3 x){
   return mix(layers.x, layers.y, f.z);
 }
 `,
-  mk = `
+  mk = SLLowLook.pick(
+    SLLowLook.SURFACE,
+    `
 #ifdef SL_TRIPLANAR
   { vec3 slOn = normalize(vSlONrm); vec3 slW3 = pow(abs(slOn), vec3(6.0)); slTw = slW3 / (slW3.x + slW3.y + slW3.z);
     vec3 slQ = vSlPos * uSlUv.z; slUx = slQ.zy; slUy = slQ.xz; slUz = slQ.xy; }
@@ -1106,6 +1115,8 @@ float slN3(vec3 x){
     }
   }
 #endif
+`,
+  ) + `
 #if SL_TINT == 1
   diffuseColor.rgb = sampledDiffuseColor.rgb + diffuse * sampledDiffuseColor.a;
 #elif SL_TINT == 2
@@ -1116,11 +1127,16 @@ float slN3(vec3 x){
 #else
   diffuseColor.rgb *= sampledDiffuseColor.rgb;
 #endif
+` + SLLowLook.pick(
+    SLLowLook.FINISH,
+    `
 #ifdef SL_FX
   { float slLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
     diffuseColor.rgb = mix(vec3(slLum), diffuseColor.rgb, 1.0 + 0.25 * slWetK * uSlWetP.x * 2.0);
     diffuseColor.rgb *= 1.0 - uSlWetP.x * slWetK; }
 #endif
+`,
+  ) + `
 #ifdef SL_ACUT
   // alpha-tested wire mesh that survives distance: wires stay ~1 px wide through the mips (lowered threshold),
   // then dissolve into a stable ~1/3-coverage dither veil once the diamonds themselves are sub-pixel.
@@ -1133,7 +1149,7 @@ float slN3(vec3 x){
     diffuseColor.rgb *= mix(1.0, 0.45, smoothstep(1.5, 4.5, slLod)); }
 #endif
 `,
-  gk = `
+  gk = SLLowLook.pick("", `
 float roughnessFactor = roughness * slORM.g;
 #ifdef SL_FX
   roughnessFactor += uSlMacro.y * ((slMac2 - 0.5) * 1.4 + (slMac - 0.5) * 0.8);
@@ -1145,11 +1161,9 @@ float roughnessFactor = roughness * slORM.g;
     roughnessFactor = sqrt(roughnessFactor * roughnessFactor + clamp(1.0 - slNl, 0.0, 1.0) * 0.6); }
 #endif
 roughnessFactor = clamp(roughnessFactor, 0.045, 1.0);
-`,
-  xk = `
-float metalnessFactor = metalness * slORM.b;
-`,
-  vk = `
+`),
+  xk = SLLowLook.pick("", "float metalnessFactor = metalness * slORM.b;"),
+  vk = SLLowLook.pick("", `
 #ifdef SL_TRIPLANAR
   { vec3 slOn = normalize(vSlONrm);
     vec3 slTx = texture2D(normalMap, slUx).xyz * 2.0 - 1.0, slTy = texture2D(normalMap, slUy).xyz * 2.0 - 1.0, slTz = texture2D(normalMap, slUz).xyz * 2.0 - 1.0;
@@ -1167,8 +1181,8 @@ float metalnessFactor = metalness * slORM.b;
     mapN.xy *= normalScale * (1.0 - 0.45 * slWetK * slUp);
     normal = normalize(tbn * mapN); }
 #endif
-`,
-  yk = Yt.aomap_fragment.replace("texture2D( aoMap, vAoMapUv ).r", "slORM.r");
+`),
+  yk = SLLowLook.pick(SLLowLook.LAMPLIGHT, Yt.aomap_fragment.replace("texture2D( aoMap, vAoMapUv ).r", "slORM.r"));
 function layeredNoise() {
   const size = 256;
   const random = su(90210);
@@ -1190,23 +1204,23 @@ function layeredNoise() {
   return texture;
 }
 function g_(n, e) {
-  (Object.assign(n.uniforms, e),
+  (Object.assign(n.uniforms, e, SLLowLook.uniforms),
     (n.vertexShader = n.vertexShader
       .replace(
         "#include <common>",
         `#include <common>
-` + hk,
+` + hk + SLLowLook.WORLD_VARYING,
       )
       .replace(
         "#include <project_vertex>",
         `#include <project_vertex>
-` + dk,
+` + SLLowLook.pick(SLLowLook.WORLD_POSITION, dk),
       )),
     (n.fragmentShader = n.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
-` + pk,
+` + pk + SLLowLook.WORLD_VARYING + SLLowLook.ROOM_UNIFORMS,
       )
       .replace("#include <map_fragment>", mk)
       .replace("#include <roughnessmap_fragment>", gk)
@@ -1579,12 +1593,14 @@ function v_(n) {
     co,
     i,
     s = new K(),
+    routes = [],
     o = {
       boxes: e,
+      routeBlocks: routes,
       bounds: { min: new K(), max: new K() },
       setArea(shape) {
         area = shape;
-        e.length = 0;
+        e.length = routes.length = 0;
         fitGrid();
       },
       get area() {
@@ -1606,11 +1622,13 @@ function v_(n) {
             bulletOnly: !!T.bulletOnly,
             playerOnly: !!T.playerOnly,
           };
-        return (e.push(R), (t = !0), R);
+        return ((T.routeOnly ? routes : e).push(R), (t = !0), R);
       },
       removeBox(M) {
-        let _ = e.indexOf(M);
-        _ >= 0 && (e.splice(_, 1), (t = !0));
+        for (let list of [e, routes]) {
+          let _ = list.indexOf(M);
+          _ >= 0 && (list.splice(_, 1), (t = !0));
+        }
       },
       build() {
         a();
@@ -1629,7 +1647,10 @@ function v_(n) {
           F = _.z;
         if (A < -1e-6) {
           let J = (Kn.groundY - U) / A;
-          if (J > 0 && J < w)
+          if (area.landHeight) {
+            let shore = shoreHit(M, _, J, w);
+            shore && ((w = shore.dist), (I = shore.water ? 2 : 1));
+          } else if (J > 0 && J < w)
             if (area.groundAt(L + C * J, k + F * J)) ((w = J), (I = 1));
             else {
               let te = (area.seaY - U) / A;
@@ -1840,12 +1861,37 @@ function v_(n) {
         _grid: () => (r(), { blocked: i, w: f0, h: co, minX: Ll, minZ: ru, cell: $s }),
       },
     };
+  function shoreHit(from, direction, level, max) {
+    if (level >= max) return null;
+    let near = Math.max(0, level);
+    if (area.groundAt(from.x + direction.x * near, from.z + direction.z * near))
+      return level > 0 ? { dist: level, water: !1 } : null;
+    let sea = (area.seaY - from.y) / direction.y,
+      far = Math.min(sea, max);
+    if (far < near) return null;
+    let land = landDistance(from, direction, near, far);
+    return land !== null ? { dist: land, water: !1 } : sea < max ? { dist: sea, water: !0 } : null;
+  }
+  function landDistance(from, direction, near, far) {
+    let over = (d) => from.y + direction.y * d - area.landHeight(from.x + direction.x * d, from.z + direction.z * d),
+      step = Math.max(0.25, (far - near) / 400);
+    for (let low = near, high = near; ; low = high, high = Math.min(far, high + step)) {
+      if (over(high) <= 0) {
+        for (let i = 0; i < 12; i++) {
+          let middle = (low + high) / 2;
+          over(middle) > 0 ? (low = middle) : (high = middle);
+        }
+        return high;
+      }
+      if (high >= far) return null;
+    }
+  }
   function r() {
     t && a();
   }
   function a() {
     ((i = new Uint8Array(f0 * co)), (t = !1));
-    for (let M of e) {
+    for (let M of [...e, ...routes]) {
       if (M.noNav || M.bulletOnly || M.max.y < hg + 0.05 || M.min.y > 1.5) continue;
       let _ = Math.max(0, Math.floor((M.min.x - t1 - Ll) / $s)),
         T = Math.min(f0 - 1, Math.floor((M.max.x + t1 - Ll) / $s)),
@@ -1857,6 +1903,22 @@ function v_(n) {
       for (let _ = 0; _ < f0; _++)
         (!o.groundSurrounds(Ll + (_ + 0.5) * $s, ru + (M + 0.5) * $s, t1) || _ === 0 || M === 0 || _ === f0 - 1 || M === co - 1) &&
           (i[M * f0 + _] = 1);
+    area.walkFrom && blockUnreachable(u(...area.walkFrom));
+  }
+  function blockUnreachable(start) {
+    if (start < 0) return;
+    const reached = new Uint8Array(i.length);
+    const open = [start];
+    reached[start] = 1;
+    while (open.length) {
+      const at = open.pop();
+      for (const next of [at - 1, at + 1, at - f0, at + f0])
+        if (!i[next] && !reached[next]) {
+          reached[next] = 1;
+          open.push(next);
+        }
+    }
+    for (let at = 0; at < i.length; at++) if (!reached[at]) i[at] = 1;
   }
   function l(M, _) {
     let T = Math.floor((M - Ll) / $s),
@@ -1973,7 +2035,7 @@ function v_(n) {
       let I = g();
       if (I === _) break;
       if (m[I] === x) continue;
-      if (((m[I] = x), ++R > 9e3)) return null;
+      if (((m[I] = x), ++R > (area.pathLimit || 9e3))) return null;
       let L = I % f0,
         U = Math.floor(I / f0);
       for (let k = -1; k <= 1; k++)

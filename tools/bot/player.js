@@ -22,7 +22,7 @@ window.BOT = (() => {
   G.events.on("objective:all", () => log && log.steps.push([+G.game.run.time.toFixed(1), "all", Math.round(P.health), log.stepMin ?? 100]));
   G.events.on("stealth:alarm", (e) => log && (log.alarm = [+G.game.run.time.toFixed(1), e.reason]));
 
-  const center = (e) => e.isBoss ? bossAim(e) : V(e.pos.x, e.pos.y + (e.type === "hound" ? 0.72 : 0), e.pos.z);
+  const center = (e) => e.isBoss ? bossAim(e) : V(e.pos.x, e.pos.y + (e.type === "hound" ? 0.72 : e.type === "stevedore" ? 1.15 : 0), e.pos.z);
   function bossAim(b) {
     if (b.kind === "albatross") return b.core.getWorldPosition(V());
     const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
@@ -122,7 +122,7 @@ window.BOT = (() => {
   function pathLen(goal) { try { const p = nav.findPath(P.pos, goal); if (!p) return d2(P.pos, goal); let L = 0, a = P.pos; for (const q of p) (L += d2(a, q)), (a = q); return L; } catch { return d2(P.pos, goal); } }
 
   function findCover(list) {
-    const eyes = [...s.seen].filter(([e, r]) => s.t - r.last < 6).map(([e]) => V(e.pos.x, e.pos.y + (e.type === "hound" ? 0.9 : e.isBoss ? 1.8 : 0), e.pos.z));
+    const eyes = [...s.seen].filter(([e, r]) => s.t - r.last < 6).map(([e]) => V(e.pos.x, e.pos.y + (e.type === "hound" ? 0.9 : e.type === "stevedore" ? 1.6 : e.isBoss ? 1.8 : 0), e.pos.z));
     if (s.hitFrom && s.t - s.hitT < 2) eyes.push(s.hitFrom.clone());
     if (!eyes.length) return null;
     let best = null, bs = 1e9;
@@ -142,7 +142,9 @@ window.BOT = (() => {
   function plan() {
     const run = G.game.run, ex = G.level.extraction.pos, type = SLMissions.taskType;
     if (run.allCut) return { pos: ex, reach: 0.3, push: false, k: "exit" };
-    if (SLMissions.escortPending) return { pos: ex, reach: 1.2, escort: true, k: "escort" };
+    const shelter = mark("shelter")[0];
+    if (shelter) return { pos: V(shelter.pos.x, 0, shelter.pos.z), reach: 1.2, escort: true, k: "shelter" };
+    if (SLMissions.escortPending && type !== "uplink") return { pos: ex, reach: 1.2, escort: true, k: "escort" };
     if (type === "hostage") return { pos: mark("hostage")[0].pos, reach: 1.1, hold: true, k: "free" };
     if (type === "relays") { const r = run.relays.filter((x) => !x.cut).map((x) => [x, pathLen(x.o.pos) + (x.o.pos.y > 2 ? 40 : 0)]).sort((a, b) => a[1] - b[1])[0]; if (!r) return null; return { pos: r[0].o.pos, reach: 0.95, hold: true, relay: r[0], k: "relay" }; }
     if (type === "defuse") {

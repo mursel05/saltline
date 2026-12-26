@@ -3,6 +3,7 @@ const SLPeople = (() => {
     Mara: { skin: 0xc68d6b, lips: 0xa04f48, hair: 0x2b1a12, brow: 0x24160f, iris: 0x4a6b3a, jaw: 0.36, long: true, stubble: 0 },
     Ilya: { skin: 0xd2a182, lips: 0xa0645a, hair: 0x4a3524, brow: 0x3b2a1d, iris: 0x4b6f8c, jaw: 0.24, long: false, stubble: 0.42 },
     Edda: { skin: 0xe0b496, lips: 0xa85f58, hair: 0x8a5a34, brow: 0x5c3b22, iris: 0x5d7d86, jaw: 0.31, long: true, stubble: 0 },
+    Noor: { skin: 0xa9744f, lips: 0x8c4a40, hair: 0x15100e, brow: 0x120d0b, iris: 0x3d2a1c, jaw: 0.33, long: false, stubble: 0, jacket: 0x1d2a44 },
   };
   const HEAD = { x: 0.077, y: 0.116, z: 0.096 };
   const EYE = { x: 0.0305, y: 0.012, r: 0.0128 };
@@ -90,6 +91,21 @@ const SLPeople = (() => {
     return tex;
   }
 
+  function coarse(T) {
+    const fewer = (count) => Math.max(6, Math.round(count * 0.6));
+    const Sphere = class extends T.SphereGeometry {
+      constructor(radius, around, up, ...rest) {
+        super(radius, fewer(around), fewer(up), ...rest);
+      }
+    };
+    const Capsule = class extends T.CapsuleGeometry {
+      constructor(radius, length, cap, around) {
+        super(radius, length, 3, fewer(around));
+      }
+    };
+    return Object.create(T, { SphereGeometry: { value: Sphere }, CapsuleGeometry: { value: Capsule } });
+  }
+
   function sculpt(T, look) {
     const geo = new T.SphereGeometry(1, 96, 72);
     const pos = geo.attributes.position;
@@ -167,12 +183,15 @@ const SLPeople = (() => {
     }
 
     const cut = add(new T.SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, look.long ? 1.95 : 1.72), hair, 0, 0.006, -0.012);
-    cut.scale.set(HEAD.x * 1.05, HEAD.y * 1.03, HEAD.z * 1.02);
-    cut.rotation.x = -0.5;
+    if (look.jacket) cut.scale.set(HEAD.x * 1.08, HEAD.y * 1.08, HEAD.z * 1.2);
+    else cut.scale.set(HEAD.x * 1.05, HEAD.y * 1.03, HEAD.z * 1.02);
+    cut.rotation.x = look.jacket ? -0.74 : -0.5;
     if (look.long) {
       const tail = add(new T.CapsuleGeometry(0.024, 0.1, 5, 12), hair, 0, -0.06, -0.108);
       tail.rotation.x = 0.16;
     }
+
+    if (look.jacket) return head;
 
     const hat = new T.Group();
     hat.name = "hat";
@@ -195,13 +214,14 @@ const SLPeople = (() => {
     return head;
   }
 
-  function build(T, name) {
+  function build(T, name, { far = false } = {}) {
+    if (far) T = coarse(T);
     const look = LOOKS[name] || LOOKS.Ilya;
     const std = (color, roughness, extra) => new T.MeshStandardMaterial({ color, roughness, ...extra });
     const skin = std(look.skin, 0.65);
-    const shirt = std(0x33404f, 0.92);
+    const shirt = std(look.jacket || 0x33404f, 0.92);
     const trousers = std(0x262c35, 0.95);
-    const vest = std(0xff7a12, 0.6, { emissive: 0x401800, emissiveIntensity: 0.4 });
+    const vest = look.jacket ? shirt : std(0xff7a12, 0.6, { emissive: 0x401800, emissiveIntensity: 0.4 });
     const tape = std(0xd9dcd2, 0.35, { emissive: 0x3a3c38, emissiveIntensity: 0.6 });
     const boots = std(0x1b1712, 0.8);
     const belt = std(0x120f0c, 0.7);
@@ -241,8 +261,8 @@ const SLPeople = (() => {
     put(torso, new T.CylinderGeometry(0.163, 0.166, 0.035, 28), belt, 0, 0.045, 0, flat);
     put(torso, turned([[0.158, 0.05], [0.16, 0.14], [0.182, 0.28], [0.196, 0.4], [0.19, 0.47], [0.155, 0.525], [0.09, 0.556], [0.06, 0.575]]), shirt, 0, 0, 0, flat);
     put(torso, turned([[0.172, 0.1], [0.175, 0.15], [0.194, 0.28], [0.207, 0.4], [0.198, 0.475], [0.155, 0.538], [0.1, 0.562]]), vest, 0, 0, 0, flat);
-    put(torso, new T.CylinderGeometry(0.1895, 0.1815, 0.036, 28, 1, !0), tape, 0, 0.212, 0, flat);
-    for (const s of [-1, 1]) {
+    look.jacket || put(torso, new T.CylinderGeometry(0.1895, 0.1815, 0.036, 28, 1, !0), tape, 0, 0.212, 0, flat);
+    for (const s of look.jacket ? [] : [-1, 1]) {
       const strap = put(torso, new T.TorusGeometry(0.15, 0.016, 5, 20, Math.PI), tape, s * 0.105, 0.39, 0, [0.95, 1.04, 1.5]);
       strap.rotation.y = Math.PI / 2;
     }

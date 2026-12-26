@@ -3,6 +3,7 @@ const SLStealth = (() => {
   const SPEC = {
     hound: { range: 25, cone: 125, time: 0.75, report: 2.8 },
     gull: { range: 30, cone: 150, time: 0.9, report: 1.9 },
+    stevedore: { range: 25, cone: 125, time: 0.75, report: 2.8 },
     near: 2,
     crouch: 0.58,
     dark: 0.8,
@@ -45,8 +46,9 @@ const SLStealth = (() => {
 
   const op = () => SLOperations.current;
   const quiet = () => phase === "quiet";
-  const supports = (o) => !LOUD.has((SLOperations.tasksOf(o)[0] || {}).type);
-  const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => LOUD.has(t.type) || (t.type === "charges" && !t.arm) || t.type === "recon");
+  const isLoud = (t) => LOUD.has(t.type) && !t.quiet;
+  const supports = (o) => o.id !== "walk" && !isLoud(SLOperations.tasksOf(o)[0] || {});
+  const untilLoud = (o) => (SLOperations.tasksOf(o) || []).some((t) => isLoud(t) || (t.type === "charges" && !t.arm) || t.type === "recon");
 
   function init(game) {
     n = game;
@@ -56,7 +58,7 @@ const SLStealth = (() => {
       if (!quiet() || !ev || !ev.enemy) return;
       const e = ev.enemy;
       reports.delete(e) && n.hud.message("Signal cut", 1.6);
-      e.type === "hound" && bodies.push({ e, pos: e.pos.clone(), seen: !1 });
+      SLKinds[e.type]?.ground && bodies.push({ e, pos: e.pos.clone(), seen: !1 });
     });
     n.events.on("mission:loud", () => settle());
     n.events.on("game:state", (ev) => ev && ev.state === "title" && end());
@@ -70,7 +72,7 @@ const SLStealth = (() => {
   function objectiveSpots(o) {
     const out = [];
     for (const t of SLOperations.tasksOf(o) || []) {
-      if (LOUD.has(t.type)) break;
+      if (isLoud(t)) break;
       if (t.type === "relays") for (const r of n.level.objectives || []) out.push([r.pos.x, r.pos.z]);
       for (const p of t.cans || t.targets || t.bombs || []) out.push([p[0], p[1]]);
       t.type === "hostage" && t.pos && out.push(t.pos);
@@ -122,14 +124,15 @@ const SLStealth = (() => {
     }
     if (!best || best.d < SPEC.postDist) return null;
     const at = new THREE.Vector3(best.q.x, best.q.y, best.q.z);
-    type === "gull" && (at.y = Math.max(5.5, n.physics.groundHeight(at.x, at.z, 14) + 3.2));
+    SLKinds[type].ground || (at.y = Math.max(5.5, n.physics.groundHeight(at.x, at.z, 14) + 3.2));
     return at;
   }
 
   function extra(type) {
     if (!quiet()) return 0;
     const only = (op().mods || {}).only;
-    return only && only !== type ? 0 : SPEC.extra[type];
+    if (only) return only === type && SLKinds[type].ground ? 1 : 0;
+    return SPEC.extra[type] || 0;
   }
 
   function sense(k, dist) {
@@ -183,10 +186,8 @@ const SLStealth = (() => {
     n.events.emit("stealth:alarm", { reason });
     n.enemies.alert(n.player.pos, 200);
     const only = (op().mods || {}).only;
-    const r = { ...SPEC.response };
-    only === "hound" && ((r.hound += r.gull), (r.gull = 0));
-    only === "gull" && ((r.gull += r.hound), (r.hound = 0));
-    n.game.reinforce(r);
+    const { gull, hound } = SPEC.response;
+    n.game.reinforce(only ? { [only]: gull + hound } : SPEC.response);
     render(!0);
   }
 
@@ -211,7 +212,7 @@ const SLStealth = (() => {
     if (p.crouching || speed < 1.5) return;
     const r = p.sprinting ? SPEC.sprint : SPEC.walk;
     for (const e of n.enemies.list)
-      e.alive && !e.passive && !e.isBoss && e.mode === "patrol" && e.type === "hound" && e.pos.distanceTo(p.pos) < r && investigate(e, p.pos, 7);
+      e.alive && !e.passive && !e.isBoss && e.mode === "patrol" && SLKinds[e.type]?.ground && e.pos.distanceTo(p.pos) < r && investigate(e, p.pos, 7);
   }
 
   function findBodies(dt) {
@@ -298,7 +299,7 @@ const SLStealth = (() => {
 
   function update(dt) {
     if (!quiet()) return;
-    if (LOUD.has(SLMissions.taskType)) return settle();
+    if (SLMissions.current && isLoud(SLMissions.current.spec)) return settle();
     tickReports(dt);
     if (!quiet()) return;
     findBodies(dt);
