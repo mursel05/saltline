@@ -455,7 +455,9 @@ var SLOperations = (() => {
     tasks: [{ type: "walk", fight: fightAsked }],
     relays: [],
     mods: { patrol: { gull: -99, hound: -99 } },
-    radio: { intro: fightAsked ? "Control. Robots are moving out there." : "Control. Take a walk. Nothing is moving out there." },
+    get radio() {
+      return { intro: SLStevedores.roster(fightAsked).length ? "Control. Robots are moving out there." : "Control. Take a walk. Nothing is moving out there." };
+    },
   };
   const walk = () => (walkArea && SLAreas.get(walkArea) ? walkOp : null);
 

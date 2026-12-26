@@ -55,6 +55,37 @@ async function fightComesAndComesBack(browser, notes) {
   await close(opened);
 }
 
+async function badFightOrders(browser, notes) {
+  const cases = [
+    ["rifleman:-1", 0],
+    ["rifleman:0", 0],
+    ["abc", 0],
+    ["constructor:1,toString:2", 0],
+    ["rifleman:2.5,mechanic:-3,foreman:abc", 2],
+    ["rifleman:1e9,foreman:4", 8],
+  ];
+  for (const [fight, expected] of cases) {
+    const opened = await openGame(browser, { params: { walk: "island", fight, step: "1" }, viewport });
+    const got = await opened.page.evaluate(async () => {
+      const G = __G;
+      const muster = SLStevedores.muster;
+      let calls = 0;
+      SLStevedores.muster = (order) => (calls++, muster(order));
+      await G.game.start({ skipIntro: true, mode: "mission" });
+      for (let i = 0; i < 90; i++) {
+        T.god();
+        T.sim(1, 1 / 30);
+      }
+      return { calls, robots: G.enemies.list.filter((e) => e.alive && e.type === "stevedore").length, intro: SLOperations.current.radio.intro };
+    });
+    assert.equal(got.robots, expected, `fight=${fight} brings ${got.robots} robots`);
+    assert.equal(got.calls, expected ? 1 : 0, `fight=${fight} mustered ${got.calls} times`);
+    assert.equal(got.intro.includes("Nothing is moving"), !expected, `fight=${fight} says "${got.intro}"`);
+    await close(opened);
+  }
+  notes.push("a bad fight order is a plain walk, counts are whole and at most eight");
+}
+
 function installYard() {
   const G = __G;
   const V = G.THREE.Vector3;
@@ -190,10 +221,34 @@ async function radioNamesThem(browser, notes) {
       }
       return said.slice();
     };
+    const noise = async (type, more) => {
+      await T.start("first-light");
+      T.god();
+      Y.clear();
+      said.length = 0;
+      const e = G.enemies.spawn(type, Y.near(G.player.pos.clone(), 9), more);
+      G.enemies.alert(e.pos.clone(), 1);
+      G.events.emit("enemy:alert", { enemy: e, body: true });
+      const heard = said.slice();
+      const d = G.player.pos.clone().sub(e.pos);
+      e.yaw = Math.atan2(d.x, d.z);
+      e.fwd && e.fwd.set(Math.sin(e.yaw), 0, Math.cos(e.yaw));
+      for (let i = 0; i < 200 && e.mode !== "engage"; i++) {
+        T.god();
+        T.sim(1);
+      }
+      Y.clear();
+      return { heard, seen: said.slice(), mode: e.mode };
+    };
+    const unseen = await noise("stevedore", { role: "rifleman" });
+    const barked = await noise("hound", {});
     const robots = await hear([...roles, "rifleman"].map((role) => ["stevedore", role]));
     const hound = await hear([["hound"]]);
-    return { robots, hound };
+    return { robots, hound, unseen, barked };
   }, ROLES);
+  assert.ok(!got.unseen.heard.some((line) => line.includes("seen you")), `a robot that only heard something: ${got.unseen.heard.join(" | ")}`);
+  assert.ok(got.unseen.seen.some((line) => line.includes("It has seen you") && line.includes("Rifleman")), `then it sees the player: ${got.unseen.seen.join(" | ")}`);
+  assert.ok(got.barked.heard.some((line) => line.includes("Gulls fly, Hounds walk")), `a Hound that hears something: ${got.barked.heard.join(" | ")}`);
   const heard = got.robots.join(" | ");
   for (const name of ["Rifleman", "Mechanic", "Foreman"]) assert.equal(got.robots.filter((line) => line.includes(name)).length, 1, `${name} on the radio: ${heard}`);
   assert.ok(!heard.includes("Gulls fly"), heard);
@@ -305,7 +360,7 @@ async function walksThroughEveryDoor(browser, notes) {
   await close(opened);
 }
 
-const parts = { walksThroughEveryDoor, searchesBehindTheLoadingScreen, fightComesAndComesBack, hurtTheEscort, namedInStatsAndOnScreen, radioNamesThem, walksToEveryPlace };
+const parts = { badFightOrders, walksThroughEveryDoor, searchesBehindTheLoadingScreen, fightComesAndComesBack, hurtTheEscort, namedInStatsAndOnScreen, radioNamesThem, walksToEveryPlace };
 
 module.exports = {
   name: "stevedore-play",

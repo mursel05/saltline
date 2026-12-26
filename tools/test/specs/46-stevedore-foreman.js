@@ -539,6 +539,9 @@ async function looksHeavy({ page }, notes) {
     lit.push(shown());
     e.damage(1e5, e.pos.clone().setY(e.pos.y + 1.4), S.way(e, 180), "battery");
     lit.push(shown());
+    S.clear();
+    const next = S.put(6, { role: "foreman" }).body.strips.material.color;
+    const reborn = [next.r * foreman.strip[0], next.g * foreman.strip[1], next.b * foreman.strip[2]];
 
     S.clear();
     S.stand();
@@ -559,9 +562,9 @@ async function looksHeavy({ page }, notes) {
       T.sim(20, 1 / 60);
       warned = [before, hit, glow()];
     }
-    return { rifleman, foreman, lit, moods, warned, plain };
+    return { rifleman, foreman, lit, moods, reborn, warned, plain };
   });
-  const { rifleman, foreman, lit, moods, warned, plain } = got;
+  const { rifleman, foreman, lit, moods, reborn, warned, plain } = got;
   assert.ok(plain, "the face has a shader of its own");
   assert.ok(foreman.shoulders / rifleman.shoulders >= 1.35, `shoulders ${foreman.shoulders.toFixed(2)} against ${rifleman.shoulders.toFixed(2)} m`);
   assert.ok(foreman.width / rifleman.width >= 1.3 && foreman.width <= 1.2, `${foreman.width.toFixed(2)} m wide against ${rifleman.width.toFixed(2)}`);
@@ -573,6 +576,7 @@ async function looksHeavy({ page }, notes) {
     assert.ok(r > 8 * g && g > 8 * b, `${mood} strips are not orange: ${[r, g, b]}`);
     mood !== "fight" && assert.ok(r < moods.fight[0], `${mood} strips are as bright as in a fight: ${r} against ${moods.fight[0]}`);
   }
+  assert.ok(reborn[0] > 1 && reborn.every((v, i) => v === moods.patrol[i]), `a new Foreman after a death: ${reborn}`);
   assert.ok(warned && warned[0] > 1.5 && warned[1] > 2 * warned[0] && warned[2] === warned[0], `hit during a warning: ${warned}`);
   notes.push(`${foreman.width.toFixed(2)} m wide against ${rifleman.width.toFixed(2)}, strips brighten when hit`);
 }

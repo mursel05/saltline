@@ -167,12 +167,16 @@ const SLStevedores = (() => {
     return { ...opts, role: due ? due[0] : "rifleman", counted: true };
   }
 
-  function muster(order) {
-    const roles = order
+  function roster(order) {
+    return (order || "")
       .split(",")
       .map((part) => part.split(":"))
-      .flatMap(([role, count]) => (ROLES[role] ? Array(Math.min(SPEC.most, +count || 0)).fill(role) : []))
+      .flatMap(([role, count]) => (Object.hasOwn(ROLES, role) ? Array(Math.max(0, Math.min(SPEC.most, Math.floor(+count || 0)))).fill(role) : []))
       .slice(0, SPEC.most);
+  }
+
+  function muster(order) {
+    const roles = roster(order);
     const { nav } = n.physics;
     const at = n.player.pos;
     const start = n.rng() * Math.PI * 2;
@@ -1379,6 +1383,7 @@ const SLStevedores = (() => {
     scale,
     create,
     muster,
+    roster,
     assignRole,
     mayReturn,
     writeOff,

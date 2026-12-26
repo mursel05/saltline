@@ -618,7 +618,8 @@ function pT(n) {
     (role && g.named.add(role), (g.contactSaid = !0), o.radio && o.radio(line, 3.2));
   }
   (n.events.on("enemy:alert", (Y) => {
-    ((g.alertT = 10), C.state === "playing" && !SLStealth.quiet && contact(Y && Y.enemy));
+    let unseen = Y?.enemy?.role && (Y.noise || Y.body);
+    ((g.alertT = 10), C.state === "playing" && !SLStealth.quiet && !unseen && contact(Y && Y.enemy));
   }),
     n.events.on("player:hit", () => {
       g.alertT = Math.max(g.alertT, 8);

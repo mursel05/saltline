@@ -124,12 +124,13 @@ var SLMissions = (() => {
 
   const makers = {
     walk(spec) {
+      const fighting = SLStevedores.roster(spec.fight).length > 0;
       let wait = 0;
       return {
         spec,
         text: () => "Look around",
         update(dt) {
-          if (!spec.fight) return;
+          if (!fighting) return;
           if (n.enemies.list.some((e) => e.alive && e.type === "stevedore")) return void (wait = 3);
           (wait -= dt) <= 0 && SLStevedores.muster(spec.fight);
         },
