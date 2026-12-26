@@ -306,8 +306,8 @@ function installIsland() {
   window.S = S;
 }
 
-async function island(browser) {
-  const opened = await openGame(browser, { params: { walk: "island", step: "1" }, viewport });
+async function island(browser, params = {}) {
+  const opened = await openGame(browser, { params: { walk: "island", step: "1", ...params }, viewport });
   await opened.page.evaluate(installIsland);
   await opened.page.evaluate(async () => {
     await S.walk();
@@ -1026,7 +1026,6 @@ async function answersAPlayerOutOfReach(browser, notes) {
     const watch = () => {
       robots.forEach((e, i) => {
         exposed[i] = e.speed < 0.15 && !S.firing(e) && S.seen(e) ? exposed[i] + S.dt : 0;
-        e !== lame && (exposed[i] = S.log.some((l) => l.name === "enemy:fire" && l.id === e.id && l.t > G.time.t - 8) ? 0 : exposed[i]);
         worst = Math.max(worst, exposed[i]);
       });
     };
@@ -1088,6 +1087,324 @@ async function comesBackClean(browser) {
   assert.deepEqual(errors, []);
 }
 
+async function neverMoreThanThreeGuns(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    G.game.setDifficulty("brutal");
+    const tune = G.enemies.TUNE;
+    Object.assign(tune, { tokenGap: 0, maxTokens: 8, maxTokensCrowd: 8 });
+    S.begin(-13, -20);
+    const robots = S.eight();
+    let most = 0;
+    S.run(40, () => {
+      P.health = P.maxHealth;
+      most = Math.max(most, robots.filter(S.firing).length);
+    });
+    G.game.setDifficulty("standard");
+    return { most, warnings: S.log.filter((l) => l.name === "enemy:telegraph").length };
+  });
+  assert.equal(got.most, 3, `${got.most} fire at once with turns to spare`);
+  assert.ok(got.warnings >= 15, `only ${got.warnings} warnings in 40 s`);
+  assert.deepEqual(errors, []);
+  notes.push("never more than three guns, however many turns the difficulty allows");
+}
+
+async function aimsFromItsBody(browser) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const nav = G.physics.nav;
+    S.begin(-13, -20);
+    const find = nav.findPath;
+    nav.findPath = () => null;
+    const robots = [S.rifle(-13, -8), S.rifle(-5, -5)];
+    let away = 0;
+    let worst = 0;
+    S.run(20, () => {
+      P.health = P.maxHealth;
+      for (const e of robots) {
+        const out = Math.hypot(e.sensor.x - e.pos.x, e.sensor.z - e.pos.z);
+        worst = Math.max(worst, out);
+        if (e.hasPost && Math.hypot(e.post.x - e.pos.x, e.post.z - e.pos.z) > 0.6 && e.mode === "engage") {
+          away++;
+          if (out > 0.01) return void (worst = Math.max(worst, 100 + out));
+        }
+      }
+    });
+    nav.findPath = find;
+    return { away, worst };
+  });
+  assert.ok(got.away > 30, `hardly ever away from its post (${got.away} ticks)`);
+  assert.ok(got.worst < 1.3, `it sees from ${got.worst % 100} m beside its body`);
+  assert.deepEqual(errors, []);
+}
+
+async function copesInTheOpen(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const level = G.level;
+    const nav = G.physics.nav;
+    const real = { cover: level.coverPoints, sight: G.physics.lineOfSight, blocks: SLThrow.blocks, walk: nav.isWalkable };
+    const start = (cover) => {
+      level.coverPoints = cover;
+      S.begin(-13, -20);
+      const e = S.rifle(-13, -8);
+      S.engage(e);
+      return e;
+    };
+    const far = (e, p) => Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
+    const out = {};
+    start([]);
+    out.shoots = S.run(12, () => {
+      P.health = P.maxHealth;
+      return S.log.some((l) => l.name === "enemy:fire");
+    });
+    let e = start([]);
+    SLThrow.blocks = () => true;
+    let from = far(e, P.pos);
+    S.run(3);
+    out.away = far(e, P.pos) - from;
+    SLThrow.blocks = real.blocks;
+    e = start([]);
+    const spot = Array.from({ length: 16 }, (_, i) => S.ground(e.pos.x + Math.cos((i * Math.PI) / 8) * 5, e.pos.z + Math.sin((i * Math.PI) / 8) * 5)).find((p) => nav.isWalkable(p.x, p.z) && nav.clearLine(e.pos, p));
+    level.coverPoints = [spot];
+    SLThrow.blocks = () => true;
+    G.physics.lineOfSight = () => true;
+    from = far(e, spot);
+    S.run(3);
+    out.cover = [from, far(e, spot)];
+    SLThrow.blocks = real.blocks;
+    G.physics.lineOfSight = real.sight;
+    e = start([]);
+    SLThrow.blocks = () => true;
+    S.run(0.2);
+    nav.isWalkable = () => false;
+    S.run(2);
+    out.crouch = [e.state.crouch, e.speed, e.mode];
+    nav.isWalkable = real.walk;
+    SLThrow.blocks = real.blocks;
+    level.coverPoints = real.cover;
+    S.clear();
+    return out;
+  });
+  assert.ok(got.shoots, "in the open with a line it does not shoot");
+  assert.ok(got.away > 2, `without a line or cover it moved ${got.away.toFixed(1)} m away`);
+  assert.ok(got.cover[0] > 3 && got.cover[1] < 1, `it did not go to the nearest cover: ${got.cover}`);
+  assert.ok(got.crouch[0] > 0.9 && got.crouch[1] < 0.05 && got.crouch[2] === "engage", `with nowhere to go: crouch, speed, mode ${got.crouch}`);
+  assert.deepEqual(errors, []);
+  notes.push("in the open it shoots, falls back, goes to cover or crouches");
+}
+
+async function searchesOneAtATime(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const nav = G.physics.nav;
+    S.begin(-13, -20);
+    const find = nav.findPath;
+    const calls = [];
+    const robots = [];
+    nav.findPath = (from, to) => {
+      calls.push({ frame: G.time.frame, t: G.time.t, who: robots.findIndex((e) => e.pos === from) });
+      return find.call(nav, from, to);
+    };
+    const woke = G.time.t;
+    robots.push(...S.eight());
+    S.run(6, () => void (P.health = P.maxHealth));
+    nav.findPath = find;
+    const per = {};
+    for (const c of calls) per[c.frame] = (per[c.frame] || 0) + 1;
+    return {
+      most: Math.max(...Object.values(per)),
+      first: robots.map((e, i) => (calls.find((c) => c.who === i)?.t ?? Infinity) - woke),
+    };
+  });
+  assert.equal(got.most, 1, `${got.most} path searches in one tick`);
+  assert.ok(Math.max(...got.first) <= 0.6, `first searches after ${got.first.map((t) => t.toFixed(2))} s`);
+  assert.deepEqual(errors, []);
+  notes.push(`eight woken at once search one per tick, the last after ${Math.max(...got.first).toFixed(2)} s`);
+}
+
+async function warnsForAllToSee(browser, notes) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    S.begin(-13, -20);
+    const e = S.rifle(-13, -8);
+    const sparks = G.fx.sparks;
+    const muzzle = new S.V();
+    let glints = 0;
+    G.fx.sparks = (at, ...more) => {
+      e.body.muzzle.getWorldPosition(muzzle);
+      at.distanceTo(muzzle) < 0.15 && glints++;
+      return sparks.call(G.fx, at, ...more);
+    };
+    const light = () => [e.lens.color.r, e.lens.color.g];
+    const out = { seen: S.run(20, () => e.es === "warn") };
+    const lit = [light()];
+    while (e.es === "warn") {
+      T.sim(1, S.dt);
+      e.es === "warn" && lit.push(light());
+    }
+    out.high = Math.max(...lit.map(([r, g]) => r + g));
+    out.white = Math.max(...lit.map(([, g]) => g));
+    out.low = Math.min(...lit.map(([r]) => r));
+    out.pulses = lit.filter(([, g], i) => g > 1 && !(lit[i - 1]?.[1] > 1)).length;
+    out.glints = glints;
+    G.fx.sparks = sparks;
+    out.again = S.run(20, () => e.es === "warn");
+    e.damage(40, e.pos.clone(), new S.V(0, 0, -1), "arm");
+    out.after = light();
+    out.mood = [e.lensC[0], e.lensC[1]];
+    return out;
+  });
+  assert.ok(got.seen && got.again, "it never warned");
+  assert.ok(got.high > 8 && got.white > 2 && got.low < 0.6, `light ${got.low.toFixed(2)} to ${got.high.toFixed(2)}, green ${got.white.toFixed(2)}`);
+  assert.ok(got.pulses >= 2 && got.glints >= 4, `${got.pulses} pulses, ${got.glints} glints`);
+  assert.deepEqual(got.after, got.mood, "a broken arm leaves the glare on");
+  assert.deepEqual(errors, []);
+  notes.push(`the warning pulses ${got.pulses} times white with a glint at the muzzle`);
+}
+
+async function forgetsItsRefuge(browser) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    S.begin(-13, -20);
+    const spawn = () => S.rifle(-13, -8, { state: "patrol", yaw: 0 });
+    const e = spawn();
+    S.run(0.1);
+    e.hasRefuge = true;
+    e.refuge.set(-5, 0, -5);
+    S.run(0.1);
+    const out = { mode: e.mode, kept: e.hasRefuge };
+    S.clear();
+    let resets = 0;
+    const reset = e.body.reset;
+    e.body.reset = () => (resets++, reset());
+    out.same = spawn() === e;
+    out.resets = resets;
+    e.body.reset = reset;
+    const squad = SLSquad.create({ nav: __G.physics.nav, cover: __G.level.coverPoints, time: __G.time, sees: (a, b) => __G.physics.lineOfSight(a, b) });
+    const member = { id: 1, pos: e.pos, range: [8, 24] };
+    const target = { pos: __G.player.pos, eye: __G.player.eye };
+    __G.time.frame++;
+    const first = squad.pick(member, target);
+    out.shared = !!first && squad.pick(member, target) === first;
+    return out;
+  });
+  assert.deepEqual(got, { mode: "patrol", kept: false, same: true, resets: 1, shared: true });
+  assert.deepEqual(errors, []);
+}
+
+async function isHitLimbByLimb(browser) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const V = S.V;
+    S.begin(-13, -20);
+    const parts = [];
+    const broke = [];
+    const offs = [G.events.on("enemy:hit", (ev) => parts.push(ev.part)), G.events.on("enemy:part", (ev) => broke.push(ev.part))];
+    const out = {};
+    for (const [part, shots] of [["weak", 1], ["arm", 4], ["leg", 5]]) {
+      S.clear();
+      const e = S.rifle(-13, -8, { passive: true, yaw: Math.PI });
+      e.hp = 1000;
+      T.sim(20, S.dt);
+      let found = null;
+      for (const turn of [0, 0.5, -0.5, 1.1, -1.1, 1.6, -1.6]) {
+        for (const zone of e.body.hitZones()) {
+          if (found || zone.part !== part) continue;
+          const at = zone.center ? zone.center.clone() : zone.a.clone().lerp(zone.b, 0.5);
+          const from = at.clone().add(new V(Math.sin(e.yaw + turn) * 4, 0, Math.cos(e.yaw + turn) * 4));
+          const dir = at.sub(from).normalize();
+          const hit = G.enemies.raycast(from, dir, 10);
+          if (hit && hit.enemy === e && hit.part === part) found = { from, dir };
+        }
+        if (found) break;
+      }
+      if (!found) {
+        out[part] = "no ray hits it";
+        continue;
+      }
+      parts.length = broke.length = 0;
+      for (let i = 0; i < shots; i++) G.combat.playerShot(found.from.clone(), found.dir.clone(), { damage: 10 });
+      out[part] = [parts.filter((p) => p === part).length, broke.join(), 1000 - e.hp];
+    }
+    offs.forEach((off) => typeof off === "function" && off());
+    return out;
+  });
+  assert.deepEqual(got, { weak: [1, "", 22], arm: [4, "arm", 40], leg: [5, "leg", 50] });
+  assert.deepEqual(errors, []);
+}
+
+async function punchesOnlyWhatItReaches(browser) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const sight = G.physics.lineOfSight;
+    const out = {};
+    const cases = {
+      reached: () => {},
+      wall: () => (G.physics.lineOfSight = () => false),
+      gone: () => T.place(-13, G.physics.groundHeight(-13, -23, 6), -23),
+      stunned: (e) => G.enemies.stun(e, 2),
+    };
+    for (const [name, act] of Object.entries(cases)) {
+      S.begin(-13, -20);
+      const e = S.rifle(-13, -18.8);
+      e.damage(40, e.pos.clone(), new S.V(0, 0, -1), "arm");
+      const started = S.run(10, () => e.es === "punch");
+      S.log.length = 0;
+      P.invulnerable = false;
+      P.health = P.maxHealth;
+      act(e);
+      S.run(name === "stunned" ? 1.8 : 0.9);
+      out[name] = [started, S.log.filter((l) => l.name === "player:hit").length];
+      G.physics.lineOfSight = sight;
+      T.god();
+    }
+    return out;
+  });
+  assert.deepEqual(got, { reached: [true, 1], wall: [true, 0], gone: [true, 0], stunned: [true, 0] });
+  assert.deepEqual(errors, []);
+}
+
+async function givesTheTurnBack(browser) {
+  const { page, errors } = await fight(browser);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const ctx = G.enemies.debug.ctx;
+    const ways = {
+      death: (e) => e.damage(1e4, e.pos.clone(), new S.V(0, 0, -1), "body"),
+      arm: (e) => e.damage(40, e.pos.clone(), new S.V(0, 0, -1), "arm"),
+      clear: () => G.enemies.clear(),
+    };
+    const out = {};
+    for (const state of ["warn", "burst"])
+      for (const [name, act] of Object.entries(ways)) {
+        S.begin(-13, -20);
+        const e = S.rifle(-13, -8);
+        const reached = S.run(25, () => e.es === state);
+        const held = [e.hasToken, ctx.tokens];
+        act(e);
+        S.run(0.1);
+        out[`${name} in ${state}`] = [reached, ...held, e.hasToken, ctx.tokens];
+      }
+    return out;
+  });
+  for (const [name, seen] of Object.entries(got)) assert.deepEqual(seen, [true, true, 1, false, 0], name);
+  assert.deepEqual(errors, []);
+}
+
 async function hasItsOwnSounds(browser) {
   const { page, errors } = await fight(browser);
   const got = await page.evaluate(() =>
@@ -1100,6 +1417,35 @@ async function hasItsOwnSounds(browser) {
   assert.deepEqual(errors, []);
 }
 
+async function isHeardInTheGame(browser) {
+  const { page, errors } = await island(browser, { noaudio: "" });
+  await page.evaluate(installFight);
+  const got = await page.evaluate(() => {
+    const G = __G;
+    const P = G.player;
+    const names = ["robot_warn", "robot_fire", "robot_step", "robot_punch", "robot_fall"];
+    const asked = Object.fromEntries(names.map((name) => [name, 0]));
+    for (const name of names) {
+      const sound = Ir[name];
+      Object.defineProperty(Ir, name, { get: () => (asked[name]++, sound), configurable: true });
+    }
+    S.begin(-13, -20);
+    const e = S.rifle(-13, -8);
+    S.run(20, () => S.log.some((l) => l.name === "enemy:fire"));
+    S.run(0.5);
+    e.damage(40, e.pos.clone(), new S.V(0, 0, -1), "arm");
+    P.invulnerable = false;
+    S.run(20, () => {
+      if (S.log.some((l) => l.name === "enemy:melee")) return true;
+      P.health = P.maxHealth;
+    });
+    e.damage(1e4, e.pos.clone(), new S.V(0, 0, -1), "body");
+    return asked;
+  });
+  for (const [name, times] of Object.entries(got)) assert.ok(times > 0, `${name} is never played: ${JSON.stringify(got)}`);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
 
 module.exports = {
   name: "stevedore-fight",
@@ -1114,7 +1460,7 @@ module.exports = {
     await scalesLikeHounds(browser, notes);
     await takesTurns(browser);
     await hidesAndHunts(browser, notes);
-    for (const test of [firesFromCoverInTurns, oneFlanks, losesArmsAndLegs, stopsForSmokeAndStun, diesQuietlyOnlyUnaware, answersAPlayerOutOfReach, comesBackClean, hasItsOwnSounds]) await test(browser, notes);
+    for (const test of [firesFromCoverInTurns, oneFlanks, losesArmsAndLegs, stopsForSmokeAndStun, diesQuietlyOnlyUnaware, answersAPlayerOutOfReach, comesBackClean, hasItsOwnSounds, neverMoreThanThreeGuns, aimsFromItsBody, copesInTheOpen, searchesOneAtATime, warnsForAllToSee, forgetsItsRefuge, isHitLimbByLimb, punchesOnlyWhatItReaches, givesTheTurnBack, isHeardInTheGame]) await test(browser, notes);
     await battlefield.page.close();
     battlefield = null;
     await keepsOtherOperationsAsTheyWere(browser);

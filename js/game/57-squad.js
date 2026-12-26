@@ -37,6 +37,8 @@ const SLSquad = (() => {
     let retryAt = -Infinity;
     let lastCall = time.t;
 
+    const expire = (entry, id) => time.t - entry.heard > SPEC.silent && known.delete(id);
+
     const eyeMoved = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) >= SPEC.moved;
     const failedAt = (spot, { eye }) => {
       const last = failed.get(spot);
@@ -47,7 +49,7 @@ const SLSquad = (() => {
       const gap = time.t - lastCall;
       lastCall = time.t;
       if (gap > SPEC.pause) for (const entry of known.values()) entry.heard += gap;
-      for (const [id, { heard }] of known) if (time.t - heard > SPEC.silent) known.delete(id);
+      known.forEach(expire);
     }
 
     function mayRetry(entry) {
@@ -136,6 +138,11 @@ const SLSquad = (() => {
       return null;
     }
 
+    function someoneWaitsLonger(entry, now) {
+      for (const other of known.values()) if (other.served < entry.served && other.asked >= now - 1) return true;
+      return false;
+    }
+
     function ask(member, target, flanking) {
       const now = time.frame;
       dropSilent();
@@ -143,8 +150,7 @@ const SLSquad = (() => {
       known.set(member.id, entry);
       entry.asked = now;
       entry.heard = time.t;
-      const behind = [...known.values()].some((e) => e.served < entry.served && e.asked >= now - 1);
-      if (turn !== now && !behind) {
+      if (turn !== now && !someoneWaitsLonger(entry, now)) {
         turn = now;
         entry.served = now;
         const before = entry.point && entry.point.spot;
@@ -155,7 +161,7 @@ const SLSquad = (() => {
       return shown(entry);
     }
 
-    const shown = ({ point }) => point && { pos: point.spot.clone(), side: point.side, low: point.low };
+    const shown = ({ point }) => point && (point.view ||= { pos: point.spot.clone(), side: point.side, low: point.low });
 
     return {
       pick: (member, target) => ask(member, target, false),

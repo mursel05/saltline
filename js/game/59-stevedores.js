@@ -53,6 +53,11 @@ const SLStevedores = (() => {
     flankPatience: 3,
     noPost: 0.4,
     refugeEvery: 1,
+    guns: 3,
+    beats: 10,
+    atPost: 0.5,
+    fleeEvery: 0.5,
+    fleeStep: 2.5,
     hidden: 0.9,
     wayEvery: 1.5,
     wayShort: 2,
@@ -75,6 +80,9 @@ const SLStevedores = (() => {
   let stillSince = null;
   let anchor = null;
   let target = null;
+  let searchedAt = -1;
+  const searchers = [];
+  const AWAY = [0, 0.8, -0.8, 1.6, -1.6];
 
   const tune = () => Object.fromEntries(Object.entries(ROLES).map(([role, numbers]) => [role, { ...numbers }]));
 
@@ -101,14 +109,6 @@ const SLStevedores = (() => {
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
-
-  function freshBody(body, pos) {
-    body.face.set("patrol");
-    body.group.position.copy(pos).y += 5;
-    body.setPose(REST, 1);
-    body.group.position.copy(pos);
-    body.setPose(REST, 1);
-  }
 
   function cover() {
     if (squad && squadLevel === n.level) return squad;
@@ -145,7 +145,8 @@ const SLStevedores = (() => {
   function leavePost(e) {
     squad && squad.leave(e.member);
     flanker === e && setFlanker(null);
-    e.hasPost = false;
+    e.hasPost = e.hasRefuge = false;
+    e.noPostT = e.refugeAt = 0;
   }
 
   function mood(e, name) {
@@ -162,8 +163,24 @@ const SLStevedores = (() => {
 
   const maySearch = (e) => n.time.t - e.failedAt >= SPEC.retry;
 
+  const leaveQueue = () => (searchers.shift().queued = false);
+
+  function turnToSearch(e) {
+    const { frame } = n.time;
+    e.askedAt = frame;
+    if (!e.queued) {
+      e.queued = true;
+      searchers.push(e);
+    }
+    while (searchers[0] !== e && searchers[0].askedAt < frame - 1) leaveQueue();
+    if (searchers[0] !== e || searchedAt === frame) return false;
+    leaveQueue();
+    searchedAt = frame;
+    return true;
+  }
+
   function plan(e, goal) {
-    if (!maySearch(e)) return;
+    if (!maySearch(e) || !turnToSearch(e)) return;
     e.goal.copy(goal);
     e.path = n.physics.nav.findPath(e.pos, e.goal);
     e.wp = 0;
@@ -283,12 +300,53 @@ const SLStevedores = (() => {
   function toCover(e, dt) {
     takePost(e, dt);
     const goal = e.hasPost ? e.post : e.hasRefuge ? e.refuge : null;
-    if (!goal || go(e, goal, e.numbers.runSpeed)) return true;
-    return e.lost;
+    if (!goal) return e.noPostT > SPEC.noPost ? "open" : "held";
+    if (go(e, goal, e.numbers.runSpeed)) return "held";
+    return e.lost ? "open" : "moving";
   }
 
+  function escape(e) {
+    const { nav } = n.physics;
+    const spots = n.level.coverPoints || [];
+    let best = null;
+    let bestFar = Infinity;
+    for (let i = 0; i < spots.length; i++) {
+      const spot = spots[i];
+      const far = flat(spot, e.pos);
+      if (far >= bestFar || !nav.isWalkable(spot.x, spot.z) || !nav.clearLine(e.pos, spot) || crowded(e, spot)) continue;
+      best = spot;
+      bestFar = far;
+    }
+    if (best) return !!e.flee.copy(best);
+    const away = Math.atan2(e.pos.x - target.pos.x, e.pos.z - target.pos.z);
+    for (let i = 0; i < AWAY.length; i++) {
+      e.flee.set(e.pos.x + Math.sin(away + AWAY[i]) * SPEC.fleeStep, e.pos.y, e.pos.z + Math.cos(away + AWAY[i]) * SPEC.fleeStep);
+      if (nav.isWalkable(e.flee.x, e.flee.z) && nav.clearLine(e.pos, e.flee)) return true;
+    }
+    return false;
+  }
+
+  function retreat(e) {
+    if (n.time.t >= e.fleeAt) {
+      e.fleeAt = n.time.t + SPEC.fleeEvery;
+      e.fleeing = escape(e);
+    }
+    const far = e.fleeing ? flat(e.flee, e.pos) : 0;
+    if (far < SPEC.arrive) {
+      e.es = "cover";
+      e.duck = 1;
+      return;
+    }
+    const pace = Math.min(e.numbers.runSpeed, 0.6 + far * 4) * (e.legOff ? 0.5 : 1);
+    e.es = "move";
+    e.duck = 0;
+    e.want.set(((e.flee.x - e.pos.x) / far) * pace, 0, ((e.flee.z - e.pos.z) / far) * pace);
+  }
+
+  const atPost = (e) => e.hasPost && flat(e.post, e.pos) <= SPEC.atPost;
+
   function peekFrom(e) {
-    if (!e.hasPost) return e.sensor.set(e.pos.x, e.pos.y + SPEC.eye, e.pos.z);
+    if (!atPost(e)) return e.sensor.set(e.pos.x, e.pos.y + SPEC.eye, e.pos.z);
     const by = e.low ? 0 : SPEC.lean * e.side;
     const dx = target.pos.x - e.post.x;
     const dz = target.pos.z - e.post.z;
@@ -312,27 +370,55 @@ const SLStevedores = (() => {
     glare(e, 1);
   }
 
+  function gunsUp() {
+    let up = 0;
+    for (const other of n.enemies.list) if (other.alive && other.type === "stevedore" && (other.es === "warn" || other.es === "burst")) up++;
+    return up;
+  }
+
+  function warn(e) {
+    if (gunsUp() >= SPEC.guns || !e.ctx.requestToken(e)) return;
+    e.es = "warn";
+    e.esT = e.numbers.telegraph;
+    e.beat = -1;
+    warnGlare(e);
+    n.events.emit("enemy:telegraph", { enemy: e, type: e.type, time: e.numbers.telegraph, pos: e.pos });
+  }
+
+  function warnGlare(e) {
+    const beat = Math.floor((e.numbers.telegraph - e.esT) * SPEC.beats);
+    const lit = beat % 2 === 0;
+    if (beat !== e.beat) {
+      e.beat = beat;
+      const [r, g, b] = e.lensC;
+      lit ? e.lens.color.setRGB(r * 2.5 + 5, g * 2.5 + 3.5, b * 2.5 + 2.5) : glare(e, 0.25);
+    }
+    if (!lit) return;
+    e.body.muzzle.getWorldPosition(e.muzzle);
+    e.dir.copy(target.eye).sub(e.muzzle).normalize();
+    n.fx.sparks(e.muzzle, e.dir, 0);
+  }
+
   function shoot(e, dt) {
     if (flanker === null && n.time.t - stillSince >= SPEC.flankAfter && (e.es === "cover" || e.es === "move")) setFlanker(e);
     if (e.es === "warn" || e.es === "burst") return attack(e, dt);
-    const settled = toCover(e, dt);
+    const stance = toCover(e, dt);
     peekFrom(e);
-    if (!settled) {
+    if (stance === "moving") {
       e.es = "move";
       return;
     }
     e.es = "cover";
     faceTo(e, target.pos);
     e.duck = sheltered(e) ? 1 : 0;
-    if (e.cool > 0 || n.player.alive === false) return;
+    const open = stance === "open";
+    if (n.player.alive === false || (!open && e.cool > 0)) return;
     if (e.los && clearShot(e)) {
-      if (!e.ctx.requestToken(e)) return;
-      e.es = "warn";
-      e.esT = e.numbers.telegraph;
-      glare(e, 2.5);
-      n.events.emit("enemy:telegraph", { enemy: e, type: e.type, time: e.numbers.telegraph, pos: e.pos });
+      e.cool <= 0 && warn(e);
       return;
     }
+    open && retreat(e);
+    if (e.cool > 0) return;
     e.blindT += dt;
     if (e.blindT < e.hold) return;
     const [low, high] = e.numbers.hold;
@@ -345,16 +431,18 @@ const SLStevedores = (() => {
     faceTo(e, target.pos);
     peekFrom(e);
     e.duck = 0;
-    if (e.hasPost && !e.low) stepOut(e);
-    e.leanTo = e.hasPost && !e.low ? e.side : 0;
+    const leaning = atPost(e) && !e.low;
+    leaning && stepOut(e);
+    e.leanTo = leaning ? e.side : 0;
     e.aiming = true;
     if (!e.los || SLThrow.blocks(e.sensor, target.eye) || n.player.alive === false) return standDown(e);
     e.esT -= dt;
-    if (e.esT > 0) return;
     if (e.es === "warn") {
+      if (e.esT > 0) return warnGlare(e);
       e.es = "burst";
       e.shots = e.numbers.burst;
-    }
+      glare(e, 2.5);
+    } else if (e.esT > 0) return;
     if (!clearShot(e)) return standDown(e);
     fire(e);
     e.esT = e.numbers.burstGap;
@@ -413,20 +501,20 @@ const SLStevedores = (() => {
 
   function brawl(e, dt) {
     if (e.es === "punch") return punch(e, dt);
-    if (n.time.t >= e.wayAt && maySearch(e)) {
+    if (n.time.t >= e.wayAt && maySearch(e) && turnToSearch(e)) {
       e.wayAt = n.time.t + SPEC.wayEvery;
       e.blocked = !reaches(e);
     }
     if (e.blocked) {
-      const settled = toCover(e, dt);
-      e.es = settled ? "cover" : "move";
-      if (!settled) return;
+      const stance = toCover(e, dt);
+      e.es = stance === "moving" ? "move" : "cover";
+      if (stance === "moving") return;
       faceTo(e, target.pos);
       e.duck = sheltered(e) ? 1 : 0;
+      stance === "open" && seen(e) && retreat(e);
       return;
     }
     leavePost(e);
-    e.hasRefuge = false;
     e.es = "rush";
     faceTo(e, target.pos);
     if (withinArm(e, 0)) {
@@ -439,6 +527,11 @@ const SLStevedores = (() => {
     }
     e.faceYaw = null;
     go(e, target.pos, e.numbers.runSpeed);
+  }
+
+  function seen(e) {
+    e.probe.set(e.pos.x, e.pos.y + SPEC.chest, e.pos.z);
+    return n.physics.lineOfSight(target.eye, e.probe);
   }
 
   function withinArm(e, slack) {
@@ -469,7 +562,7 @@ const SLStevedores = (() => {
 
   function rifleman(e, dt) {
     if (e.mode !== "engage" || !n.player) {
-      if (e.es !== "move" || e.hasPost) {
+      if (e.es !== "move" || e.hasPost || e.hasRefuge) {
         leavePost(e);
         e.ctx.releaseToken(e);
         e.es = "move";
@@ -612,6 +705,12 @@ const SLStevedores = (() => {
       lost: false,
       stuckT: 0,
       failedAt: -Infinity,
+      queued: false,
+      askedAt: 0,
+      beat: -1,
+      flee: new T.Vector3(),
+      fleeing: false,
+      fleeAt: 0,
       walked: 0,
       roam: new T.Vector3(),
       roaming: false,
@@ -689,20 +788,20 @@ const SLStevedores = (() => {
         e.waitT = ctx.rng() * 1.5;
         e.path = e.faceYaw = e.act = e.mood = null;
         e.there = e.lost = e.roaming = e.hasPost = e.hasRefuge = e.blocked = false;
-        e.noPostT = e.refugeAt = e.blindT = e.wayAt = 0;
+        e.noPostT = e.refugeAt = e.blindT = e.wayAt = e.fleeAt = 0;
+        e.fleeing = false;
         e.failedAt = -Infinity;
         e.armOff = e.legOff = e.beyondRepair = e.aiming = false;
         e.armHurt = e.legHurt = e.duck = e.leanTo = 0;
         e.member = { id: e.id, pos: e.pos, range: own.range };
         Object.assign(e.state, REST);
-        body.setOutfit(e.role);
         body.group.rotation.set(0, e.yaw, 0);
         body.group.visible = true;
         e.pos.copy(pos);
         e.pos.y = n.physics.groundHeight(pos.x, pos.z, pos.y + 1);
         e.home.copy(e.pos);
-        e.probe.copy(e.pos);
-        freshBody(body, e.probe);
+        body.reset();
+        body.setOutfit(e.role);
         mood(e, "patrol");
         senses();
       },
@@ -753,7 +852,7 @@ const SLStevedores = (() => {
 
     function senses() {
       e.fwd.set(Math.sin(e.yaw), 0, Math.cos(e.yaw));
-      if (e.es === "move" || !e.hasPost) e.sensor.set(e.pos.x, e.pos.y + SPEC.eye, e.pos.z);
+      if (e.armOff || e.es === "move" || !atPost(e)) e.sensor.set(e.pos.x, e.pos.y + SPEC.eye, e.pos.z);
     }
 
     function hurtLimb(amount, part) {
@@ -765,6 +864,7 @@ const SLStevedores = (() => {
       e[limb.flag] = true;
       if (part === "arm") {
         leavePost(e);
+        glare(e, 1);
         ctx.releaseToken(e);
         e.es = "move";
         e.cool = 0;
@@ -813,6 +913,8 @@ const SLStevedores = (() => {
     reset() {
       spawned = 0;
       squad = flanker = stillSince = null;
+      searchedAt = -1;
+      while (searchers.length) leaveQueue();
     },
     get flanker() {
       return flanker;
