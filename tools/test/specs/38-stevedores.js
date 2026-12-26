@@ -370,13 +370,29 @@ async function frugal(page, notes) {
     S.drop(robot);
     const early = freed;
     S.drop(other);
-    return { still, same, early, freed };
+    return { still, same, early };
   });
   assert.equal(r.still, 0, `standing still, the ground is asked for ${r.still} times in 60 frames`);
   assert.ok(r.same, "hitZones makes a new list every time");
   assert.equal(r.early, 0, "disposing one robot twice frees what another one uses");
-  assert.equal(r.freed, 1, "the last robot leaves its geometry behind");
   notes.push("a standing robot never asks for the ground, and disposing twice is harmless");
+}
+
+async function lastOut(page, notes) {
+  const r = await page.evaluate(() => {
+    const spare = S.robot();
+    let freed = 0;
+    S.meshes(spare)[0].geometry.addEventListener("dispose", () => freed++);
+    __G.enemies.clear();
+    const pooled = Array.from({ length: 8 }, () => __G.enemies.spawn("stevedore", __G.player.pos.clone(), { passive: true }).body);
+    __G.enemies.clear();
+    pooled.forEach((body) => body.dispose());
+    const early = freed;
+    S.drop(spare);
+    return { bodies: new Set(pooled).size, early, freed };
+  });
+  assert.deepEqual(r, { bodies: 8, early: 0, freed: 1 }, "the geometry is not freed exactly once, by the last robot");
+  notes.push("the geometry is freed once, when the last robot goes");
 }
 
 async function looks(page, notes) {
@@ -581,7 +597,7 @@ module.exports = {
     const notes = [];
     const areas = [
       { area: "yard", params: {}, parts: [noLateShader] },
-      { area: "island", params: { walk: "island" }, parts: [noLateShader, solidParts, sizes, feet, bothFeet, edges, reuse, frugal, looks, aiming, zones, damageAndActs, eight, leaks] },
+      { area: "island", params: { walk: "island" }, parts: [noLateShader, solidParts, sizes, feet, bothFeet, edges, reuse, frugal, looks, aiming, zones, damageAndActs, eight, leaks, lastOut] },
     ];
     for (const { area, params, parts } of areas) {
       const { page, errors } = await openGame(browser, { params: { step: "1", ...params }, viewport });
