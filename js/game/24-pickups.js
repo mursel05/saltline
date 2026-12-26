@@ -5,6 +5,7 @@ var SLPickups = (() => {
   const CHANCE = {
     gull: { ammo: 0.38, health: 0.12 },
     hound: { ammo: 0.55, health: 0.25 },
+    stevedore: { ammo: 0.55, health: 0.25 },
   };
   let geo = null;
   const mats = {};

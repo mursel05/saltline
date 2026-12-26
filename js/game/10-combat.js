@@ -459,7 +459,7 @@ function ey(n) {
             dx = l.pos.x - i.x,
             dz = l.pos.z - i.z,
             d = Math.hypot(dx, dz),
-            ay = l.pos.y + (l.type === "gull" ? 0 : l.isBoss ? 1 : 0.55);
+            ay = l.pos.y + (l.type === "gull" ? 0 : l.isBoss ? 1 : (l.hitY ?? 0.55));
           if (d - rad > r || ay < i.y - 2 || ay > i.y + 0.9) continue;
           let dot = d > 1e-3 ? (dx * fx + dz * fz) / d : 1;
           if (dot < Math.cos(ar) && d > rad + 0.2) continue;
@@ -472,7 +472,7 @@ function ey(n) {
         let l = best.e,
           dir = new K(best.dx, 0, best.dz),
           bk = !1;
-        if ((dir.lengthSq() < 1e-6 ? dir.set(fx, 0, fz) : dir.normalize(), l.type === "hound" && !l.isBoss && l.mode !== "engage" && l.fwd)) {
+        if ((dir.lengthSq() < 1e-6 ? dir.set(fx, 0, fz) : dir.normalize(), SLKinds[l.type]?.ground && !l.isBoss && l.mode !== "engage" && l.fwd)) {
           let px = -dir.x,
             pz = -dir.z;
           bk = l.fwd.x * px + l.fwd.z * pz < -0.25;

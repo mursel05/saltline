@@ -55,6 +55,7 @@ function pT(n) {
       }
     };
     (V && (ne(V, f.enemies, he.ai), ne(V.gull, f.enemies.gull, he.gull), ne(V.hound, f.enemies.hound, he.hound)),
+      V && SLStevedores.scale(V, f.enemies, V.hound.hp / f.enemies.hound.hp, V.hound.shotDamage / f.enemies.hound.shotDamage),
       ne(i.tuning, f.player, he.player),
       Object.assign(xi, c(f.flow), c(he.flow || {})),
       SLOperations.applyTuning(xi, V, g.mode, 0),
@@ -213,7 +214,7 @@ function pT(n) {
       update: re,
       reinforce(Y) {
         let he = 0;
-        for (let V of ["gull", "hound"])
+        for (let V of Object.keys(SLKinds))
           for (let ne = 0; ne < (Y[V] || 0); ne++) g.queue.push({ type: V, pos: O(V), at: g.time + 1.8 + he++ * xi.spawnStagger });
         g.waveHot = 30;
       },
@@ -323,6 +324,7 @@ function pT(n) {
       SLThrow.reset(),
       SLSpecialFire.clear(),
       SLVariants.reset(),
+      SLStevedores.reset(),
       SLStealth.begin(!p()),
       SLMissions.reset(SLOperations.tasksOf(), p()),
       SLIsland.begin(p() ? null : SLOperations.current.island),
@@ -475,7 +477,7 @@ function pT(n) {
       setTimeout(() => ee(!0), 700));
   }
   function j(Y) {
-    let he = Y === "gull" ? "air" : "ground",
+    let he = SLKinds[Y].ground ? "ground" : "air",
       V = n.level.enemySpawns || [],
       ne = V.filter((ye) => ye.type === he);
     return ne.length ? ne : V;
@@ -488,7 +490,7 @@ function pT(n) {
       let ze = Math.hypot(Ve.pos.x - V.x, Ve.pos.z - V.z),
         Ge = n.rng() * 1.5;
       if (((Ge += ze >= he ? 2 + Math.min(1, (ze - he) / 30) * 0.5 : -(he - ze) / 4), ne)) {
-        (L.copy(Ve.pos), (L.y += Y === "gull" ? 0 : 1));
+        (L.copy(Ve.pos), (L.y += SLKinds[Y].ground ? 1 : 0));
         let Ne = !0;
         try {
           Ne = n.physics.lineOfSight(L, i.eye);
@@ -503,7 +505,7 @@ function pT(n) {
       (g.used.set(Te, g.time), Ue.copy(Te.pos));
       let Ve = (n.rng() - 0.5) * 2.4,
         ze = (n.rng() - 0.5) * 2.4,
-        Ge = Y === "gull";
+        Ge = !SLKinds[Y].ground;
       try {
         Ge || (Ge = n.physics.nav.isWalkable(Ue.x + Ve, Ue.z + ze));
       } catch {
@@ -514,12 +516,13 @@ function pT(n) {
       let Ve = n.rng() * Math.PI * 2;
       Ue.set(Hn(V.x + Math.cos(Ve) * 26, -34, 26), 0, Hn(V.z + Math.sin(Ve) * 26, -26, 24));
     }
-    return (Y === "gull" && Ue.y < 2.5 && (Ue.y = 6 + n.rng() * 3), Ue);
+    return (!SLKinds[Y].ground && Ue.y < 2.5 && (Ue.y = 6 + n.rng() * 3), Ue);
   }
   function q(Y, he, V) {
     let ne = null;
     try {
-      ne = n.enemies.spawn(Y, he, SLVariants.assign(Y, V || {}));
+      let ye = SLVariants.assign(Y, V || {});
+      ne = n.enemies.spawn(Y, he, Y === "stevedore" ? SLStevedores.assignRole(ye) : ye);
     } catch (ye) {
       console.error("[game] enemies.spawn threw", ye);
     }
@@ -527,8 +530,8 @@ function pT(n) {
   }
   function ue() {
     let Y = (n.level.playerStart && n.level.playerStart.pos) || i.pos;
-    for (let he of ["gull", "hound"])
-      for (let V = 0, ne = xi.patrol[he] + SLStealth.extra(he); V < ne; V++)
+    for (let he of Object.keys(SLKinds))
+      for (let V = 0, ne = (xi.patrol[he] || 0) + SLStealth.extra(he); V < ne; V++)
         q(he, SLStealth.post(V, he, Y) || O(he, { minDist: 32, from: Y, preferHidden: !0 }), { state: "patrol" });
   }
   function de(Y) {
@@ -537,6 +540,7 @@ function pT(n) {
       V = [];
     for (let Re = 0; Re < he.gull; Re++) V.push("gull");
     for (let Re = 0; Re < he.hound; Re++) V.splice(Math.min(V.length, 1 + Re * 2), 0, "hound");
+    for (let Re = 0; Re < (he.stevedore || 0); Re++) V.splice(Math.min(V.length, 2 + Re * 2), 0, "stevedore");
     let ne = 0,
       ye = 0;
     (V.forEach((Re, Ue) => {
@@ -572,7 +576,7 @@ function pT(n) {
     if (g.allCut && !SLStealth.quiet) {
       if (((g.pursuitT -= Y), g.pursuitT <= 0 && g.pursuitLeft > 0 && !g.queue.length && he < xi.pursuitMinAlive)) {
         ((g.pursuitT = xi.pursuitEvery), g.pursuitLeft--);
-        let V = n.rng() < SLOperations.gullShare() ? "gull" : "hound";
+        let V = SLOperations.pursuitKind(n.rng());
         g.queue.push({ type: V, pos: O(V), at: g.time + 0.5 });
       }
       g.pursuitT <= 0 && ((g.pursuitT = 4), a(n.enemies, "alert", i.pos, 90));

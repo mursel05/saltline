@@ -1886,6 +1886,7 @@ function ZS(n, e, t, i, s, o, r) {
   return ((h = h < 0 ? 0 : h > 1 ? 1 : h), $S.copy(t).addScaledVector(qh, h), KS(n, e, $S, s, o, r));
 }
 var GULL_AREA = { x0: -36.5, x1: 28.5, z0: -28.5, z1: 26.5 };
+var SLKinds = { gull: { ground: !1 }, hound: { ground: !0 }, stevedore: { ground: !0 } };
 var Bi = {
     gull: Jy,
     hound: tb,
@@ -1901,6 +1902,7 @@ var Bi = {
     exposureDown: 0.45,
     poolGulls: 10,
     poolHounds: 8,
+    poolStevedores: 8,
     maxWrecks: 5,
     maxBolts: 32,
   },
@@ -1976,7 +1978,7 @@ async function W5(n) {
       tokens: 0,
       tokenT: -9,
       lastType: "",
-      wantT: { gull: -9, hound: -9 },
+      wantT: Object.fromEntries(Object.keys(SLKinds).map((k) => [k, -9])),
       mergeSimple: (k) => Tr(k, !1),
       requestToken(k) {
         if (k.hasToken) return !0;
@@ -1984,8 +1986,8 @@ async function W5(n) {
         for (let Z of t) Z.alive && C++;
         let A = C > 5 ? Bi.maxTokensCrowd : Bi.maxTokens,
           F = f.t - f.tokenT,
-          H = k.type === "gull" ? "hound" : "gull",
-          N = f.lastType === k.type && f.t - f.wantT[H] < 0.5 && F < Bi.tokenGap * 2.2;
+          H = Object.keys(f.wantT).some((Z) => Z !== k.type && f.t - f.wantT[Z] < 0.5),
+          N = f.lastType === k.type && H && F < Bi.tokenGap * 2.2;
         return f.tokens >= A || F < Bi.tokenGap || N
           ? ((f.wantT[k.type] = f.t), !1)
           : (f.tokens++, (f.tokenT = f.t), (f.lastType = k.type), (k.hasToken = !0), !0);
@@ -2080,7 +2082,10 @@ async function W5(n) {
     h = WS(),
     p = VS(),
     d = [],
-    m = [];
+    m = [],
+    stevedores = [],
+    pools = { gull: d, hound: m, stevedore: stevedores };
+  Bi.stevedore = SLStevedores.tune();
   for (let k = 0; k < Bi.poolGulls; k++) {
     let C = XS(f, h, u, k);
     (d.push(C), s.add(C.rig.group));
@@ -2088,6 +2093,10 @@ async function W5(n) {
   for (let k = 0; k < Bi.poolHounds; k++) {
     let C = jS(f, p, u, k);
     (m.push(C), s.add(C.rig.group));
+  }
+  for (let k = 0; k < Bi.poolStevedores; k++) {
+    let C = SLStevedores.create(f, Bi, u);
+    (stevedores.push(C), s.add(C.rig.group));
   }
   let x = [];
   for (let k = 0; k < Bi.maxBolts; k++) x.push({ on: !1, life: 0, len: 0, pos: new K(), dir: new K(), from: new K() });
@@ -2206,7 +2215,7 @@ async function W5(n) {
       k.rig.group.rotation.z = k.stunRoll + Math.sin(f.t * 95) * 0.035;
       if (((k.stunSparkT -= C), k.stunSparkT > 0)) return;
       k.stunSparkT = 0.08;
-      let A = k.type === "hound" ? 0.6 : 0,
+      let A = k.type === "gull" ? 0 : (k.hitY ?? 0.6),
         F = new K(k.pos.x + (e() - 0.5) * 0.6, k.pos.y + A + (e() - 0.5) * 0.4, k.pos.z + (e() - 0.5) * 0.6),
         H = new K((e() - 0.5) * 0.7, e() * 0.5, (e() - 0.5) * 0.7).add(F);
       n.fx.tracer(F, H, { color: 7324671, speed: 5, width: 0.014, trail: !1 });
@@ -2214,6 +2223,7 @@ async function W5(n) {
     U = {
       list: t,
       TUNE: Bi,
+      kinds: SLKinds,
       stun(k, C) {
         if (k.isBoss || !k.alive || k.passive || k.stunned || f.t < k.stunSafe) return !1;
         ((k.stunned = !0), (k.stunT = C), (k.stunSparkT = 0), (k.stunRoll = k.rig.group.rotation.z));
@@ -2227,7 +2237,7 @@ async function W5(n) {
         return !0;
       },
       spawn(k, C, A = {}) {
-        let F = k === "gull" ? d : k === "hound" ? m : null;
+        let F = pools[k];
         if (!F) return null;
         let H = null;
         for (let N of F)
@@ -2235,9 +2245,9 @@ async function W5(n) {
             H = N;
             break;
           }
-        if (!H && k === "hound" && i.length) {
-          let N = i[0];
-          (f.retire(N), (H = N));
+        if (!H && SLKinds[k].ground) {
+          let N = i.find((Z) => Z.type === k);
+          N && (f.retire(N), (H = N));
         }
         return H
           ? (H.stunned && endStun(H),
@@ -2271,8 +2281,7 @@ async function W5(n) {
         return k;
       },
       clear() {
-        for (let k of d) k.active && k._deactivate();
-        for (let k of m) k.active && k._deactivate();
+        for (let F of Object.values(pools)) for (let k of F) k.active && k._deactivate();
         ((t.length = 0), (i.length = 0), (f.tokens = 0));
         for (let k of x) k.on = !1;
         ((g.count = 0), _ && _.light && (_.light.intensity = 0));
@@ -2307,6 +2316,7 @@ async function W5(n) {
         ctx: f,
         gulls: d,
         hounds: m,
+        stevedores,
         wrecks: i,
         bolts: x,
         mats: u,

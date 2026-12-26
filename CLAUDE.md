@@ -107,6 +107,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `55-launcher.js` | GL-4 Depth Charge grenades: flight, one bounce, fuse and blast (through `SLThrow.blast`). A direct hit on a boss costs it the full damage | `SLLauncher.grenades`, `SPEC` |
 | `56-arc-coil.js` | AC-2 Livewire beam: target, jumps to nearby enemies, the contact time that stuns, arc meshes, hum and coil glow | `SLArcCoil.SPEC` |
 | `60-level-cells.js` | On Low, skips the parts of the level outside the view: sorts each merged mesh by 8 m cells and draws only the visible ranges | `SLLevelCells` |
+| `59-stevedores.js` | Stevedores, the third enemy type: numbers per role (in `enemies.TUNE.stevedore`), the body, who comes as what. `enemies.kinds` says which types walk | `SLStevedores`, `assignRole` |
 | `99-boot.js` | Boot sequence | `cL` |
 
 Tuning constants in `15-menu.js`:
@@ -170,7 +171,7 @@ Append an entry to `OPS` in `20-operations.js` with these fields:
 | `par` | `[fastSeconds, okSeconds]` |
 | `debrief` | Debrief title |
 | `atmos` (optional) | `{rain, exposure, saturation, sun, thunder}` |
-| `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound", gullShare, maxAliveAdd, pursuitAdd, hpMul, dmgMul}` |
+| `mods` (optional) | `{patrol, waveAdd, only: "gull"\|"hound"\|"stevedore", gullShare, mix, roles, maxAliveAdd, pursuitAdd, hpMul, dmgMul}`. `patrol` and `waveAdd` count `{gull, hound, stevedore}`; `mix` holds their shares in pursuit; `roles` is `{mechanic: 4, foreman: 8}`, every Nth Stevedore, at most one of each alive |
 | `timeLimit` (optional) | Seconds |
 | `scene` (optional) | Id of a scene in `48-scenes.js` that plays before the results |
 | `island` (optional) | `"reveal"`: fades in over 8 seconds after the last objective while the rain eases off. `"near"`: there from the start, 1.8 times larger. Hidden when left out |

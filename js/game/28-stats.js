@@ -392,6 +392,8 @@ const SLStats = (() => {
     const s = summarize(runs);
     const wins = runs.filter((r) => r.result === "complete").length;
     const lost = runs.filter((r) => r.result === "died" || r.result === "failed").length;
+    const stevedores = Object.values(s.guns).some((g) => g.stk.stevedore);
+    const span = stevedores ? 3 : 2;
     const gunRows = Object.entries(s.guns)
       .sort((a, b) => b[1].kills - a[1].kills || b[1].shots - a[1].shots)
       .map(([id, g]) => {
@@ -399,14 +401,14 @@ const SLStats = (() => {
           const m = median(g.stk[t]);
           return m == null ? "—" : String(r1(m));
         };
-        return `<tr><th>${esc(gunName(id))}</th><td>${g.shots}</td><td>${pct(g.hits, g.shots)}</td><td>${g.weak}</td><td>${g.kills}</td><td>${g.held >= 30 ? r1((g.timedKills * 60) / g.held) : "—"}</td><td>${stk("gull")}</td><td>${stk("hound")}</td></tr>`;
+        return `<tr><th>${esc(gunName(id))}</th><td>${g.shots}</td><td>${pct(g.hits, g.shots)}</td><td>${g.weak}</td><td>${g.kills}</td><td>${g.held >= 30 ? r1((g.timedKills * 60) / g.held) : "—"}</td><td>${stk("gull")}</td><td>${stk("hound")}</td>${stevedores ? `<td>${stk("stevedore")}</td>` : ""}</tr>`;
       })
       .join("");
     const m = s.melee;
-    const meleeRow = m.swings ? `<tr><th>Melee</th><td>${m.swings}</td><td>${pct(m.hits, m.swings)}</td><td>—</td><td>${m.kills}</td><td>—</td><td colspan="2">${m.takedowns} takedowns</td></tr>` : "";
+    const meleeRow = m.swings ? `<tr><th>Melee</th><td>${m.swings}</td><td>${pct(m.hits, m.swings)}</td><td>—</td><td>${m.kills}</td><td>—</td><td colspan="${span}">${m.takedowns} takedowns</td></tr>` : "";
     const gr = s.grenades;
-    const fragRow = gr.frag ? `<tr><th>Frag</th><td>${gr.frag}</td><td>—</td><td>—</td><td>${gr.kills}</td><td>—</td><td colspan="2">${gr.hits} enemies hit</td></tr>` : "";
-    const smokeRow = gr.smoke ? `<tr><th>Smoke</th><td>${gr.smoke}</td><td>—</td><td>—</td><td>—</td><td>—</td><td colspan="2">thrown</td></tr>` : "";
+    const fragRow = gr.frag ? `<tr><th>Frag</th><td>${gr.frag}</td><td>—</td><td>—</td><td>${gr.kills}</td><td>—</td><td colspan="${span}">${gr.hits} enemies hit</td></tr>` : "";
+    const smokeRow = gr.smoke ? `<tr><th>Smoke</th><td>${gr.smoke}</td><td>—</td><td>—</td><td>—</td><td>—</td><td colspan="${span}">thrown</td></tr>` : "";
     const dmgTotal = Object.values(s.dmg).reduce((a, b) => a + b, 0);
     const dmgRows = Object.entries(s.dmg)
       .sort((a, b) => b[1] - a[1])
@@ -437,10 +439,10 @@ const SLStats = (() => {
       </dl>
       <h3>Weapons</h3>
       <div class="sl-stats-scroll"><table class="sl-stats-t">
-        <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Kills per minute with the gun in hand">Per min</th><th title="Median hits per Gull kill">Gull</th><th title="Median hits per Hound kill">Hound</th></tr></thead>
+        <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Kills per minute with the gun in hand">Per min</th><th title="Median hits per Gull kill">Gull</th><th title="Median hits per Hound kill">Hound</th>${stevedores ? `<th title="Median hits per Stevedore kill">Stevedore</th>` : ""}</tr></thead>
         <tbody>${gunRows}${meleeRow}${fragRow}${smokeRow}</tbody>
       </table></div>
-      <p class="sl-stats-note">Per min: kills per minute with the gun in hand. Gull and Hound: median hits to kill one.</p>
+      <p class="sl-stats-note">Per min: kills per minute with the gun in hand. Gull${stevedores ? ", Hound and Stevedore" : " and Hound"}: median hits to kill one.</p>
       <div class="sl-stats-cols">
         <div><h3>Damage taken</h3><ul class="sl-stats-bars">${dmgRows || "<li><span>none</span></li>"}</ul></div>
         <div><h3>What ended runs</h3><ul class="sl-stats-list">${deathRows || "<li><span>Nothing yet</span></li>"}</ul></div>

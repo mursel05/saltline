@@ -604,7 +604,7 @@ function uE(n, e, t) {
       ie.alive === !1 ||
       Sn.set(ie, {
         h: null,
-        type: ie.type === "hound" ? "hound" : "gull",
+        type: SLKinds[ie.type]?.ground ? "hound" : "gull",
         lx: ie.pos ? ie.pos.x : 0,
         ly: ie.pos ? ie.pos.y : 0,
         lz: ie.pos ? ie.pos.z : 0,
@@ -870,12 +870,12 @@ function uE(n, e, t) {
       if (ae - Te < 0.12) return;
       Te = ae;
       let pe = ie.enemy || {};
-      ke("alert", { pos: Kt(pe.pos) || Kt(ie.pos), variant: pe.type === "hound" ? 1 : 0, gain: 0.9 });
+      ke("alert", { pos: Kt(pe.pos) || Kt(ie.pos), variant: SLKinds[pe.type]?.ground ? 1 : 0, gain: 0.9 });
     }),
     Fe("enemy:fire", (ie) => {
       let ae = ie.type || (ie.enemy && ie.enemy.type),
         pe = Kt(ie.pos) || (ie.enemy && Kt(ie.enemy.pos));
-      (ke(ae === "hound" ? "hound_fire" : "gull_fire", { pos: pe, gain: 1, jitter: 0.04 }),
+      (ke(SLKinds[ae]?.ground ? "hound_fire" : "gull_fire", { pos: pe, gain: 1, jitter: 0.04 }),
         (me = Math.min(1, Math.max(me, 0.6) + 0.05)));
     }),
     Fe("enemy:step", (ie) => {
@@ -893,7 +893,7 @@ function uE(n, e, t) {
         Ee = ti(+ie.time || 0.55, 0.15, 1.5);
       (ke("telegraph", {
         pos: Kt(ie.pos) || Kt(ae.pos),
-        variant: pe === "hound" ? 1 : 0,
+        variant: SLKinds[pe]?.ground ? 1 : 0,
         pitch: 0.55 / Ee,
         gain: ie.melee ? 0.7 : 1,
         jitter: 0,
@@ -910,7 +910,7 @@ function uE(n, e, t) {
       let ae = ie.enemy,
         pe = ie.type || (ae && ae.type),
         Ee = Kt(ie.pos) || (ae && Kt(ae.pos));
-      (ae && xn(ae), ke(pe === "hound" ? "hound_die" : "gull_die", { pos: Ee, gain: 1, jitter: 0.05 }));
+      (ae && xn(ae), ke(SLKinds[pe]?.ground ? "hound_die" : "gull_die", { pos: Ee, gain: 1, jitter: 0.05 }));
     }),
     Fe("explosion", (ie) => {
       let ae = ti(+ie.size || 1, 0.3, 3),

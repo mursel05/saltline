@@ -470,13 +470,14 @@ var SLOperations = (() => {
 
   function addTo(obj, add) {
     if (!add) return obj;
-    return { gull: Math.max(0, (obj.gull || 0) + (add.gull || 0)), hound: Math.max(0, (obj.hound || 0) + (add.hound || 0)) };
+    return Object.fromEntries(Object.keys(SLKinds).map((k) => [k, Math.max(0, (obj[k] || 0) + (add[k] || 0))]));
   }
 
   function only(obj, kind) {
-    if (kind === "hound") return { gull: 0, hound: (obj.hound || 0) + Math.ceil((obj.gull || 0) * 0.5) };
-    if (kind === "gull") return { gull: (obj.gull || 0) + (obj.hound || 0), hound: 0 };
-    return obj;
+    if (!kind) return obj;
+    const { gull = 0, hound = 0, stevedore = 0 } = obj;
+    const total = hound + stevedore + (kind === "gull" ? gull : Math.ceil(gull * 0.5));
+    return { gull: 0, hound: 0, stevedore: 0, [kind]: total };
   }
 
   function applyTuning(flow, tune, mode, relayCount) {
@@ -504,11 +505,19 @@ var SLOperations = (() => {
       tune.hound.shotDamage *= dmg;
       tune.hound.lungeDamage *= dmg;
     }
+    for (const role of Object.values(tune.stevedore || {})) {
+      role.hp = Math.round(role.hp * hp);
+      role.damage *= dmg;
+    }
   }
 
-  function gullShare() {
+  function pursuitKind(roll) {
     const m = current.mods || {};
-    return m.only === "hound" ? 0 : m.only === "gull" ? 1 : m.gullShare ?? 0.6;
+    if (m.only) return m.only;
+    if (!m.mix) return roll < (m.gullShare ?? 0.6) ? "gull" : "hound";
+    const kinds = Object.keys(SLKinds);
+    let left = roll * kinds.reduce((sum, k) => sum + (m.mix[k] || 0), 0);
+    return kinds.find((k) => (left -= m.mix[k] || 0) < 0);
   }
 
   function objectiveText(total) {
@@ -596,7 +605,7 @@ var SLOperations = (() => {
     beforeReset,
     saturation,
     applyTuning,
-    gullShare,
+    pursuitKind,
     objectiveText,
     ratingPoints,
     update,

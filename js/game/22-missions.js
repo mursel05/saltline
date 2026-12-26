@@ -333,7 +333,7 @@ var SLMissions = (() => {
         const eye = V3(st.pos.x, st.pos.y + 1.4, st.pos.z);
         let dmg = 0;
         for (const e of n.enemies.list) {
-          if (!e.alive || e.passive || e.isBoss || e.stunned) continue;
+          if (!e.alive || e.passive || e.isBoss || e.stunned || e.unarmed) continue;
           if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
           const d = e.pos.distanceTo(st.pos);
           if (d > 24) continue;
@@ -341,7 +341,7 @@ var SLMissions = (() => {
           try {
             los = n.physics.lineOfSight(V3(e.pos.x, e.pos.y + 1, e.pos.z), eye);
           } catch {}
-          los && (dmg += (e.type === "hound" ? 2.4 : 1.6) * (d < 8 ? 1.5 : 1));
+          los && (dmg += (SLKinds[e.type]?.ground ? 2.4 : 1.6) * (d < 8 ? 1.5 : 1));
         }
         dmg && hurt(dmg * (api.hostageDamageMul ? api.hostageDamageMul() : 1));
       }
