@@ -143,8 +143,8 @@ const RAIN_VIEWS = {
   grassDrops: { kind: "rain", at: [-10, 20], eye: 4, top: 3, bottom: 0 },
   sea: { kind: "splash", at: [0, 48], eye: 2.4, top: -1.2, bottom: -1.7 },
   aboveSea: { kind: "splash", at: [0, 48], eye: 2.4, top: 0.5, bottom: -1.2 },
-  slope: { kind: "splash", at: [0, 37.1], eye: 1, top: -0.05, bottom: -0.95, fov: 60 },
-  underSlope: { kind: "splash", at: [0, 37.1], eye: 1, top: -1.15, bottom: -1.7, fov: 30 },
+  slope: { kind: "splash", at: [0, 38.35], eye: 1, top: -0.05, bottom: -0.95, fov: 60 },
+  underSlope: { kind: "splash", at: [0, 38], eye: 1, top: -1.15, bottom: -1.7, fov: 30 },
 };
 const ROOM_VIEWS = Object.fromEntries(
   Object.entries({ hall: [[15, 4], 3], hutNorth: [[-29, -2], 2.6], hutWest: [[-28, 10], 2.6], generator: [[1, 24], 3] }).flatMap(([name, [at, eye]]) => [
@@ -225,9 +225,9 @@ const beachView = async () => {
   const G = __G;
   const P = G.player;
   T.god();
-  P.pos.set(-10, 0, 35);
+  P.pos.set(-10, 0, 39);
   P.vel.set(0, 0, 0);
-  P.yaw = Math.atan2(-10 + 22, 35 - 43);
+  P.yaw = Math.atan2(-10 + 22, 39 - 47);
   P.pitch = -0.4;
   const from = G.time.frame;
   while (G.time.frame < from + 30) await new Promise((r) => setTimeout(r, 30));
