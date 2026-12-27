@@ -1123,6 +1123,7 @@ function ll(n, e, t, i, s) {
 }
 var BITE_REACH = 1.2;
 var CLIMB_OUT_SPEED = 4;
+var GIVE_UP_AFTER = 20;
 var ON_STAIRS = { speed: 2.6, turning: 0.3, board: 0.4, near: 2.2, gap: 1.6, player: 1.1, away: 30, rangeMin: 3, step: 1.4 };
 function navStep(nav, pos, x, z, dt) {
   if (nav.isWalkable(x, pos.z, pos.y)) return [x, pos.z];
@@ -2105,6 +2106,16 @@ async function W5(n) {
         fog: !1,
       }),
     },
+    lostFor = 0,
+    leaveLostPlayer = (k) => {
+      const { player, physics, game } = n;
+      const holds = (e) => e.alive && (e.isBoss || e.los || e.mode !== "patrol");
+      const lost = game?.run?.mode === "holdout" && !game.run.queue.length && player?.alive && physics.nav.floor(player.pos) > 0 && t.some((e) => e.alive) && !t.some(holds);
+      lostFor = lost ? lostFor + k : 0;
+      if (lostFor < GIVE_UP_AFTER) return;
+      lostFor = 0;
+      for (let i = t.length - 1; i >= 0; i--) t[i].alive && !physics.lineOfSight(t[i].sensor, player.eye) && f.retire(t[i]);
+    },
     changesFloor = (k) => k.type === "hound" && (!!k.ride.stair || n.physics.nav.floor(k.lastKnown) !== n.physics.nav.floor(k.pos)),
     f = {
       G: n,
@@ -2475,6 +2486,7 @@ async function W5(n) {
           let F = t[A];
           (F.stunned && !F.alive && endStun(F), F.stunned ? holdStunned(F, k) : F._update(k));
         }
+        leaveLostPlayer(k);
         (M(k), z(k));
       },
       debug: {

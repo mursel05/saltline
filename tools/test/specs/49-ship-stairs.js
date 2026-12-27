@@ -319,6 +319,52 @@ function checkEscorts({ walks, climb }) {
   assert.deepEqual([climb.said, climb.y < 0.3], [1, true], `the hostage does not wait below a container: ${JSON.stringify(climb)}`);
 }
 
+const lostGulls = (at) => {
+  const G = __G;
+  const { V } = N;
+  const { run } = G.game;
+  const spot = V(...at);
+  const hold = () => {
+    T.god();
+    G.player.pos.copy(spot);
+    G.player.eye.copy(spot).y += 1.6;
+    G.player.vel.set(0, 0, 0);
+  };
+  G.enemies.clear();
+  run.queue.length = 0;
+  Object.assign(run, { wave: 1, waveOn: true, wavesCleared: 0 });
+  hold();
+  const gulls = [V(-30, 10.8, 1), V(-22, 11.2, 6.4)].map((p) => G.enemies.spawn("gull", p, { state: "patrol", variant: null }));
+  const alive = () => gulls.filter((e) => e.alive).length;
+  let left = null;
+  let early = 2;
+  for (let t = 0; t < 45 && left === null; t += 0.05) {
+    hold();
+    T.sim(1);
+    if (t < 15) early = Math.min(early, alive());
+    if (run.wavesCleared) left = +t.toFixed(1);
+  }
+  const { wavesCleared } = run;
+  G.enemies.clear();
+  return { left, early, wavesCleared, alive: alive() };
+};
+
+async function lostGullsLeave(browser) {
+  const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: 480, height: 270 } });
+  await page.evaluate(() => {
+    SLCampaign.state.holdoutArea = "ship";
+    __G.game.start({ skipIntro: true, mode: "holdout" });
+  });
+  await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
+  await page.evaluate(helpers);
+  const inside = await page.evaluate(lostGulls, [-24, 5.8, 5]);
+  assert.ok(inside.left !== null && inside.early === 2, `Gulls that cannot see a player on the bridge hold the wave: ${JSON.stringify(inside)}`);
+  const wing = await page.evaluate(lostGulls, [-29, 5.8, 12]);
+  assert.equal(wing.left, null, "Gulls leave a player they can see");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 module.exports = {
   name: "ship-stairs",
   async run(browser) {
@@ -334,6 +380,7 @@ module.exports = {
     checkEscorts(await page.evaluate(escorts));
     assert.deepEqual(errors, []);
     await page.close();
-    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other", "a hostage follows up and down both stairs"];
+    await lostGullsLeave(browser);
+    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other", "a hostage follows up and down both stairs", "Gulls that lost a player on the bridge do not hold a Holdout wave"];
   },
 };
