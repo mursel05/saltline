@@ -345,6 +345,9 @@ async function markers(page, notes) {
   const r = await page.evaluate(async () => {
     await L.toEscape();
     const { player, hud } = __G;
+    const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    L.pass(3);
+    await frames();
     const rect = (el) => el.getBoundingClientRect();
     const out = { covered: [], shown: 0, inside: 0 };
     for (const [x, y, z] of [[24, 0, 20], [35, 0, -14], [40, 0, 0]])
@@ -364,11 +367,36 @@ async function markers(page, notes) {
             if (at.left < box.right && at.right > box.left && at.top < box.bottom && at.bottom > box.top) out.covered.push([x, z, +yaw.toFixed(1), pitch]);
           }
         }
+    const box = document.querySelector(".h-obj");
+    const measure = box.getBoundingClientRect;
+    let asked = 0;
+    hud.setObjective("Go");
+    L.pass(0.5);
+    hud.setObjective("Go");
+    hud.update(1);
+    await frames();
+    const width = [measure.call(box).width];
+    box.getBoundingClientRect = () => (asked++, measure.call(box));
+    T.place(24, 0, 20);
+    player.yaw = player.pitch = 0;
+    const text = "Shut down the Harbormaster in the control house on the headland";
+    const seen = new Set();
+    for (let i = 0; i < 80; i++) {
+      hud.setObjective(text);
+      hud.update(0.02);
+      seen.add(box.querySelector(".h-obj-t").textContent);
+    }
+    const early = asked;
+    await frames();
+    width.push(measure.call(box).width);
+    out.typing = { early, later: asked, letters: seen.size, whole: seen.has(text), grows: width[0] !== width[1] };
+    delete box.getBoundingClientRect;
     return out;
   });
+  assert.ok(r.typing.early === 0 && r.typing.later > 0 && r.typing.letters > 5 && r.typing.whole && r.typing.grows, `the objective is measured while it is typed: ${JSON.stringify(r.typing)}`);
   assert.ok(r.shown > 200, `${r.shown} parts of markers`);
   assert.deepEqual(r.covered, [], "a marker covers the objective");
-  notes.push("no marker covers the objective, whichever way the player looks");
+  notes.push("no marker covers the objective, whichever way the player looks; typing an objective forces no layout");
 }
 
 async function leaving(page, notes) {
