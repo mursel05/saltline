@@ -1060,12 +1060,18 @@ const jettyEdges = () => {
     const [end] = T.stride([to], { sprint: true, jump, secs: 2 });
     return end;
   };
+  const deck = Array.from({ length: 50 }, (_, i) => -61.6 + i * 0.4);
   for (const jump of [false, true]) {
-    for (const x of [-60, -58.5, -57, -56]) {
+    for (const x of deck) {
       const north = walk([x, middle], [x, -60], jump);
       const south = walk([x, middle], [x, 60], jump);
-      if (north.z > 3.7 || north.low < -0.1) short.push(`north at x ${x}: z ${north.z.toFixed(2)}, lowest ${north.low.toFixed(1)}`);
-      if (south.z < 6.3 || south.low < -0.1) short.push(`south at x ${x}: z ${south.z.toFixed(2)}, lowest ${south.low.toFixed(1)}`);
+      if (north.z > 3.4 || north.low < -0.1) short.push(`north at x ${x.toFixed(1)}: z ${north.z.toFixed(2)}, lowest ${north.low.toFixed(1)}`);
+      if (south.z < 6.6 || south.low < -0.1) short.push(`south at x ${x.toFixed(1)}: z ${south.z.toFixed(2)}, lowest ${south.low.toFixed(1)}`);
+      for (const toX of [x - 30, x + 30])
+        for (const toZ of [-60, 60]) {
+          const slant = walk([x, middle], [toX, toZ], jump);
+          if (slant.low < -0.1) short.push(`fell from x ${x.toFixed(1)} towards ${toX.toFixed(0)} ${toZ}: lowest ${slant.low.toFixed(1)}`);
+        }
     }
     const end = walk([JETTY.minX + 3, middle], [-120, middle], jump);
     if (end.x > -61.6 || end.low < -0.1) short.push(`end: x ${end.x.toFixed(2)}, lowest ${end.low.toFixed(1)}`);
@@ -1077,6 +1083,11 @@ const jettyEdges = () => {
       const [out, back] = T.stride([[x, z], [x, middle]], { secs: 3 });
       if (!out.there || !back.there || Math.min(out.y, back.y) !== 0) blocked.push(`x ${x} to z ${z}: ${out.z.toFixed(2)} then ${back.z.toFixed(2)}`);
     }
+  for (const z of [3.4, 6.6]) {
+    T.place(-60, 0, z);
+    const [out, back] = T.stride([[-46, z], [-60, z]], { secs: 4 });
+    if (!out.there || !back.there) blocked.push(`along z ${z}: ${out.x.toFixed(2)} then ${back.x.toFixed(2)}`);
+  }
   return { short, blocked };
 };
 

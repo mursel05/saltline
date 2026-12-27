@@ -16,6 +16,7 @@ const SLFulmarLand = (() => {
   const GUARD_REACH = 0.937;
   const GUARD_CELL = 0.75;
   const JETTY_GUARD = 0.5;
+  const JETTY_LEDGE = 0.3;
   const NEIGHBOURS = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => [dx, dz]));
   const BOULDERS = [
     [-35, -29.4, 0.9],
@@ -117,7 +118,9 @@ const SLFulmarLand = (() => {
   }
 
   function guards() {
-    const { minX, maxX, minZ, maxZ } = JETTY;
+    const { minX, maxX } = JETTY;
+    const minZ = JETTY.minZ - JETTY_LEDGE;
+    const maxZ = JETTY.maxZ + JETTY_LEDGE;
     const offTheDeck = runs(guarded, GUARD_CELL).flatMap(([x0, z0, x1, z1]) => {
       if (x0 >= maxX || z1 <= minZ || z0 >= maxZ) return [[x0, z0, x1, z1]];
       return [
