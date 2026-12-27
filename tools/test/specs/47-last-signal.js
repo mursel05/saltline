@@ -531,6 +531,64 @@ async function wayBack(page, notes) {
   notes.push(`over the container to the jetty in ${r.climb.secs.toFixed(1)} s, with a jump off the cliff ${r.jump.secs.toFixed(1)} s for ${Math.round(r.jump.lost)} health`);
 }
 
+async function pastTheWreck(page, notes) {
+  const r = await page.evaluate(async () => {
+    const out = [];
+    const down = new __G.THREE.Vector3(0, 0, -1);
+    for (const [rail, turn] of [[-5, 0.3], [-5, 2.4], [5, 0.3], [5, 2.4]]) {
+      await L.open();
+      const { player, level, physics } = __G;
+      T.place(22, 0, 21.5);
+      for (let i = 0; i < 200 && !SLBosses.list[0]; i++) (T.god(), L.quiet(), T.sim(1));
+      const boss = SLBosses.list[0];
+      boss.moveTo(rail);
+      for (let i = 0; i < 3000 && !boss.beaten; i++) {
+        T.god();
+        const part = boss.hitParts().find((p) => p.open);
+        if (part?.part === "core") {
+          boss.moveTo(rail);
+          boss.arm.turn = turn;
+        }
+        part && boss.damage(300, part.center, down, part.part);
+        T.sim(1);
+      }
+      for (let i = 0; i < 600 && (boss.alive || !boss.smoulder); i++) (T.god(), L.quiet(), T.sim(1));
+      const one = { rail, turn, at: +(boss.pos.x - 38).toFixed(1), dead: !boss.alive && !!boss.smoulder, wreck: boss.boxes.filter((b) => physics.boxes.includes(b) && !b.noNav).length, task: SLMissions.taskType, open: level.climb.object.visible };
+      __G.enemies.list.length = 0;
+      L.light();
+      one.lit = L.state().bar;
+      T.place(26.6, 9, -32);
+      player.invulnerable = false;
+      let steps = 0;
+      const { update } = player;
+      player.update = function (dt) {
+        steps++;
+        if (__G.game.state === "playing" && player.pos.x > -40) SLMissions.update(dt);
+        return update.call(this, dt);
+      };
+      const { x, z } = level.extraction.pos;
+      const over = [[24.6, -32], [23.6, -29], [20.4, -22.5], [20.6, -17.5], [27.6, -17.5], [29.4, -19.2], [33, -17.2], [35, -15.4]];
+      const first = T.stride(over, { sprint: true, secs: 8, reach: 0.5 });
+      const path = physics.nav.findPath(player.pos.clone(), new __G.THREE.Vector3(x, 0, z)).map((p) => [p.x, p.z]);
+      const rest = T.stride([...path, [x + 1, z]], { sprint: true, secs: 12, reach: 0.6 });
+      player.update = update;
+      Object.assign(one, { missed: [...first, ...rest].findIndex((p) => !p.there), secs: steps / 60, health: player.health, state: L.state() });
+      T.sim(4);
+      one.won = __G.game.state;
+      SLScenes.stop();
+      out.push(one);
+    }
+    return out;
+  });
+  for (const one of r) {
+    const told = JSON.stringify(one);
+    assert.ok(one.dead && one.wreck > 20 && one.task === "escape" && one.open && Math.abs(one.at - one.rail) < 1.5, `no real wreck at this end of the rail: ${told}`);
+    assert.ok(one.lit && one.missed === -1 && one.secs <= 30, `the run past the wreck: ${told}`);
+    assert.equal(one.won, "scene", `the boat does not leave: ${told}`);
+  }
+  notes.push(`after a real fight the run past the wreck takes ${r.map((one) => one.secs.toFixed(1)).join(", ")} s of 35, at both ends of the rail`);
+}
+
 async function shipAsBefore(page, notes) {
   const r = await page.evaluate(async () => {
     await L.open("sink-the-signal");
@@ -992,7 +1050,7 @@ async function endingShaders(browser, notes) {
   notes.push("no shader and no file loads during the ending on Low");
 }
 
-const parts = [entry, bossFirst, credits, holds, countdown, markers, leaving, wayBack, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
+const parts = [entry, bossFirst, credits, holds, countdown, markers, leaving, wayBack, pastTheWreck, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
 
 async function credits(page, notes) {
   const r = await page.evaluate(async () => {
