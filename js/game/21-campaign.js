@@ -27,7 +27,7 @@ var SLCampaign = (() => {
       threats: ["Gulls", "Hounds", "Stevedores", "Heron", "Albatross"],
     },
   };
-  const BOSSES = { mastiff: ["Mastiff", "heavy walker"], albatross: ["Albatross", "gunship"], heron: ["Heron", "walking crane"] };
+  const BOSSES = { mastiff: ["Mastiff", "heavy walker"], albatross: ["Albatross", "gunship"], heron: ["Heron", "walking gantry crane"] };
   const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4", holdoutArea: "yard", gunCredit: 0 });
   const STORY =
     "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Eighteen operations to take the harbor back, hunt it down at sea and follow its signal to land.";
@@ -185,8 +185,9 @@ var SLCampaign = (() => {
   function threats(op) {
     const m = op.mods || {};
     const out = [];
-    out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : m.only === "stevedore" ? "Stevedores only" : m.patrol?.stevedore || m.waveAdd?.stevedore ? "Gulls, Hounds and Stevedores" : "Gulls and Hounds");
     const boss = (SLOperations.tasksOf(op) || []).find((t) => t.type === "boss");
+    const called = boss?.kind === "heron" && SLHeron.SPEC.call.type;
+    out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : m.only === "stevedore" ? "Stevedores only" : m.patrol?.stevedore || m.waveAdd?.stevedore || called === "stevedore" ? "Gulls, Hounds and Stevedores" : "Gulls and Hounds");
     boss && out.push(`Boss: ${BOSSES[boss.kind][0]}`);
     for (const k of Object.keys(m.variants || {})) SLVariants.SPEC[k] && out.push(SLVariants.SPEC[k].label + "s");
     (m.maxAliveAdd || 0) > 0 && out.push("Heavier waves");

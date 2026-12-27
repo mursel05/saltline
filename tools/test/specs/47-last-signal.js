@@ -123,6 +123,7 @@ async function entry(page, notes) {
     SLCampaign.state.op = id;
     document.querySelector(`.sl-opc[data-op="${id}"]`).click();
     out.tasks = document.querySelector(".sl-d-tasks").textContent;
+    out.threats = [...document.querySelectorAll(".sl-d-threats li")].map((li) => li.textContent);
     const pins = [...document.querySelectorAll(".sl-map-pin")].map((p) => p.getAttribute("transform").match(/-?[\d.]+/g).map(Number));
     out.pins = pins;
     out.detail = document.querySelector(".sl-op-detail").textContent;
@@ -147,7 +148,8 @@ async function entry(page, notes) {
     return out;
   }, ID);
   assert.equal(card.opens, true, "a save with 17 cleared does not open operation 18");
-  assert.match(card.tasks, /Heron/);
+  assert.match(card.tasks, /Destroy the Heron walking gantry crane/);
+  assert.deepEqual(card.threats.slice(0, 2), ["Gulls, Hounds and Stevedores", "Boss: Heron"], "the threats on the card");
   assert.doesNotMatch(card.detail, /Mastiff|fuses|ship/i, "the card talks about another boss or the ship");
   assert.deepEqual(card.pins, [[38, 12], [-60.4, 5]], "the pins of the operation");
   assert.doesNotMatch(card.after17, /campaign complete/i);
@@ -164,7 +166,7 @@ async function bossFirst(page, notes) {
     T.place(22, 0, 21.5);
     for (let i = 0; i < 200 && !SLBosses.list[0]; i++) (T.god(), L.quiet(), T.sim(1));
     const boss = SLBosses.list[0];
-    const out = { kind: boss.kind, tint: render.post.tint, before: level.climb.object.visible };
+    const out = { kind: boss.kind, subtitle: boss.subtitle, tint: render.post.tint, before: level.climb.object.visible };
     for (let i = 0; i < 1200 && !boss.hitParts().some((p) => p.open); i++) T.sim(1);
     const seen = [];
     for (let i = 0; i < 3000 && SLMissions.taskType === "boss"; i++) {
@@ -184,6 +186,7 @@ async function bossFirst(page, notes) {
     return out;
   });
   assert.equal(r.kind, "heron");
+  assert.equal(r.subtitle, "Walking gantry crane");
   assert.deepEqual(r.tint, DARK.tint);
   assert.equal(r.before, false);
   assert.ok(r.thrown > 40, "the container does not tear loose");
@@ -342,6 +345,9 @@ async function markers(page, notes) {
   const r = await page.evaluate(async () => {
     await L.toEscape();
     const { player, hud } = __G;
+    const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    L.pass(3);
+    await frames();
     const rect = (el) => el.getBoundingClientRect();
     const out = { covered: [], shown: 0, inside: 0 };
     for (const [x, y, z] of [[24, 0, 20], [35, 0, -14], [40, 0, 0]])
@@ -361,11 +367,36 @@ async function markers(page, notes) {
             if (at.left < box.right && at.right > box.left && at.top < box.bottom && at.bottom > box.top) out.covered.push([x, z, +yaw.toFixed(1), pitch]);
           }
         }
+    const box = document.querySelector(".h-obj");
+    const measure = box.getBoundingClientRect;
+    let asked = 0;
+    hud.setObjective("Go");
+    L.pass(0.5);
+    hud.setObjective("Go");
+    hud.update(1);
+    await frames();
+    const width = [measure.call(box).width];
+    box.getBoundingClientRect = () => (asked++, measure.call(box));
+    T.place(24, 0, 20);
+    player.yaw = player.pitch = 0;
+    const text = "Shut down the Harbormaster in the control house on the headland";
+    const seen = new Set();
+    for (let i = 0; i < 80; i++) {
+      hud.setObjective(text);
+      hud.update(0.02);
+      seen.add(box.querySelector(".h-obj-t").textContent);
+    }
+    const early = asked;
+    await frames();
+    width.push(measure.call(box).width);
+    out.typing = { early, later: asked, letters: seen.size, whole: seen.has(text), grows: width[0] !== width[1] };
+    delete box.getBoundingClientRect;
     return out;
   });
+  assert.ok(r.typing.early === 0 && r.typing.later > 0 && r.typing.letters > 5 && r.typing.whole && r.typing.grows, `the objective is measured while it is typed: ${JSON.stringify(r.typing)}`);
   assert.ok(r.shown > 200, `${r.shown} parts of markers`);
   assert.deepEqual(r.covered, [], "a marker covers the objective");
-  notes.push("no marker covers the objective, whichever way the player looks");
+  notes.push("no marker covers the objective, whichever way the player looks; typing an objective forces no layout");
 }
 
 async function leaving(page, notes) {
@@ -498,6 +529,64 @@ async function wayBack(page, notes) {
   assert.equal(r.dead.alive, false);
   assert.match(r.dead.reason || "", /fall/i, "a deadly fall is not named");
   notes.push(`over the container to the jetty in ${r.climb.secs.toFixed(1)} s, with a jump off the cliff ${r.jump.secs.toFixed(1)} s for ${Math.round(r.jump.lost)} health`);
+}
+
+async function pastTheWreck(page, notes) {
+  const r = await page.evaluate(async () => {
+    const out = [];
+    const down = new __G.THREE.Vector3(0, 0, -1);
+    for (const [rail, turn] of [[-5, 0.3], [-5, 2.4], [5, 0.3], [5, 2.4]]) {
+      await L.open();
+      const { player, level, physics } = __G;
+      T.place(22, 0, 21.5);
+      for (let i = 0; i < 200 && !SLBosses.list[0]; i++) (T.god(), L.quiet(), T.sim(1));
+      const boss = SLBosses.list[0];
+      boss.moveTo(rail);
+      for (let i = 0; i < 3000 && !boss.beaten; i++) {
+        T.god();
+        const part = boss.hitParts().find((p) => p.open);
+        if (part?.part === "core") {
+          boss.moveTo(rail);
+          boss.arm.turn = turn;
+        }
+        part && boss.damage(300, part.center, down, part.part);
+        T.sim(1);
+      }
+      for (let i = 0; i < 600 && (boss.alive || !boss.smoulder); i++) (T.god(), L.quiet(), T.sim(1));
+      const one = { rail, turn, at: +(boss.pos.x - 38).toFixed(1), dead: !boss.alive && !!boss.smoulder, wreck: boss.boxes.filter((b) => physics.boxes.includes(b) && !b.noNav).length, task: SLMissions.taskType, open: level.climb.object.visible };
+      __G.enemies.list.length = 0;
+      L.light();
+      one.lit = L.state().bar;
+      T.place(26.6, 9, -32);
+      player.invulnerable = false;
+      let steps = 0;
+      const { update } = player;
+      player.update = function (dt) {
+        steps++;
+        if (__G.game.state === "playing" && player.pos.x > -40) SLMissions.update(dt);
+        return update.call(this, dt);
+      };
+      const { x, z } = level.extraction.pos;
+      const over = [[24.6, -32], [23.6, -29], [20.4, -22.5], [20.6, -17.5], [27.6, -17.5], [29.4, -19.2], [33, -17.2], [35, -15.4]];
+      const first = T.stride(over, { sprint: true, secs: 8, reach: 0.5 });
+      const path = physics.nav.findPath(player.pos.clone(), new __G.THREE.Vector3(x, 0, z)).map((p) => [p.x, p.z]);
+      const rest = T.stride([...path, [x + 1, z]], { sprint: true, secs: 12, reach: 0.6 });
+      player.update = update;
+      Object.assign(one, { missed: [...first, ...rest].findIndex((p) => !p.there), secs: steps / 60, health: player.health, state: L.state() });
+      T.sim(4);
+      one.won = __G.game.state;
+      SLScenes.stop();
+      out.push(one);
+    }
+    return out;
+  });
+  for (const one of r) {
+    const told = JSON.stringify(one);
+    assert.ok(one.dead && one.wreck > 20 && one.task === "escape" && one.open && Math.abs(one.at - one.rail) < 1.5, `no real wreck at this end of the rail: ${told}`);
+    assert.ok(one.lit && one.missed === -1 && one.secs <= 30, `the run past the wreck: ${told}`);
+    assert.equal(one.won, "scene", `the boat does not leave: ${told}`);
+  }
+  notes.push(`after a real fight the run past the wreck takes ${r.map((one) => one.secs.toFixed(1)).join(", ")} s of 35, at both ends of the rail`);
 }
 
 async function shipAsBefore(page, notes) {
@@ -961,7 +1050,58 @@ async function endingShaders(browser, notes) {
   notes.push("no shader and no file loads during the ending on Low");
 }
 
-const parts = [entry, bossFirst, holds, countdown, markers, leaving, wayBack, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
+const parts = [entry, bossFirst, credits, holds, countdown, markers, leaving, wayBack, pastTheWreck, shipAsBefore, ending, endingSkipped, endingLeavesNothing, crew];
+
+async function credits(page, notes) {
+  const r = await page.evaluate(async () => {
+    const { THREE, combat, enemies, events, hud, player } = __G;
+    const down = new THREE.Vector3(0, 0, -1);
+    const marks = [];
+    const kills = [];
+    const { hitmarker } = hud;
+    hud.hitmarker = (kind) => (marks.push(kind), hitmarker.call(hud, kind));
+    events.on("enemy:killed", ({ enemy }) => enemy.isBoss && kills.push(enemy.kind));
+    const last = async (hit) => {
+      await L.open();
+      T.place(22, 0, 21.5);
+      for (let i = 0; i < 200 && !SLBosses.list[0]; i++) (T.god(), L.quiet(), T.sim(1));
+      const boss = SLBosses.list[0];
+      for (let i = 0; i < 3000 && boss.hp > 20; i++) {
+        T.god();
+        const part = boss.hitParts().find((p) => p.open);
+        part && boss.damage(Math.min(300, boss.hp - 10), part.center, down, part.part);
+        T.sim(1);
+      }
+      marks.length = kills.length = 0;
+      const before = combat.stats.kills;
+      hit(boss, boss.hitParts().find((p) => p.open));
+      const now = [boss.beaten, boss.alive, marks.join(), kills.length];
+      for (let i = 0; i < 1200 && boss.alive; i++) (T.god(), T.sim(1));
+      await new Promise((done) => setTimeout(done, 20));
+      const run = SLStats.current;
+      return { now, after: [boss.alive, marks.join(), kills.join()], kills: combat.stats.kills - before, log: run.kills.heron, by: run.killsBy, guns: Object.fromEntries(Object.entries(run.guns).map(([id, g]) => [id, g.kills])) };
+    };
+    const gun = (id) => (boss, part) => combat.hitEnemy({ enemy: boss, part: part.part, point: part.center.clone(), dist: 14 }, down, { damage: 100, shot: { id: 91, gun: id, ads: true } });
+    const out = {
+      gun: await last(gun("lr3")),
+      launcher: await last((boss, part) => SLThrow.blast(part.center.clone(), { radius: 5, damage: 400, size: 1, source: "launcher", shot: { id: 92, gun: "gl4", ads: false, origin: player.eye.clone() } })),
+      frag: await last((boss, part) => SLThrow.blast(part.center.clone(), { radius: 5, damage: 400, size: 1, source: "frag" })),
+    };
+    hud.hitmarker = hitmarker;
+    enemies.clear();
+    __G.level.climb.set(false);
+    return out;
+  });
+  for (const [name, by] of [["gun", "lr3"], ["launcher", "gl4"], ["frag", "frag"]]) {
+    const one = r[name];
+    const told = `${name}: ${JSON.stringify(one)}`;
+    assert.deepEqual(one.now, [true, true, "kill", 0], `the hit that ends it: ${told}`);
+    assert.deepEqual(one.after, [false, "kill", "heron"], `after the container lies: ${told}`);
+    assert.deepEqual([one.kills, one.log, one.by], [1, 1, { [by]: 1 }], `who gets the kill: ${told}`);
+  }
+  assert.deepEqual([r.gun.guns.lr3, r.launcher.guns.gl4], [1, 1], "kills of the guns");
+  notes.push("the Heron's kill counts once, for the gun, launcher or grenade of the last hit, which shows the kill marker at once");
+}
 
 module.exports = {
   name: "last-signal",
