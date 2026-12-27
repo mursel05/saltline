@@ -3,7 +3,7 @@ const SLFulmar = (() => {
   const ISLE = { rx: 60, rz: 43, walk: 0.944, shore: 0.96 };
   const JETTY = { minX: -62, maxX: -42, minZ: 3.3, maxZ: 6.7 };
   const START = { x: -57, z: 5 };
-  const BOAT = { x: -57, z: 9 };
+  const BOAT = { x: -60, z: 9 };
   const EXIT = { x: -60.4, z: 5 };
   const HEADLAND = [[13, -24], [18.2, -21.5], [24, -20.6], [30.5, -20.9], [33, -24], [34, -30], [31, -37], [24, -39], [16, -37], [12.5, -31]];
   const TOP = 9;

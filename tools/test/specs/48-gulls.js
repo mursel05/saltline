@@ -3,7 +3,7 @@ const { openGame } = require("../harness");
 
 const viewport = { width: 480, height: 270 };
 const YARD = { x: [-36.5, 28.5], z: [-28.5, 26.5] };
-const ISLAND = { x: [-63, 57], z: [-41, 38] };
+const ISLAND = { x: [-63, 60], z: [-41, 40] };
 const AT = { boat: [-59, 0, 5], jetty: [-50, 0, 5], "east works": [47, 0, 10], "south shore": [10, 0, 33] };
 
 const helpers = () => {
