@@ -110,7 +110,7 @@ function pT(n) {
   }
   const standing = () => n.enemies.list.filter((Y) => Y.alive && Y.type === "stevedore").length;
   function send(Y) {
-    (Y.lastKnown.copy(i.pos), (Y.noSeeT = 0));
+    Y.lastKnown.copy(i.pos);
     Y.mode !== "engage" && ((Y.mode = "investigate"), (Y.modeT = cs.strayAfter));
   }
   function watched(Y) {
@@ -125,7 +125,7 @@ function pT(n) {
         let he = O("gull");
         (Y.pos.copy(he), Y.home.copy(he), Y.vel.set(0, 0, 0));
       }
-      send(Y);
+      (send(Y), (Y.noSeeT = 0));
     }
   }
   function lure(dt) {
@@ -137,13 +137,15 @@ function pT(n) {
     if (he.filter((V) => V.type === "gull").length < cs.lureGulls && se() < xi.maxAlive && !g.queue.some((V) => V.lure))
       return void g.queue.push({ type: "gull", pos: O("gull"), at: g.time, lure: !0 });
     he.filter((V) => V.mode !== "engage")
-      .sort((V, ne) => (ne.type === "gull") - (V.type === "gull"))
+      .sort((V, ne) => g.sent.indexOf(V.id) - g.sent.indexOf(ne.id) || (ne.type === "gull") - (V.type === "gull"))
       .slice(0, cs.lureGulls)
-      .forEach(send);
+      .forEach((V) => {
+        (send(V), (g.sent = [...g.sent.filter((ne) => ne !== V.id), V.id]));
+      });
   }
   function markLast(dt) {
-    let Y = n.enemies.list.filter((V) => V.alive && !V.lure),
-      he = g.queue.some((V) => !V.lure) || Y.length > cs.lastFew ? [] : Y.filter((V) => !V.isBoss);
+    let Y = n.enemies.list.filter((V) => V.alive),
+      he = g.queue.length || Y.length > cs.lastFew ? [] : Y.filter((V) => !V.isBoss);
     g.lastT = he.length ? g.lastT + dt : 0;
     let V = g.lastT >= cs.markAfter ? he : [],
       ne = V.map((ye) => ye.id).join();
@@ -230,6 +232,7 @@ function pT(n) {
       lastT: 0,
       markKey: "",
       strays: [],
+      sent: [],
       foremanWave: 0,
       wavesCleared: 0,
     },
@@ -369,6 +372,7 @@ function pT(n) {
       (g.lastT = 0),
       (g.markKey = ""),
       (g.strays = []),
+      (g.sent = []),
       (g.foremanWave = 0),
       (g.wavesCleared = 0),
       h(C.difficulty),

@@ -547,12 +547,59 @@ const elsewhere = async (area) => {
   return { fetched, lured: run.queue.some((q) => q.lure) || G.enemies.list.some((e) => e.lure) };
 };
 
+const sends = async () => {
+  const G = __G;
+  const run = G.game.run;
+  await H.start("island");
+  H.wave(5);
+  run.queue.length = 0;
+  for (const e of G.enemies.list.slice()) e.isBoss || G.enemies.debug.ctx.retire(e);
+  T.tp(-52, 5);
+  const at = (i) => G.player.pos.clone().set(20 + 3 * i, G.player.pos.y, -20);
+  const six = ["gull", "gull", "hound", "hound", "hound", "hound"].map((type, i) =>
+    G.enemies.spawn(type, at(i).setY(type === "gull" ? 12 : G.player.pos.y), { passive: true, variant: null })
+  );
+  for (const e of six) {
+    e.noSeeT = 25;
+    e.lastKnown.set(999, 0, 999);
+  }
+  for (let i = 0; i < 500; i++) {
+    T.god();
+    T.sim(1, 0.1);
+  }
+  return {
+    sent: six.filter((e) => e.lastKnown.x !== 999).length,
+    unseen: six.filter((e) => e.noSeeT >= 25).length,
+  };
+};
+
+const lastLure = async () => {
+  const G = __G;
+  const run = G.game.run;
+  let shown = 0;
+  const { setMarkers } = G.hud;
+  G.hud.setMarkers = (list) => ((shown = list.length), setMarkers.call(G.hud, list));
+  await H.start("island");
+  H.wave(3);
+  run.queue.length = 0;
+  for (const e of G.enemies.list.slice()) G.enemies.debug.ctx.retire(e);
+  G.enemies.spawn("gull", G.player.pos.clone().setY(G.player.pos.y + 4), { passive: true, variant: null, lure: true });
+  for (let i = 0; i < 220; i++) {
+    T.god();
+    T.sim(1, 0.1);
+  }
+  G.hud.setMarkers = setMarkers;
+  return shown;
+};
+
 async function rescues(browser) {
   const { page, errors } = await open(browser);
   const come = await page.evaluate(company);
   assert.deepEqual(come, { near: false, came: true, alive: false, paid: 0, dropped: 0, reborn: false }, "the Gull that comes to a player out of the Heron's reach");
   assert.deepEqual(await page.evaluate(seenGull), { watched: false, behind: true, walled: true }, "which Gulls are moved");
   assert.deepEqual(await page.evaluate(marked, "island"), { three: 0, early: 0, late: 2, follows: true, one: 1, none: 0 }, "markers on the last enemies");
+  assert.equal(await page.evaluate(lastLure), 1, "markers on a lure Gull that is the last enemy");
+  assert.deepEqual(await page.evaluate(sends), { sent: 6, unseen: 6 }, "who is sent after the player, and whether the 30 s still run");
   for (const area of ["yard", "ship"]) {
     assert.deepEqual(await page.evaluate(elsewhere, area), { fetched: false, lured: false }, area);
     const plain = await page.evaluate(marked, area);
