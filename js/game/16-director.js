@@ -102,7 +102,7 @@ function pT(n) {
       (g.waveOn = !0),
       (g.waveHot = 30));
     let Ve = ((Math.atan2(Te, -Re) * 180) / Math.PI + 360) % 360;
-    boss && SLBosses.spawn(boss, cs.bossPos[area][boss], { hp: cs.bossHp(Y), lastThrow: !1 });
+    boss && (area === "island" && SLBosses.clear(), SLBosses.spawn(boss, cs.bossPos[area][boss], { hp: cs.bossHp(Y), lastThrow: !1 }));
     (o.warn && o.warn(boss ? `Wave ${Y} \u2014 ${SLCampaign.bossName(boss)}` : `Wave ${Y} \u2014 ${dT[Math.round(Ve / 45) % 8]}`, 3.6),
       o.setObjective(SLAreas.get(SLAreas.current).hold),
       m(),

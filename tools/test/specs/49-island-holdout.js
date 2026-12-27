@@ -367,6 +367,92 @@ const stray = async (area) => {
   return out;
 };
 
+const wreck = async () => {
+  const G = __G;
+  const run = G.game.run;
+  await H.start("island");
+  const baseline = new Set(G.physics.boxes);
+  H.wave(5);
+  run.queue.length = 0;
+  for (const e of G.enemies.list.slice()) e.isBoss || G.enemies.debug.ctx.retire(e);
+  const heron = H.boss();
+  T.place(38, 0.2, 28);
+  T.god();
+  for (let i = 0; i < 60 && heron.state === "intro"; i++) T.sim(1);
+  const around = [0, 1, 2, 3, 4, 5].map((i) => {
+    const free = G.physics.nav.nearest(heron.pos.x + Math.cos(i) * 5, heron.pos.z + Math.sin(i) * 5);
+    const type = i % 2 ? "hound" : "stevedore";
+    return G.enemies.spawn(type, new G.THREE.Vector3(free.x, 1, free.z), { state: "alert", target: G.player.pos, variant: null, role: "rifleman" });
+  });
+  T.killBoss(heron);
+  const hidden = () => !G.level.climb.object.visible && !G.scene.getObjectByName("heron-thrown");
+  let flat = hidden();
+  for (let i = 0; i < 400 && !heron.smoulder; i++) {
+    T.god();
+    T.sim(1, 0.1);
+    flat = flat && hidden();
+  }
+  const stands = () => !!heron.group.parent;
+  const solid = G.physics.boxes.filter((b) => !baseline.has(b));
+  const inside = (p) => solid.some(({ min, max }) => p.x > min.x && p.x < max.x && p.z > min.z && p.z < max.z && p.y + 0.5 > min.y && p.y + 0.5 < max.y);
+  const out = {
+    stands: stands() && solid.length > 0 && !G.enemies.list.includes(heron),
+    buried: G.level.enemySpawns.filter((s) => s.type === "ground" && inside(s.pos)).length,
+    hung: [],
+  };
+  const chest = new G.THREE.Vector3();
+  const fight = (wave, x, z) => {
+    T.tp(x, z);
+    const at = G.player.pos.clone();
+    const shows = (e, up) => G.physics.lineOfSight(G.player.eye, chest.copy(e.pos).setY(e.pos.y + up));
+    let sunk = 0;
+    let i = 0;
+    for (; i < 3000 && run.waveOn && run.wave === wave; i++) {
+      T.god();
+      G.player.pos.x = at.x;
+      G.player.pos.z = at.z;
+      T.sim(1, 0.1);
+      for (const e of G.enemies.list.slice()) {
+        if (!e.alive) continue;
+        if (i % 10 === 0 && e.type !== "gull" && inside(e.pos)) sunk++;
+        Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < 45 && (shows(e, e.type === "gull" ? 0 : 1) || shows(e, 1.7)) && H.kill(e);
+      }
+      flat = flat && hidden();
+    }
+    if (run.waveOn && run.wave === wave)
+      out.hung.push(`wave ${wave}: ${G.enemies.list.filter((e) => e.alive).map((e) => `${e.type}@${e.pos.x.toFixed(0)},${e.pos.z.toFixed(0)}`).join(" ")}`);
+    return sunk;
+  };
+  const next = () => {
+    for (let i = 0; i < 200 && !run.waveOn; i++) {
+      T.god();
+      T.sim(1, 0.1);
+    }
+    return run.wave;
+  };
+  out.sunk = fight(5, -23, 1);
+  out.sunk += fight(next(), 38, 28);
+  out.sunk += fight(next(), 38, -6);
+  out.waves = run.wave;
+  out.still = stands();
+  run.wave = 9;
+  run.waveOn = false;
+  run.breakT = 0.1;
+  next();
+  const boss = H.boss();
+  out.next = [run.wave, boss && boss.kind];
+  out.gone = !stands() && !SLBosses.list.includes(heron) && solid.every((b) => !G.physics.boxes.includes(b));
+  out.flat = flat && hidden();
+  return out;
+};
+
+async function wrecks(browser) {
+  const { page, errors } = await open(browser);
+  assert.deepEqual(await page.evaluate(wreck), { stands: true, buried: 0, hung: [], sunk: 0, waves: 7, still: true, next: [10, "albatross"], gone: true, flat: true }, "the wreck of the Heron in Holdout");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function stragglers(browser) {
   const { page, errors } = await open(browser);
   const left = await page.evaluate(fallen);
@@ -753,6 +839,7 @@ module.exports = {
     await picks(browser);
     await waves(browser);
     await stragglers(browser);
+    await wrecks(browser);
     await noSafePlace(browser);
     await rescues(browser);
     await crowded(browser);
@@ -760,4 +847,4 @@ module.exports = {
     return ["yard and ship waves unchanged; island picker, waves, bosses, stragglers and safe places checked"];
   },
 };
-module.exports.parts = { open, records, unchanged, picks, waves, stragglers, noSafePlace, rescues, crowded, shaders };
+module.exports.parts = { open, records, unchanged, picks, waves, stragglers, wrecks, noSafePlace, rescues, crowded, shaders };
