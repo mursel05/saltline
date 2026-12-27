@@ -106,7 +106,7 @@ async function entry(page, notes) {
   assert.deepEqual(op.atmos, DARK);
   assert.deepEqual([op.tasks[0].type, op.tasks[0].kind, op.tasks[0].pos], ["boss", "heron", [38, 12]]);
   const escape = op.tasks[1];
-  assert.deepEqual([op.tasks.length, escape.type, escape.pos, escape.seconds, escape.hold, escape.prop, escape.lean], [2, "escape", CONSOLE, 45, 4, "console", undefined]);
+  assert.deepEqual([op.tasks.length, escape.type, escape.pos, escape.seconds, escape.hold, escape.prop, escape.lean], [2, "escape", CONSOLE, 35, 4, "console", undefined]);
   assert.deepEqual(escape.lines.map((l) => l.text), LINES);
   assert.ok(escape.lines[0].at < 0.5 && escape.lines[1].after > 3, "the first line belongs to the hold, the second follows the order");
   const texts = [op.premise, op.card, op.debrief, op.radio.intro, op.radio.done, escape.failText, escape.radio, ...Object.values(escape.texts)];
@@ -186,11 +186,11 @@ async function bossFirst(page, notes) {
   assert.equal(r.kind, "heron");
   assert.deepEqual(r.tint, DARK.tint);
   assert.equal(r.before, false);
-  assert.ok(r.thrown > 40, "there is no last throw");
+  assert.ok(r.thrown > 40, "the container does not tear loose");
   assert.ok(r.early <= 1, "the boss task goes on after the impact");
   assert.deepEqual([r.next, r.open], ["escape", true], `after the fight: ${JSON.stringify(r)}`);
   assert.deepEqual(r.marker, ["Control house", "CH", 28, 9, -32], "the goal is not on the headland");
-  notes.push("the boss task ends with the impact of the last throw, and the way up is open");
+  notes.push("the boss task ends when the container has come to rest, and the way up is open");
 }
 
 async function holds(page, notes) {
@@ -270,7 +270,7 @@ async function holds(page, notes) {
   assert.equal(r.cut, 1, "the order does not cut the line");
   assert.ok(r.length < 3.95, `the first line needs ${r.length.toFixed(2)} s, longer than the hold`);
   assert.deepEqual(r.voices, ["voice_harbormaster_0"]);
-  assert.match(r.lit.bar, /45s|44s/);
+  assert.match(r.lit.bar, /35s|34s/);
   assert.match(r.lit.text, /boat/i);
   assert.ok(r.before["mast-light"] > 0 && r.before["hall-lamps"] > 0 && r.before.lights.length === 4 && r.before.lights.every((v) => v > 0) && r.before.low.every((v) => v > 0), JSON.stringify(r.before));
   assert.deepEqual([r.after["mast-light"], r.after["hall-lamps"], ...r.after.lights, ...r.after.low], Array(10).fill(0), "a light stays on after the shutdown");
@@ -333,9 +333,9 @@ async function countdown(page, notes) {
   assert.deepEqual([r.hits, r.blown, r.close], [0, [], []], "the explosions hurt the player or set off a barrel");
   assert.deepEqual(r.skipped, [0, 0], "a spot next to a barrel is used");
   assert.deepEqual([r.failed.state, r.failed.reason], ["dead", wanted.failText]);
-  assert.ok(Math.abs(r.failed.secs - 45) < 0.4, `it fails after ${r.failed.secs} s`);
+  assert.ok(Math.abs(r.failed.secs - 35) < 0.4, `it fails after ${r.failed.secs} s`);
   assert.equal(r.won.state, "scene", `reaching the jetty: ${JSON.stringify(r.won)}`);
-  notes.push(`it fails after 45 s with its own text, the jetty wins, ${r.blasts.length} explosions in 30 s around the generator house and the hall`);
+  notes.push(`it fails after 35 s with its own text, the jetty wins, ${r.blasts.length} explosions in 30 s around the generator house and the hall`);
 }
 
 async function markers(page, notes) {
@@ -488,7 +488,7 @@ async function wayBack(page, notes) {
     return { views, climb, jump, dead: { alive: player.alive, ...L.state() } };
   });
   assert.equal(r.climb.missed, -1, `the way over the container is blocked: ${JSON.stringify(r.climb)}`);
-  assert.ok(r.climb.secs <= 38, `the way over the container takes ${r.climb.secs.toFixed(1)} s`);
+  assert.ok(r.climb.secs <= 28, `the way over the container takes ${r.climb.secs.toFixed(1)} s`);
   assert.equal(r.climb.lost, 0, "the way over the container hurts");
   const inView = r.views.map((seen) => seen.filter((b) => b.clear && b.ahead > 0.7 && b.away < 50).length);
   assert.ok(inView.every((count) => count >= 1), `explosions in view on the way to the boat: ${JSON.stringify(r.views)}`);
@@ -518,7 +518,7 @@ async function shipAsBefore(page, notes) {
     out.said = L.said.slice();
     T.place(9, 0, 3.1);
     L.blasts.length = 0;
-    L.pass(15);
+    L.pass(10);
     out.lean = SLShip.lean;
     out.half = L.state();
     out.blasts = L.blasts.map(({ at, player }) => Math.hypot(at.x - player.x, at.z - player.z));
@@ -527,12 +527,12 @@ async function shipAsBefore(page, notes) {
   });
   assert.deepEqual([r.text, r.prompt, r.early], ["Light the fuses in the control room", "Light the fuses", null]);
   assert.match(r.lit.text, /^Get to the bow ladder — \d+s$/);
-  assert.ok(r.said.includes("Fuses lit — 30 seconds") && r.said.includes("Down the ladder. Now."), JSON.stringify(r.said));
+  assert.ok(r.said.includes("Fuses lit — 20 seconds") && r.said.includes("Down the ladder. Now."), JSON.stringify(r.said));
   assert.match(r.half.bar, /^Ship going down — \d+s/);
   assert.ok(r.lean > 3 && r.lean < 4.2, `the ship leans ${r.lean} degrees after half the time`);
-  assert.ok(r.blasts.length >= 3 && r.blasts.every((d) => d > 9 && d < 18), `explosions at ${r.blasts}`);
+  assert.ok(r.blasts.length >= 2 && r.blasts.every((d) => d > 9 && d < 18), `explosions at ${r.blasts}`);
   assert.deepEqual(r.voices, []);
-  notes.push("the ship's escape has the same texts, hold, lean and explosions as before");
+  notes.push("the ship's escape has 20 s and the same texts, hold, lean and explosions as before");
 }
 
 async function installEnding(page) {

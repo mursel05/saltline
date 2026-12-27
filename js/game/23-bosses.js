@@ -874,6 +874,7 @@ var SLBosses = (() => {
   function update(dt) {
     if (!n) return;
     updateProjectiles(dt);
+    for (const b of bosses) b.smoulder && b.smoulder(dt);
     for (let i = marks.length - 1; i >= 0; i--) {
       const m = marks[i];
       if (!m.wave) continue;

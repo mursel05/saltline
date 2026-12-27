@@ -218,6 +218,8 @@ window.BOT = (() => {
     const push = V();
     for (const m of SLVariants.mines) { const d = d2(m.pos, P.pos); if (d < 4 && d > 0.05 && los(P.eye, V(m.pos.x, m.pos.y + 0.1, m.pos.z))) push.add(V(P.pos.x - m.pos.x, 0, P.pos.z - m.pos.z).multiplyScalar((4 - d) / d * 1.3)); }
     const root = G.scene.getObjectByName("bosses");
+    const climb = heron()?.beaten && heron().alive && G.level.climb.wreck.position;
+    if (climb) { const d = Math.max(0.1, d2(climb, P.pos)); if (d < 6) push.add(V(P.pos.x - climb.x + 0.01, 0, P.pos.z - climb.z).multiplyScalar(3 / d)); }
     for (const o of root.children) if (o.geometry && o.geometry.type === "RingGeometry" && o.geometry.parameters.outerRadius > 2 && o.visible) { const d = Math.max(0.1, d2(o.position, P.pos)); if (d < 4.2) push.add(V(P.pos.x - o.position.x + 0.01, 0, P.pos.z - o.position.z).multiplyScalar(3 / d)); }
     return push;
   }
@@ -285,7 +287,7 @@ window.BOT = (() => {
     const left = type === "escape" && /(\d+)s$/.exec(SLMissions.text);
     if (left) log.left = +left[1];
     let name = null;
-    if (b && b.alive) { const joints = b.hitParts().filter((p) => p.part.startsWith("joint")).length; name = b.state === "last" ? "last throw" : b.state === "sink" ? "opens" : joints ? `${joints} joints` : log.at?.[0] === "opens" || log.at?.[0] === "core" ? "core" : null; if (d2(b.pos, P.pos) > 45 && joints === 2 && !log.at) name = "way there"; }
+    if (b && b.alive) { const joints = b.hitParts().filter((p) => p.part.startsWith("joint")).length; name = b.state === "last" ? "runaway" : b.state === "sink" ? "opens" : joints ? `${joints} joints` : log.at?.[0] === "opens" || log.at?.[0] === "core" ? "core" : null; if (d2(b.pos, P.pos) > 45 && joints === 2 && !log.at) name = "way there"; }
     else if (type === "escape") name = left ? "run" : "climb";
     if (!name || name === log.at?.[0]) return;
     log.at = [name, G.game.run.time];

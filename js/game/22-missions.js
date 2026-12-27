@@ -622,16 +622,21 @@ var SLMissions = (() => {
 
     boss(spec) {
       let boss = null;
+      let beaten = !1;
       return {
         spec,
-        text: () => (boss && boss.alive ? `Destroy the ${boss.title}` : "Machine signature incoming"),
+        text: () => (boss && boss.beaten && boss.alive ? `The ${boss.title} is out of control` : boss && boss.alive ? `Destroy the ${boss.title}` : "Machine signature incoming"),
         start() {
           boss = SLBosses.spawn(spec.kind, spec.pos, spec);
           api.radio(spec.radio || (boss ? boss.intro : "Something big is coming."), 4.5);
           boss && api.warn(`${boss.title} — ${boss.subtitle}`, 3.4);
         },
-        update() {},
-        markers: () => (boss && boss.alive ? [{ id: "boss", short: "!!", label: boss.title, pos: boss.pos, kind: "boss" }] : []),
+        update() {
+          if (beaten || !boss || !boss.beaten) return;
+          beaten = !0;
+          api.setObjective(this.text());
+        },
+        markers: () => (boss && boss.alive && !boss.beaten ? [{ id: "boss", short: "!!", label: boss.title, pos: boss.pos, kind: "boss" }] : []),
         isDone: () => !!boss && !boss.alive,
         dispose() {},
       };
