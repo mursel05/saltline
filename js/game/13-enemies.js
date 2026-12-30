@@ -2463,13 +2463,14 @@ async function W5(n) {
         ((g.count = 0), _ && _.light && (_.light.intensity = 0));
       },
       alert(k, C = 40) {
+        let ground = n.physics.nav.stairs.length ? n.physics.groundHeight(k.x, k.z, k.y + 0.1) : k.y - 1.6;
         for (let A of t)
           !A.alive ||
             A.passive ||
             A.mode === "engage" ||
             A.pos.distanceToSquared(k) > C * C ||
             (A.lastKnown.copy(k),
-            (A.lastKnown.y = Math.max(0, k.y - 1.6)),
+            (A.lastKnown.y = Math.max(0, ground)),
             A.mode === "patrol" && n.events.emit("enemy:alert", { enemy: A, noise: !0 }),
             (A.mode = "investigate"),
             (A.modeT = 9 + e() * 4));
