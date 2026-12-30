@@ -5,6 +5,7 @@ const fulmar = require("./32-fulmar");
 
 const OPEN = [-0.87, 0.49];
 const BEHIND = [31.6, 23.2];
+const DUG = { slowest: 3.13, mean: 2.98 };
 const near = (value, wanted, by) => Math.abs(value - wanted) <= by;
 
 function helpers() {
@@ -439,6 +440,122 @@ async function digs(page, notes) {
   for (const one of r) assert.ok(one.top <= 0.3 || one.stack < 1.2, `a container appears from nothing: ${JSON.stringify(one)}`);
   assert.ok(r.some((one) => one.stack < 1.2) && r.some((one) => one.top <= 0.3), JSON.stringify(r));
   notes.push(`it takes ${r.filter((one) => one.stack < 1.2).length} of ${r.length} containers from the stack and digs the others out`);
+}
+
+async function easesOut(page, notes) {
+  const r = await page.evaluate(() => {
+    const out = [];
+    for (const lost of [[], [0], [0, 1]])
+      for (const rail of [-5, -2.5, 0, 2.5, 5])
+        for (const turn of [0, 2, 4]) {
+          const boss = F.fight();
+          F.lose(...lost);
+          if (lost.length === 2) F.until(() => F.part("core").open);
+          F.run(1);
+          boss.moveTo(rail);
+          boss.arm.turn = turn;
+          boss.moveTo(rail);
+          F.stand(24, 20);
+          F.run(0.1);
+          boss.wait.throw = 0;
+          F.until(() => boss.state === "grab");
+          F.quiet();
+          const from = F.t;
+          const was = boss.hookAt.clone();
+          const one = { lost: lost.length, rail, turn, dug: false, step: 0, up: 0 };
+          F.until(() => {
+            const step = boss.hookAt.distanceTo(was);
+            if (step > one.step) Object.assign(one, { step, at: `${boss.state} ${F.onHook().visible ? "held" : "empty"} ${boss.stateT.toFixed(2)}` });
+            one.up = Math.max(one.up, Math.abs(boss.hookAt.y - was.y));
+            was.copy(boss.hookAt);
+            one.dug ||= F.onHook().visible && boss.hookAt.y < 3;
+            return F.named("heron-flying").visible;
+          }, 12);
+          one.secs = +(F.t - from).toFixed(2);
+          for (const key of ["step", "up"]) one[key] = +one[key].toFixed(2);
+          out.push(one);
+        }
+    return out;
+  });
+  const dug = r.filter((one) => one.dug);
+  assert.ok(dug.length >= 20, `it digs only ${dug.length} times`);
+  const rough = r.filter((one) => one.step > 1.1 || one.up > 0.5);
+  assert.deepEqual(rough, [], "the arm jumps with a container");
+  const slow = Math.max(...dug.map((one) => one.secs));
+  assert.ok(slow <= DUG.slowest + 0.4, `from the grab to the throw it takes ${slow} s: ${JSON.stringify(dug)}`);
+  const mean = dug.reduce((sum, one) => sum + one.secs, 0) / dug.length;
+  assert.ok(mean <= DUG.mean + 0.4, `from the grab to the throw it takes ${mean.toFixed(2)} s on average`);
+  notes.push(`${dug.length} containers dug out, the arm moves at most ${Math.max(...r.map((one) => one.step))} m a frame, ${mean.toFixed(2)} s from the grab to the throw`);
+}
+
+async function letsGo(page, notes) {
+  const r = await page.evaluate(() => {
+    const { player } = __G;
+    const flying = F.named.bind(null, "heron-flying");
+    const moments = {
+      dig: (boss) => F.onHook().visible && boss.hookAt.y < 2,
+      lifted: (boss) => boss.state === "grab" && F.onHook().visible && boss.hookAt.y > 5,
+      carry: (boss) => boss.state === "carry" && boss.stateT > 0.3,
+      ring: () => F.named("heron-ring").visible,
+    };
+    const out = [];
+    for (const how of ["killed", "joint"])
+      for (const [when, ready] of Object.entries(moments))
+        for (const rail of [-5, 0, 5]) {
+          const boss = F.fight();
+          F.lose(0);
+          if (how === "killed") F.open();
+          F.run(1);
+          boss.moveTo(rail);
+          F.stand(24, 20);
+          boss.wait.throw = 0;
+          const one = { how, when, rail };
+          out.push(one);
+          if (F.until(() => ready(boss), 12) === null) {
+            one.missed = true;
+            continue;
+          }
+          F.quiet();
+          F.forget();
+          const held = F.onHook().children[0].getWorldPosition(F.V());
+          F.stand(held.x, held.z);
+          player.health = player.maxHealth;
+          const was = boss.hookAt.clone();
+          how === "killed" ? boss.damage(1e5, boss.pos.clone(), F.V(0, 0, -1), "core") : F.lose(1);
+          one.alive = boss.alive;
+          one.shown = flying().visible;
+          one.off = +flying().children[0].children[0].getWorldPosition(F.V()).distanceTo(held).toFixed(2);
+          Object.assign(one, { step: 0, up: 0, fell: 0, low: held.y });
+          let y = null;
+          F.run(3.5, () => {
+            one.step = Math.max(one.step, boss.hookAt.distanceTo(was));
+            one.up = Math.max(one.up, boss.hookAt.y - was.y);
+            was.copy(boss.hookAt);
+            if (!flying().visible) return;
+            const at = flying().position.y;
+            if (y !== null) one.fell = Math.max(one.fell, y - at);
+            one.low = Math.min(one.low, at);
+            y = at;
+          });
+          one.gone = !flying().visible && !F.onHook().visible;
+          one.ring = F.named("heron-ring").visible;
+          one.bang = F.at("container_bang").length;
+          one.hurt = F.hits.length;
+          for (const key of ["step", "up", "fell", "low"]) one[key] = +one[key].toFixed(2);
+        }
+    return out;
+  });
+  const seen = r.filter((one) => !one.missed);
+  for (const how of ["killed", "joint"]) for (const when of ["dig", "lifted", "carry", "ring"]) assert.ok(seen.some((one) => one.how === how && one.when === when), `never ${how} during ${when}`);
+  for (const one of seen) {
+    const told = JSON.stringify(one);
+    assert.equal(one.alive, one.how === "joint", told);
+    assert.ok(one.shown && one.off < 0.05, `the container it held vanishes or jumps: ${told}`);
+    assert.ok(one.step < 0.6 && one.up < 0.6, `the arm jumps: ${told}`);
+    assert.ok(one.fell < 0.4 && one.low < 8 && one.gone && one.bang, `the container does not fall: ${told}`);
+    assert.ok(!one.ring && one.hurt === 0, `a dropped container leaves a ring or hurts: ${told}`);
+  }
+  notes.push(`killed or broken ${seen.length} times with a container in its grip: it drops where it hangs, hurts nobody, and the arm moves at most ${Math.max(...seen.map((one) => one.step))} m a frame`);
 }
 
 async function distance(page, notes) {
@@ -879,7 +996,7 @@ async function leaves(page, notes) {
     F.helpers().forEach((e) => (e.damage(1e5, e.pos.clone(), F.V(0, 1, 0), "body"), 0));
     boss.damage(1e5, boss.pos.clone(), F.V(0, 0, -1), "core");
     F.forget();
-    out.ring = F.named("heron-ring").visible || F.named("heron-flying").visible;
+    out.ring = F.named("heron-ring").visible;
     F.run(12);
     out.dead = F.left();
     out.hurt = F.hits.length;
@@ -903,7 +1020,7 @@ async function leaves(page, notes) {
   assert.deepEqual([a, b], [0, 0], "a sound comes after the fight");
   assert.deepEqual(cleared, r.clean, "clearing leaves something behind");
   assert.deepEqual(restarted, r.clean, "a restart leaves something behind");
-  assert.equal(r.ring, false, "ring or container stay after its death");
+  assert.equal(r.ring, false, "the ring stays after its death");
   assert.equal(r.hurt, 0, "it hurts after its death");
   assert.deepEqual([r.dead.models, r.dead.routes, r.dead.bars], [r.clean.models + 1, r.clean.routes, r.clean.bars], "its death leaves more than the wreck");
   assert.equal(new Set(r.memory.slice(1)).size, 1, `geometry stays behind: ${r.memory}`);
@@ -1842,7 +1959,7 @@ module.exports = {
     });
     await page.evaluate(parts.helpers);
     await page.evaluate(helpers);
-    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, distance, interrupted, stuckThings, thrown, floor, plates, lowCover, mark, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, crushes, endsWell, wreckStays, leaves, closes]) await part(page, notes);
+    for (const part of [health, sweep, yard, beside, follows, reaches, hidden, digs, easesOut, letsGo, distance, interrupted, stuckThings, thrown, floor, plates, lowCover, mark, core, weapons, calls, stunned, solid, rails, frames, standing, lastThrow, crushes, endsWell, wreckStays, leaves, closes]) await part(page, notes);
     assert.deepEqual(errors, []);
     await page.close();
     return notes;

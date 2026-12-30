@@ -33,8 +33,9 @@ const SLHeron = (() => {
   };
   const STACK = [43, 1.5];
   const HIP_Z = 1.9;
-  const DIG = { reach: SLHeronModel.REACH.held, turns: Array.from({ length: 36 }, (_, i) => (i * Math.PI) / 18), room: 0.3, step: 0.5, speed: 2.5, pull: 7, junk: 1.1, player: 3.5, again: 1 };
+  const DIG = { reach: SLHeronModel.REACH.held, turns: Array.from({ length: 36 }, (_, i) => (i * Math.PI) / 18), room: 0.3, step: 0.5, speed: 2.5, pull: 7, free: 7.6, ease: 20, junk: 1.1, player: 3.5, again: 1 };
   const FULL = SPEC.joint * 2 + SPEC.core;
+  const THROWING = ["grab", "carry", "throw"];
   const IDLE = { reach: 9, lift: 8, openLift: 10 };
   const { CONTAINER } = SLHeronModel;
   const CENTRE = CONTAINER.hang + CONTAINER.height / 2;
@@ -133,14 +134,15 @@ const SLHeron = (() => {
     const target = V();
     const from = V();
     const spot = V();
-    const flight = { on: false, t: 0, released: false, spin: 0 };
+    const flight = { on: false, t: 0, released: false, spin: 0, loose: false, speed: 0 };
     const called = [];
-    const pose = { rail: 0, turn: 0, reach: 0, lift: 0, sink: 0, open: 0, held: false, dig: false, swing: 0, buckle: 0 };
+    const pose = { rail: 0, turn: 0, reach: 0, lift: 0, sink: 0, open: 0, held: false, dig: false, swing: 0, buckle: 0, step: Infinity };
     const source = { rail: 0, turn: 0, reach: 0, dig: false };
     let side = 1;
     let aim = 0;
     let swing = 0;
     let hurt = false;
+    let easing = false;
     let hold = 0;
     let immune = 0;
     let coming = 0;
@@ -184,12 +186,14 @@ const SLHeron = (() => {
       fit(body, x, 1.5, y + hipY - 0.4, y + hipY + 3.4, z, z, 1.5);
     }
 
-    function place() {
+    function place(dt = 0) {
+      pose.step = easing ? DIG.ease * dt : Infinity;
       pose.rail = b.pos.x - home.x;
       pose.turn = arm.turn;
       pose.reach = Math.min(arm.reach, limit());
       pose.lift = arm.lift;
       model.pose(pose);
+      if (!model.behind() && !THROWING.includes(b.state)) easing = false;
       model.group.updateMatrixWorld(true);
       hookAt.setFromMatrixPosition(model.hook.matrixWorld);
       wristAt.setFromMatrixPosition(model.joints[1].matrixWorld);
@@ -293,10 +297,16 @@ const SLHeron = (() => {
     }
 
     function reachFor(turn, reach, lift, dt, turnRate, speed = 7) {
-      arm.turn += clamp(turnBy(arm.turn, turn), -turnRate * dt, turnRate * dt);
-      arm.reach = toward(arm.reach, reach, speed * dt);
+      const waits = easing && model.behind() > 0;
+      if (!waits) arm.turn += clamp(turnBy(arm.turn, turn), -turnRate * dt, turnRate * dt);
+      if (!waits || pose.held || b.state !== "grab") arm.reach = toward(arm.reach, reach, speed * dt);
       arm.lift = toward(arm.lift, lift, speed * dt);
-      if (arm.lift > 7.6) pose.dig = false;
+      if (pose.dig && arm.lift > DIG.free) comeFree();
+    }
+
+    function comeFree() {
+      pose.dig = false;
+      easing = true;
     }
 
     function enter(state) {
@@ -436,7 +446,7 @@ const SLHeron = (() => {
       const lift = source.dig ? SLHeronModel.LIFT.dig : 4;
       roll(source.rail, DIG.speed * dt);
       reachFor(source.turn, source.reach, lift, dt, 4.5, 14);
-      return Math.abs(b.pos.x - home.x - source.rail) < 0.01 && Math.abs(turnBy(arm.turn, source.turn)) < 0.03 && Math.abs(arm.reach - source.reach) < 0.1 && (!source.dig || arm.lift < lift + 0.05);
+      return Math.abs(b.pos.x - home.x - source.rail) < 0.01 && Math.abs(turnBy(arm.turn, source.turn)) < 0.03 && Math.abs(arm.reach - source.reach) < 0.1 && (!source.dig || arm.lift < lift + 0.05) && Math.abs(model.behind()) < 0.05;
     }
 
     function pickUp() {
@@ -457,6 +467,7 @@ const SLHeron = (() => {
         if (b.state === "grab") enter("idle");
         return;
       }
+      easing = true;
       wait.throw = between(core.open ? SPEC.throw.everyOpen : SPEC.throw.every);
       enter("grab");
     }
@@ -479,15 +490,19 @@ const SLHeron = (() => {
       enter("throw");
     }
 
-    function release() {
-      flight.released = true;
+    function hang() {
       flying.position.copy(hookAt);
       flying.position.y -= CENTRE;
       flying.rotation.set(0, arm.turn, 0);
-      from.copy(flying.position);
-      flight.spin = Math.random() < 0.5 ? -1 : 1;
       flying.visible = true;
       pose.held = false;
+    }
+
+    function release() {
+      flight.released = true;
+      hang();
+      from.copy(flying.position);
+      flight.spin = Math.random() < 0.5 ? -1 : 1;
       kit.play("whiz", hookAt, 1.4, 0.5);
     }
 
@@ -500,7 +515,7 @@ const SLHeron = (() => {
     function cancelFlight() {
       flight.on = false;
       ring.visible = flying.visible = mark.visible = false;
-      pose.held = pose.dig = flight.released = false;
+      pose.held = pose.dig = flight.released = flight.loose = false;
     }
 
     function endAttacks() {
@@ -508,13 +523,32 @@ const SLHeron = (() => {
       ring.visible = mark.visible = false;
     }
 
-    const harmless = () => b.beaten || !b.alive;
+    function letGo() {
+      const { held, dig } = pose;
+      endAttacks();
+      if (!held) return;
+      pose.dig = dig;
+      easing = true;
+      hang();
+      const { x, z } = flying.position;
+      target.set(x, physics.groundHeight(x, z, hookAt.y), z);
+      Object.assign(flight, { on: true, released: true, loose: true, speed: 0 });
+    }
+
+    function drops(dt) {
+      flight.speed += SPEC.last.gravity * dt;
+      flying.position.y -= flight.speed * dt;
+      if (flying.position.y <= target.y + CONTAINER.height / 2) land();
+    }
+
+    const harmless = () => b.beaten || !b.alive || flight.loose;
 
     function land() {
       const p = n.player;
       const { held, dig } = pose;
+      const safe = harmless();
       cancelFlight();
-      if (harmless()) Object.assign(pose, { held, dig });
+      if (safe) Object.assign(pose, { held, dig });
       spot.copy(target);
       spot.y += 0.3;
       fx.dust(spot, null, 4);
@@ -523,7 +557,7 @@ const SLHeron = (() => {
       fx.debris(spot, { count: 12, color: 0x3a3d42, size: 0.4, speed: 12, spread: 2, plates: true });
       kit.play("container_bang", spot, 1.6, 0.7);
       p.addShake(Math.max(0, 0.7 - spot.distanceTo(p.pos) / 40));
-      if (harmless() || !p.alive || Math.hypot(p.pos.x - target.x, p.pos.z - target.z) > SPEC.throw.radius || Math.abs(p.pos.y - target.y) > 2.5) return;
+      if (safe || !p.alive || Math.hypot(p.pos.x - target.x, p.pos.z - target.z) > SPEC.throw.radius || Math.abs(p.pos.y - target.y) > 2.5) return;
       const height = p.crouching ? SPEC.crouched : SPEC.cover + 0.02;
       spot.y = target.y + height;
       if (physics.lineOfSight(spot, V(p.pos.x, p.pos.y + height, p.pos.z))) p.damage(SPEC.throw.damage * b.dmgMul, target, "heron");
@@ -531,6 +565,7 @@ const SLHeron = (() => {
 
     function fly(dt) {
       if (!flight.on) return;
+      if (flight.loose) return drops(dt);
       flight.t += dt;
       glow.opacity = 0.45 + 0.55 * Math.abs(Math.sin(flight.t * 9));
       if (!flight.released && flight.t >= SPEC.throw.release) release();
@@ -628,7 +663,7 @@ const SLHeron = (() => {
       wristWas.copy(wristAt);
       const swinging = b.state === "sweep";
       steps[b.state](dt);
-      place();
+      place(dt);
       swinging && touch();
       mark.visible = b.state === "back" || b.state === "sweep";
       if (mark.visible) glow.opacity = 0.45 + 0.55 * Math.abs(Math.sin(b.stateT * 9));
@@ -643,7 +678,7 @@ const SLHeron = (() => {
     function fallApart(dt) {
       collapse(dt);
       if (!b.active) return;
-      place();
+      place(dt);
       lies || fitBoxes();
       fly(dt);
       smokeFrom(dt);
@@ -816,7 +851,7 @@ const SLHeron = (() => {
       arm.lift = toward(arm.lift, lift, speed * dt);
       motor && motor.setPitch(0.6 + last.t * 0.5);
       if (arm.lift < lift) return;
-      pose.dig = false;
+      comeFree();
       startSpin();
     }
 
@@ -1034,7 +1069,7 @@ const SLHeron = (() => {
     const canOpenTheWay = () => spec.lastThrow !== false && !!n.level.climb && !n.level.climb.object.visible;
 
     function die() {
-      endAttacks();
+      letGo();
       coming = 0;
       stumps.includes(core) || stumps.push(core);
       kit.finishDeath(b);
@@ -1053,7 +1088,7 @@ const SLHeron = (() => {
       fx.debris(center, { count: 18, color: 0xa3120c, size: 0.2, speed: 8, spread: 2 });
       kit.play("explosion", center, 1);
       if (stumps.length < joints.length) return void (b.state === "grab" && !pose.held && startThrow());
-      flight.released ? (pose.held = false) : cancelFlight();
+      letGo();
       kit.play("container_bang", b.pos, 1.5, 0.5);
       enter("sink");
     }
