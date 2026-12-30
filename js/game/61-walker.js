@@ -142,7 +142,8 @@ const SLWalker = (() => {
 
     function step(point, speed, dt) {
       if (ride.stair) return climb(point, speed, dt);
-      const [x, z] = [body.x, body.z];
+      const x = body.x;
+      const z = body.z;
       const length = flat(point, body);
       const wanted = Math.min(length, speed * dt);
       const pace = length ? wanted / length / dt : 0;

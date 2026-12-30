@@ -1184,7 +1184,8 @@ function jS(n, e, t, i) {
       headPos: new K(),
       push: new K(),
       ride: SLFloors.rider(a.group.position),
-      retreat: null,
+      stairWant: 0,
+      stairStop: 0,
       mode: "patrol",
       los: !1,
       seeT: 0,
@@ -1285,7 +1286,6 @@ function jS(n, e, t, i) {
           (g.path = null),
           (g.hasGoal = !1),
           g.ride.leave(),
-          (g.retreat = null),
           (g.waitT = o() * 1.5),
           (g.planT = 0),
           (g.sw = -1),
@@ -1368,7 +1368,6 @@ function jS(n, e, t, i) {
     let stop = g.path[g.wp];
     if (ride.stair) {
       if (stop.stair !== ride.stair || Math.abs(stop.s - ride.s) > 0.01) return;
-      g.retreat = null;
       if (g.wp < g.path.length - 1) (g.wp++, ride.leave());
       return;
     }
@@ -1376,16 +1375,16 @@ function jS(n, e, t, i) {
     const passed = stop.stair && (!next || next.stair !== stop.stair);
     if (passed) {
       const on = s.physics.nav.stairAt(g.pos);
-      on.stair === stop.stair && ride.board(on.stair, on.s, Math.sign(stop.s - on.s) || 1);
+      on.stair === stop.stair && board(on.stair, on.s, Math.sign(stop.s - on.s) || 1);
     } else if (stop.stair && Math.hypot(stop.x - g.pos.x, stop.z - g.pos.z) < ON_STAIRS.board && stairFree(stop, next)) {
-      ride.board(stop.stair, stop.s, Math.sign(next.s - stop.s) || 1);
+      board(stop.stair, stop.s, Math.sign(next.s - stop.s) || 1);
       g.wp++;
     }
   }
   function stairFree(stop, next) {
     const dir = Math.sign(next.s - stop.s);
     for (let D of n.list) {
-      if (D === g || !D.alive || !D.ride || D.ride.stair !== stop.stair) continue;
+      if (!sharesStair(D, stop.stair)) continue;
       if (D.ride.dir !== dir || Math.abs(D.ride.s - stop.s) < ON_STAIRS.gap) return !1;
     }
     return !0;
@@ -1395,43 +1394,57 @@ function jS(n, e, t, i) {
     const next = stop && stop.stair && g.path[g.wp + 1];
     return !!next && next.stair === stop.stair && Math.hypot(stop.x - g.pos.x, stop.z - g.pos.z) < ON_STAIRS.near && !stairFree(stop, next);
   }
-  function stairStop() {
+  function sharesStair(D, stair) {
+    return D !== g && D.alive && !!D.ride && D.ride.stair === stair;
+  }
+  function board(stair, s, dir) {
+    g.stairWant = dir;
+    for (let D of n.list) if (sharesStair(D, stair)) dir = D.ride.dir;
+    g.ride.board(stair, s, dir);
+  }
+  function turnStair() {
+    const { stair, dir } = g.ride;
+    for (let D of n.list) if (sharesStair(D, stair)) D.ride.dir = -dir;
+    g.ride.dir = -dir;
+  }
+  function ownStop() {
     const { ride } = g;
-    if (g.retreat !== null) return g.retreat;
     const stop = g.hasGoal && g.path && g.path[g.wp];
     return stop && stop.stair === ride.stair ? stop.s : ride.nearEnd;
   }
+  function playerInTheWay(k) {
+    if (!k) return !1;
+    const { ride } = g;
+    const on = s.physics.nav.stairAt(k.pos);
+    const gap = on.stair === ride.stair ? (on.s - ride.s) * ride.dir : -1;
+    return gap > 0 && gap < ON_STAIRS.player;
+  }
   function stairPace(k) {
     const { ride } = g;
-    const target = stairStop();
-    if (Math.abs(target - ride.s) < 0.01) {
-      const stop = g.path && g.path[g.wp];
-      (g.hasGoal && g.retreat === null && stop && stop.stair === ride.stair) || ((g.retreat = null), (g.planT = 0), ride.leave());
-      return 0;
-    }
-    ride.dir = Math.sign(target - ride.s);
+    const own = ownStop();
+    g.stairWant = Math.abs(own - ride.s) < 0.01 ? 0 : Math.sign(own - ride.s);
+    let company = !1,
+      wanted = !1,
+      close = !1;
     for (let D of n.list) {
-      if (D === g || !D.alive || !D.ride || D.ride.stair !== ride.stair) continue;
+      if (!sharesStair(D, ride.stair)) continue;
       const gap = (D.ride.s - ride.s) * ride.dir;
-      if (gap <= 0 || gap > ON_STAIRS.near) continue;
-      if (D.ride.dir === ride.dir) {
-        if (gap < ON_STAIRS.gap) return 0;
-        continue;
-      }
-      const behind = ride.dir > 0 ? ride.s : ride.stair.length - ride.s;
-      const theirs = ride.dir > 0 ? ride.stair.length - D.ride.s : D.ride.s;
-      if (D.retreat === null && (behind < theirs || (behind === theirs && g.id < D.id))) {
-        g.retreat = ride.dir > 0 ? 0 : ride.stair.length;
-        ride.dir = -ride.dir;
-        return 0;
-      }
+      company = !0;
+      wanted ||= D.stairWant === ride.dir;
+      close ||= (gap > 0 && gap < ON_STAIRS.gap) || (gap === 0 && D.id < g.id);
+    }
+    const held = playerInTheWay(k);
+    if (g.stairWant === -ride.dir && (!wanted || held)) {
+      turnStair();
       return 0;
     }
-    if (k) {
-      const on = s.physics.nav.stairAt(k.pos);
-      const gap = on.stair === ride.stair ? (on.s - ride.s) * ride.dir : -1;
-      if (gap > 0 && gap < ON_STAIRS.player) return 0;
+    g.stairStop = !company ? own : ride.dir > 0 ? ride.stair.length : 0;
+    if (Math.abs(g.stairStop - ride.s) < 0.01) {
+      const stop = g.hasGoal && g.stairStop === own && g.path && g.path[g.wp];
+      (stop && stop.stair === ride.stair) || ((g.planT = 0), ride.leave());
+      return 0;
     }
+    if (close || held) return 0;
     const turn = Math.abs(O5(ride.yaw, g.yaw));
     return ON_STAIRS.speed * Math.max(ON_STAIRS.turning, 1 - turn * 0.6);
   }
@@ -1682,14 +1695,13 @@ function jS(n, e, t, i) {
       xe = s.physics.nav;
     if (g.ride.stair) {
       g.push.set(0, 0, 0);
-      g.ride.move(stairStop(), (g.maxSpeed ? g.speed : 0) * k, k);
+      g.ride.move(g.stairStop, (g.maxSpeed ? g.speed : 0) * k, k);
       ((ee = g.pos.x), (le = g.pos.z), (g.blocked = !1), (g.stuckT = 0));
     } else if (((g.feelT -= k), g.feelT <= 0 && g.speed > 0.3)) {
       ((g.feelT = 0.12), Oo.set(g.pos.x, g.pos.y + 0.55, g.pos.z), Ho.set(te, 0, oe));
       let D = s.physics.raycast(Oo, Ho, 0.75 + g.speed * 0.12);
       g.blocked = !!D;
     } else g.speed <= 0.3 && (g.blocked = !1);
-    let free = (x, z) => !!g.ride.stair || xe.isWalkable(x, z, g.pos.y);
     ((!free(ee, le) || (g.blocked && !Z) || (g.blocked && Z && g.esT < 0.3)) &&
       (g.blocked
         ? ((ee = g.pos.x + g.push.x * k),
@@ -1755,9 +1767,12 @@ function jS(n, e, t, i) {
         g.loop.setGain(bo(0.12 + g.speed * 0.12 + Math.abs(g.yawRate) * 0.1, 0, 0.8)),
         g.loop.setPitch(0.8 + g.speed * 0.08)));
   }
+  function free(x, z) {
+    return !!g.ride.stair || s.physics.nav.isWalkable(x, z, g.pos.y);
+  }
   function apart(other) {
     if (g.ride.stair || other.ride.stair) return !0;
-    if (!other.alive && g.path && g.path[g.wp].stair) return !0;
+    if ((!other.alive || !other.hasGoal) && g.path && g.path[g.wp].stair) return !0;
     return s.physics.nav.floor(other.pos) !== s.physics.nav.floor(g.pos);
   }
   function R(k) {
