@@ -21,6 +21,7 @@ Saltline Terminal's security AI has locked down the port and turned its machines
 | | |
 |---|---|
 | ![Between the containers on the cargo ship](docs/screenshots/ship.jpg) | ![The Mastiff, a boss, in the container yard](docs/screenshots/boss.jpg) |
+| ![Fulmar Island from the sea](docs/screenshots/island.jpg) | ![The Heron, a boss, in the works yard of the island](docs/screenshots/heron.jpg) |
 
 ## Controls
 
