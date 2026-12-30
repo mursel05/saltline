@@ -121,7 +121,7 @@ window.BOT = (() => {
       if (up || high) {
         const raw = [...SLShip.SPOTS.climbs.port, [-23, -7.9]].map(([x, z], i) => V(x, LV[i], z));
         const seq = up ? raw : raw.slice().reverse();
-        if (up && P.pos.y < 0.35 && d2(P.pos, seq[0]) > 0.5 && s.climbUp !== true) return pathTo(seq[0]);
+        if (up && P.pos.y < 0.35 && d2(P.pos, seq[0]) > 0.5 && (s.climbUp !== true || d2(P.pos, seq[0]) > 2 || Math.abs(P.pos.z - seq[0].z) > 0.5)) return pathTo(seq[0]);
         let bi = 1, bd = 1e9;
         for (let i = 1; i < seq.length; i++) {
           const ab = seq[i].clone().sub(seq[i - 1]), ap = P.pos.clone().sub(seq[i - 1]);
