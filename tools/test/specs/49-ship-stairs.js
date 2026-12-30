@@ -307,7 +307,7 @@ const jams = ([name, { stair, low, high }]) => {
   }
   turning("two face two", [[1, true], [2.7, true], [length - 2.7, false], [length - 1, false]], () => {});
   turning("three face three", [[0.4, true], [1.9, true], [3.4, true], [length - 3.4, false], [length - 1.9, false], [length - 0.4, false]], () => {});
-  for (let round = 1; round <= 12; round++) {
+  for (let round = 1; round <= 200; round++) {
     N.seed(100 + round);
     H.clear();
     const count = 3 + (round % 4);
@@ -403,6 +403,30 @@ const pursuit = () => {
   run.allCut = false;
   H.clear();
   return found;
+};
+
+const wingDoors = () => {
+  const { enemies, player } = __G;
+  const { V } = N;
+  const failed = [];
+  player.pos.copy(N.places.bow);
+  for (const side of [-1, 1])
+    for (const [x, z] of [[-27.5, 8.6], [-27.5, 9.5], [-27.5, 10], [-27.5, 10.5], [-27.9, 9.4], [-27.9, 10], [-27.5, 11.3], [-28.4, 11.2]])
+      for (const [from, to] of [[V(-27, 5.8, side * 11.9), V(-24, 5.8, side * 2)], [V(-24, 5.8, side * 2), V(-23.5, 5.8, side * 11.9)]]) {
+        N.seed(3);
+        enemies.clear();
+        enemies.spawn("hound", V(x, 5.8, side * z), { state: "patrol" }).damage(1e5, {});
+        const hound = enemies.spawn("hound", from, { state: "patrol", passive: true });
+        const through = H.run(20, () => {
+          hound.lastKnown.copy(to);
+          hound.mode = "investigate";
+          hound.modeT = 9;
+          return Math.abs(from.z) > 9 ? Math.abs(hound.pos.z) < 8 : Math.abs(hound.pos.z) > 11;
+        });
+        if (through === null) failed.push({ wreck: [x, side * z], from: N.round(from), at: N.round(hound.pos) });
+      }
+  enemies.clear();
+  return failed;
 };
 
 function checkJams(r) {
@@ -672,6 +696,7 @@ module.exports = {
     checkFloors(await page.evaluate(floors));
     await page.evaluate(houndHelpers);
     checkHounds(await page.evaluate(climbs), await page.evaluate(crowds), await page.evaluate(quiet));
+    assert.deepEqual(await page.evaluate(wingDoors), [], "a wreck closes a door of the bridge");
     checkAlerts(await page.evaluate(alerts));
     const pursued = await page.evaluate(pursuit);
     assert.ok(pursued.up !== null, `the pursuit does not come to a silent player on the bridge: ${JSON.stringify(pursued)}`);
@@ -681,6 +706,6 @@ module.exports = {
     assert.deepEqual(errors, []);
     await page.close();
     await holdout(browser);
-    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other", "three to six Hounds that turn back on a stair always sort themselves out, also with a hostage, a stunned or a dead one", "an alert leads to the floor of the player", "a hostage follows up and down both stairs", "a silent player on the bridge is attacked", "Gulls that lost a player on the bridge leave a Holdout wave, but not in view, with a boss, a searching Hound, a queue or in an operation"];
+    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other", "a wreck does not close the doors to the bridge wings", "three to six Hounds that turn back on a stair always sort themselves out, also with a hostage, a stunned or a dead one", "an alert leads to the floor of the player", "a hostage follows up and down both stairs", "a silent player on the bridge is attacked", "Gulls that lost a player on the bridge leave a Holdout wave, but not in view, with a boss, a searching Hound, a queue or in an operation"];
   },
 };

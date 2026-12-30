@@ -1126,7 +1126,7 @@ var CLIMB_OUT_SPEED = 4;
 var GIVE_UP_AFTER = 20;
 var LOOK_AGAIN = 0.5;
 var OUTLINE = { gull: { wide: 0.56, low: -0.24, high: 0.37 }, hound: { wide: 0.7, low: 0.05, high: 1.05 }, stevedore: { wide: 0.55, low: 0.05, high: 1.9 } };
-var ON_STAIRS = { speed: 2.6, turning: 0.3, board: 0.4, near: 2.2, gap: 1.6, player: 1.1, away: 30, rangeMin: 3, step: 1.4 };
+var ON_STAIRS = { speed: 2.6, turning: 0.3, board: 0.4, near: 2.2, gap: 1.6, player: 1.1, away: 30, rangeMin: 3, step: 1.4, drop: 1 };
 function navStep(nav, pos, x, z, dt) {
   if (nav.isWalkable(x, pos.z, pos.y)) return [x, pos.z];
   if (nav.isWalkable(pos.x, z, pos.y)) return [pos.x, z];
@@ -1184,6 +1184,7 @@ function jS(n, e, t, i) {
       headPos: new K(),
       push: new K(),
       ride: SLFloors.rider(a.group.position),
+      queued: !1,
       stairWant: 0,
       stairStop: 0,
       mode: "patrol",
@@ -1460,6 +1461,7 @@ function jS(n, e, t, i) {
     return away < 0.2 || (away < 0.55 && s.physics.nav.clearLine(g.pos, next));
   }
   function T(k, C) {
+    g.queued = !1;
     if (!g.hasGoal) return ((g.maxSpeed = 0), !0);
     ((g.planT -= k), g.planT <= 0 && _());
     let A = g.goal;
@@ -1477,7 +1479,7 @@ function jS(n, e, t, i) {
       H = g.goal.z - g.pos.z,
       N = Math.hypot(F, H);
     if (N < 0.45 && s.physics.nav.floor(g.goal) === s.physics.nav.floor(g.pos)) return ((g.hasGoal = !1), (g.maxSpeed = 0), !0);
-    if (waitsForStairs()) return ((g.maxSpeed = 0), !1);
+    if ((g.queued = waitsForStairs())) return ((g.maxSpeed = 0), !1);
     let Z = A.x - g.pos.x,
       Q = A.z - g.pos.z;
     g.wantYaw = Math.atan2(Z, Q);
@@ -1768,11 +1770,19 @@ function jS(n, e, t, i) {
         g.loop.setPitch(0.8 + g.speed * 0.08)));
   }
   function free(x, z) {
-    return !!g.ride.stair || s.physics.nav.isWalkable(x, z, g.pos.y);
+    if (g.ride.stair) return !0;
+    const { nav } = s.physics;
+    if (!nav.isWalkable(x, z, g.pos.y)) return !1;
+    if (!nav.stairs.length) return !0;
+    if (nav.floor(g.pos) && s.physics.groundHeight(x, z, g.pos.y + 0.6) < g.pos.y - ON_STAIRS.drop) return !1;
+    return onTheMove(g) || !nav.stairAt(nextStep.set(x, g.pos.y, z)).stair;
+  }
+  function onTheMove(hound) {
+    return hound.alive && hound.hasGoal && !hound.queued;
   }
   function apart(other) {
     if (g.ride.stair || other.ride.stair) return !0;
-    if ((!other.alive || !other.hasGoal) && g.path && g.path[g.wp].stair) return !0;
+    if (s.physics.nav.stairs.length && onTheMove(g) && !onTheMove(other)) return !0;
     return s.physics.nav.floor(other.pos) !== s.physics.nav.floor(g.pos);
   }
   function R(k) {
@@ -2074,6 +2084,7 @@ var Bi = {
 const STUN_IMMUNE = 4;
 const isAlive = (e) => e.alive;
 const holdsWave = (e) => e.alive && (e.isBoss || e.los || e.mode !== "patrol");
+const nextStep = new K();
 const lookAt = new K();
 const lookWay = new K();
 function inView(n, enemy) {
