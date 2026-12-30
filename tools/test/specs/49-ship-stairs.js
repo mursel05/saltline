@@ -34,6 +34,21 @@ const load = async (page, id) => {
   await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
 };
 
+const loadStill = async (page, start) => {
+  await page.evaluate(() => {
+    const { enemies } = __G;
+    const { update } = enemies;
+    window.wakeEnemies = () => (enemies.update = update);
+    enemies.update = () => {};
+  });
+  await start();
+  await page.evaluate(async () => {
+    window.requestAnimationFrame = () => 0;
+    await new Promise((done) => setTimeout(done, 200));
+    wakeEnemies();
+  });
+};
+
 const helpers = () => {
   const G = __G;
   const { physics } = G;
@@ -525,7 +540,7 @@ const lostGulls = ([at, prepare]) => {
     {
       boss() {
         const boss = SLBosses.spawn("mastiff", [27, 2.6], { hp: 1e6 });
-        return () => (boss.hp = 1e6);
+        boss._update = () => {};
       },
       "searching Hound"() {
         const hound = G.enemies.spawn("hound", V(30, 0, 3), { state: "patrol", passive: true });
@@ -615,11 +630,13 @@ const silentOnBridge = () => {
 
 async function holdout(browser) {
   const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: 480, height: 270 } });
-  await page.evaluate(() => {
-    SLCampaign.state.holdoutArea = "ship";
-    __G.game.start({ skipIntro: true, mode: "holdout" });
+  await loadStill(page, async () => {
+    await page.evaluate(() => {
+      SLCampaign.state.holdoutArea = "ship";
+      __G.game.start({ skipIntro: true, mode: "holdout" });
+    });
+    await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
   });
-  await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
   await page.evaluate(helpers);
   await page.evaluate(holdoutHelpers);
   const bridge = [-24, 5.8, 5];
@@ -645,10 +662,12 @@ module.exports = {
   name: "ship-stairs",
   async run(browser) {
     const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: 480, height: 270 } });
-    for (const [area, op] of [["yard", "first-light"], ["island", "landfall"], ["ship", "quiet-boarding"]]) {
-      await load(page, op);
-      assert.deepEqual(await page.evaluate(recordPaths, PAIRS[area]), RECORDED[area], `paths in the ${area} changed`);
-    }
+    await loadStill(page, async () => {
+      for (const [area, op] of [["yard", "first-light"], ["island", "landfall"], ["ship", "quiet-boarding"]]) {
+        await load(page, op);
+        assert.deepEqual(await page.evaluate(recordPaths, PAIRS[area]), RECORDED[area], `paths in the ${area} changed`);
+      }
+    });
     await page.evaluate(helpers);
     checkFloors(await page.evaluate(floors));
     await page.evaluate(houndHelpers);
