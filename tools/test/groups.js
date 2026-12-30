@@ -1,5 +1,5 @@
 module.exports = [
-  ["ship-ops", "scenes", "storyline", "harpoon", "launcher", "island-ops", "heron-fight"],
+  ["ship-ops", "scenes", "storyline", "harpoon", "launcher", "island-ops", "heron-fight", "island-phones"],
   ["first-use", "startup-shaders", "stealth", "ship", "island-campaign"],
   ["mobile", "player-reports", "ui", "low-end", "stevedore-fight", "stevedore-repair", "stevedore-foreman"],
   ["areas", "fulmar", "fulmar-weather", "island-holdout-field"],

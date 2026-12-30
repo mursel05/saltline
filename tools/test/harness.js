@@ -79,7 +79,7 @@ async function installHelpers(page) {
     const inp = G.input;
     const down = inp.down.bind(inp);
     window.__hold = false;
-    inp.down = (k) => (k === "interact" ? window.__hold : down(k));
+    inp.down = (k) => (k === "interact" && window.__hold !== null ? window.__hold : down(k));
     const T = {
       start(id, { quiet = false } = {}) {
         SLCampaign.state.op = id;
