@@ -15,6 +15,7 @@ var SLMissions = (() => {
 
   const ARM_SECONDS = 1.8;
   const LIGHT_SECONDS = 1.5;
+  const OTHER_FLOOR = 4;
   const SHELTER = { speed: 3.4, there: 0.25, blocked: 1.3 };
   const AHEAD = { times: 2, cos: 0.75, near: 12, far: 45, top: 2 };
   const BLAST = { every: 3, near: 10, far: 17, spread: 0.6, size: 1.2, barrel: 4.6, tries: 12, apart: 8 };
@@ -232,11 +233,13 @@ var SLMissions = (() => {
         lastCrumb: null,
         walk: 0,
         speed: 0,
+        climb: 0,
         hurtT: 0,
         safeT: 0,
         bar: null,
         waitSaid: !1,
       };
+      const walker = SLWalker.create(n, st.pos);
       const boat = api.boatPos();
       const { shelter } = spec;
       const refuge = shelter && V3(shelter.pos[0], ground(...shelter.pos), shelter.pos[1]);
@@ -317,12 +320,7 @@ var SLMissions = (() => {
         api.objectiveDone("hostage-free", 1, 2);
         api.wave(0);
       }
-      function pathTo(goal) {
-        return n.physics.nav.findPath(st.pos, goal) || [];
-      }
       function enter(dt) {
-        if (!st.way) st.way = [...pathTo(inside), inside.clone()];
-        while (st.way.length > 1 && dist2(st.way[0], st.pos) < SHELTER.there) st.way.shift();
         if (dist2(st.pos, inside) < SHELTER.there) {
           st.state = "sheltered";
           st.speed = 0;
@@ -330,9 +328,9 @@ var SLMissions = (() => {
           say("sheltered");
           return;
         }
-        const point = st.way[0];
-        st.speed = blockedToward(point) ? 0 : st.speed + (SHELTER.speed - st.speed) * Math.min(1, dt * 6);
-        st.speed > 0.05 && stepTo(point, dt);
+        const point = walker.aim(inside, dt);
+        st.speed = !point || blockedToward(point) ? 0 : st.speed + (SHELTER.speed - st.speed) * Math.min(1, dt * 6);
+        stepTo(point, dt);
       }
       function blockedToward(point) {
         const length = dist2(point, st.pos) || 1;
@@ -348,7 +346,7 @@ var SLMissions = (() => {
       function release() {
         if (st.state === "bound" || st.state === "aboard" || st.released) return;
         const p = player().pos;
-        if (st.state !== "follow") st.trail = [...pathTo(p), p.clone()];
+        if (st.state !== "follow") st.trail = [p.clone()];
         st.lastCrumb = p.clone();
         st.state = "follow";
         st.released = !0;
@@ -413,11 +411,20 @@ var SLMissions = (() => {
         }
         dmg && hurt(dmg * (api.hostageDamageMul ? api.hostageDamageMul() : 1));
       }
+      function isOnTop(at) {
+        const { nav } = n.physics;
+        return !nav.stairAt(at).stair && at.y - ground(at.x, at.z, nav.base(at) + 0.8) > 1.1;
+      }
+      function apart(at, flat) {
+        const { nav } = n.physics;
+        if (walker.riding || nav.stairAt(at).stair) return Math.hypot(flat, at.y - st.pos.y);
+        return nav.floor(at) === nav.floor(st.pos) ? flat : Math.max(flat, OTHER_FLOOR);
+      }
       function follow(dt) {
         const p = player();
         if (!p) return;
         if (dist2(p.pos, st.lastCrumb) > 0.7) {
-          if (p.pos.y - ground(p.pos.x, p.pos.z, 0.8) > 1.1) {
+          if (isOnTop(p.pos)) {
             st.climbSaid || ((st.climbSaid = !0), api.message(`${name} can't climb — stay on the ground`, 3));
           } else {
             st.climbSaid = !1;
@@ -427,7 +434,7 @@ var SLMissions = (() => {
           }
         }
         const dp = dist2(st.pos, p.pos);
-        if (dp > 22) {
+        if (dp > 22 && dist2(walker.start, p.pos) > 22) {
           st.speed = 0;
           if (!st.waitSaid) {
             st.waitSaid = !0;
@@ -438,21 +445,17 @@ var SLMissions = (() => {
         }
         st.waitSaid = !1;
         while (st.trail.length > 1 && dist2(st.trail[0], st.pos) < 0.5) st.trail.shift();
-        let target = st.trail[0];
-        const want = dp > 2.4 ? Math.min(5.2, 2 + dp * 0.45) : 0;
+        if (walker.lost || (st.trail[0] !== st.crumb && !walker.clear(st.trail[0]))) st.trail.splice(0, st.trail.length - 1);
+        const point = walker.aim((st.crumb = st.trail[0]), dt);
+        const gap = apart(p.pos, dp);
+        const want = point && gap > 2.4 ? Math.min(5.2, 2 + gap * 0.45) : 0;
         st.speed += (want - st.speed) * Math.min(1, dt * 6);
-        if (!target || st.speed < 0.05) return;
-        stepTo(target, dt);
+        stepTo(point, dt);
       }
-      function stepTo(target, dt) {
-        const dx = target.x - st.pos.x;
-        const dz = target.z - st.pos.z;
-        const L = Math.hypot(dx, dz) || 1;
-        const step = Math.min(L, st.speed * dt);
-        st.pos.x += (dx / L) * step;
-        st.pos.z += (dz / L) * step;
-        st.pos.y += (ground(st.pos.x, st.pos.z, st.pos.y + 1.2) - st.pos.y) * Math.min(1, dt * 10);
-        const yaw = Math.atan2(dx, dz);
+      function stepTo(point, dt) {
+        if (!point || st.speed < 0.05) return walker.rest(dt);
+        const yaw = walker.yawTo(point);
+        walker.step(point, st.speed, dt);
         let dy = yaw - model.rotation.y;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         model.rotation.y += dy * Math.min(1, dt * 8);
@@ -469,10 +472,12 @@ var SLMissions = (() => {
         if (st.state === "aboard") return;
         st.walk += dt * st.speed * 2.2;
         const s = Math.min(1, st.speed / 3);
+        st.climb += ((walker.steep ? 1 : 0) - st.climb) * Math.min(1, dt * 6);
         u.legs.forEach((l, i) => {
           const ph = Math.sin(st.walk + i * Math.PI);
-          l.rotation.x = ph * 0.6 * s;
-          l.userData.knee.rotation.x = Math.max(0, -ph) * 0.9 * s;
+          const lift = Math.max(0, -ph) * s;
+          l.rotation.x = ph * 0.6 * s - lift * 0.45 * st.climb;
+          l.userData.knee.rotation.x = lift * (0.9 + 0.5 * st.climb);
         });
         u.arms.forEach((a, i) => a.rotation.set(-Math.sin(st.walk + i * Math.PI) * 0.5 * s, 0, 0));
         u.torso.rotation.x = 0.12 + s * 0.15 + (st.hurtT > 0 ? 0.3 : 0);

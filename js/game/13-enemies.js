@@ -1123,11 +1123,15 @@ function ll(n, e, t, i, s) {
 }
 var BITE_REACH = 1.2;
 var CLIMB_OUT_SPEED = 4;
+var GIVE_UP_AFTER = 20;
+var LOOK_AGAIN = 0.5;
+var OUTLINE = { gull: { wide: 0.56, low: -0.24, high: 0.37 }, hound: { wide: 0.7, low: 0.05, high: 1.05 }, stevedore: { wide: 0.55, low: 0.05, high: 1.9 } };
+var ON_STAIRS = { speed: 2.6, turning: 0.3, board: 0.4, near: 2.2, gap: 1.6, player: 1.1, away: 30, rangeMin: 3, step: 1.4, drop: 1 };
 function navStep(nav, pos, x, z, dt) {
-  if (nav.isWalkable(x, pos.z)) return [x, pos.z];
-  if (nav.isWalkable(pos.x, z)) return [pos.x, z];
-  if (nav.isWalkable(pos.x, pos.z)) return [pos.x, pos.z];
-  const out = nav.nearest(pos.x, pos.z);
+  if (nav.isWalkable(x, pos.z, pos.y)) return [x, pos.z];
+  if (nav.isWalkable(pos.x, z, pos.y)) return [pos.x, z];
+  if (nav.isWalkable(pos.x, pos.z, pos.y)) return [pos.x, pos.z];
+  const out = nav.nearest(pos.x, pos.z, pos.y);
   if (!out) return [pos.x, pos.z];
   const [dx, dz] = [out.x - pos.x, out.z - pos.z];
   const share = Math.min(1, (CLIMB_OUT_SPEED * dt) / (Math.hypot(dx, dz) || 1));
@@ -1179,6 +1183,10 @@ function jS(n, e, t, i) {
       muzzle: new K(),
       headPos: new K(),
       push: new K(),
+      ride: SLFloors.rider(a.group.position),
+      queued: !1,
+      stairWant: 0,
+      stairStop: 0,
       mode: "patrol",
       los: !1,
       seeT: 0,
@@ -1278,6 +1286,7 @@ function jS(n, e, t, i) {
           (g.lungeCd = 0.3),
           (g.path = null),
           (g.hasGoal = !1),
+          g.ride.leave(),
           (g.waitT = o() * 1.5),
           (g.planT = 0),
           (g.sw = -1),
@@ -1291,7 +1300,7 @@ function jS(n, e, t, i) {
           (g.tyaw = g.hyaw = 0),
           (g.tpitch = g.hpitch = 0));
         for (let A of [g.sY, g.sP, g.sR, g.sL, g.sA, g.sA2]) ((A.x = 0), (A.v = 0));
-        for (let A = 0; A < 4; A++) E(b[A].p, A, g.pos.x, g.pos.z, g.yaw);
+        for (let A = 0; A < 4; A++) E(b[A].p, A, g.pos.x, g.pos.z, g.yaw).y = g.pos.y;
         if (
           (l.neck.rotation.set(0, 0, 0),
           l.gun.rotation.set(0, 0, 0),
@@ -1352,6 +1361,93 @@ function jS(n, e, t, i) {
       k = null;
     }
     ((g.path = k && k.length ? k : null), (g.wp = 0));
+    g.ride.stair && g.path && g.path.length > 1 && g.path[1].stair === g.ride.stair && (g.wp = 1);
+  }
+  function useStairs() {
+    const { ride } = g;
+    if (!g.path) return;
+    let stop = g.path[g.wp];
+    if (ride.stair) {
+      if (stop.stair !== ride.stair || Math.abs(stop.s - ride.s) > 0.01) return;
+      if (g.wp < g.path.length - 1) (g.wp++, ride.leave());
+      return;
+    }
+    const next = g.path[g.wp + 1];
+    const passed = stop.stair && (!next || next.stair !== stop.stair);
+    if (passed) {
+      const on = s.physics.nav.stairAt(g.pos);
+      on.stair === stop.stair && board(on.stair, on.s, Math.sign(stop.s - on.s) || 1);
+    } else if (stop.stair && Math.hypot(stop.x - g.pos.x, stop.z - g.pos.z) < ON_STAIRS.board && stairFree(stop, next)) {
+      board(stop.stair, stop.s, Math.sign(next.s - stop.s) || 1);
+      g.wp++;
+    }
+  }
+  function stairFree(stop, next) {
+    const dir = Math.sign(next.s - stop.s);
+    for (let D of n.list) {
+      if (!sharesStair(D, stop.stair)) continue;
+      if (D.ride.dir !== dir || Math.abs(D.ride.s - stop.s) < ON_STAIRS.gap) return !1;
+    }
+    return !0;
+  }
+  function waitsForStairs() {
+    const stop = g.path && !g.ride.stair && g.path[g.wp];
+    const next = stop && stop.stair && g.path[g.wp + 1];
+    return !!next && next.stair === stop.stair && Math.hypot(stop.x - g.pos.x, stop.z - g.pos.z) < ON_STAIRS.near && !stairFree(stop, next);
+  }
+  function sharesStair(D, stair) {
+    return D !== g && D.alive && !!D.ride && D.ride.stair === stair;
+  }
+  function board(stair, s, dir) {
+    g.stairWant = dir;
+    for (let D of n.list) if (sharesStair(D, stair)) dir = D.ride.dir;
+    g.ride.board(stair, s, dir);
+  }
+  function turnStair() {
+    const { stair, dir } = g.ride;
+    for (let D of n.list) if (sharesStair(D, stair)) D.ride.dir = -dir;
+    g.ride.dir = -dir;
+  }
+  function ownStop() {
+    const { ride } = g;
+    const stop = g.hasGoal && g.path && g.path[g.wp];
+    return stop && stop.stair === ride.stair ? stop.s : ride.nearEnd;
+  }
+  function playerInTheWay(k) {
+    if (!k) return !1;
+    const { ride } = g;
+    const on = s.physics.nav.stairAt(k.pos);
+    const gap = on.stair === ride.stair ? (on.s - ride.s) * ride.dir : -1;
+    return gap > 0 && gap < ON_STAIRS.player;
+  }
+  function stairPace(k) {
+    const { ride } = g;
+    const own = ownStop();
+    g.stairWant = Math.abs(own - ride.s) < 0.01 ? 0 : Math.sign(own - ride.s);
+    let company = !1,
+      wanted = !1,
+      close = !1;
+    for (let D of n.list) {
+      if (!sharesStair(D, ride.stair)) continue;
+      const gap = (D.ride.s - ride.s) * ride.dir;
+      company = !0;
+      wanted ||= D.stairWant === ride.dir;
+      close ||= (gap > 0 && gap < ON_STAIRS.gap) || (gap === 0 && D.id < g.id);
+    }
+    const held = playerInTheWay(k);
+    if (g.stairWant === -ride.dir && (!wanted || held)) {
+      turnStair();
+      return 0;
+    }
+    g.stairStop = !company ? own : ride.dir > 0 ? ride.stair.length : 0;
+    if (Math.abs(g.stairStop - ride.s) < 0.01) {
+      const stop = g.hasGoal && g.stairStop === own && g.path && g.path[g.wp];
+      (stop && stop.stair === ride.stair) || ((g.planT = 0), ride.leave());
+      return 0;
+    }
+    if (close || held) return 0;
+    const turn = Math.abs(O5(ride.yaw, g.yaw));
+    return ON_STAIRS.speed * Math.max(ON_STAIRS.turning, 1 - turn * 0.6);
   }
   function canBite(hound, target) {
     if (Math.abs(target.pos.y - hound.pos.y) > BITE_REACH) return !1;
@@ -1360,13 +1456,21 @@ function jS(n, e, t, i) {
     return s.physics.lineOfSight(_s, Gh);
   }
   function cornerDone(corner, next) {
+    if (corner.stair) return !1;
     let away = Math.hypot(corner.x - g.pos.x, corner.z - g.pos.z);
     return away < 0.2 || (away < 0.55 && s.physics.nav.clearLine(g.pos, next));
   }
   function T(k, C) {
+    g.queued = !1;
     if (!g.hasGoal) return ((g.maxSpeed = 0), !0);
     ((g.planT -= k), g.planT <= 0 && _());
     let A = g.goal;
+    useStairs();
+    if (g.ride.stair) {
+      const stop = g.path && g.path[g.wp];
+      if (!stop || g.wp < g.path.length - 1 || stop.stair !== g.ride.stair || Math.abs(stop.s - g.ride.s) > 0.05) return !1;
+      return !(g.hasGoal = !1);
+    }
     if (g.path) {
       for (; g.wp < g.path.length - 1 && cornerDone(g.path[g.wp], g.path[g.wp + 1]);) g.wp++;
       A = g.path[Math.min(g.wp, g.path.length - 1)];
@@ -1374,7 +1478,8 @@ function jS(n, e, t, i) {
     let F = g.goal.x - g.pos.x,
       H = g.goal.z - g.pos.z,
       N = Math.hypot(F, H);
-    if (N < 0.45) return ((g.hasGoal = !1), (g.maxSpeed = 0), !0);
+    if (N < 0.45 && s.physics.nav.floor(g.goal) === s.physics.nav.floor(g.pos)) return ((g.hasGoal = !1), (g.maxSpeed = 0), !0);
+    if ((g.queued = waitsForStairs())) return ((g.maxSpeed = 0), !1);
     let Z = A.x - g.pos.x,
       Q = A.z - g.pos.z;
     g.wantYaw = Math.atan2(Z, Q);
@@ -1386,11 +1491,13 @@ function jS(n, e, t, i) {
     if (!k) return;
     let C = 1 / 0,
       A = k.eye || k.pos,
+      nav = s.physics.nav,
+      level = nav.floor(k.pos),
+      rangeMin = level ? ON_STAIRS.rangeMin : c0.rangeMin,
       F = (Z, Q) => {
         let W = Math.hypot(Z.x - k.pos.x, Z.z - k.pos.z);
-        if (W < c0.rangeMin || W > c0.rangeMax || (s.physics.nav.isWalkable && !s.physics.nav.isWalkable(Z.x, Z.z)))
-          return;
-        let J = Math.hypot(Z.x - g.pos.x, Z.z - g.pos.z) * 0.9 + Q + o() * 3,
+        if (W < rangeMin || W > c0.rangeMax || !nav.isWalkable(Z.x, Z.z, Z.y)) return;
+        let J = Math.hypot(Z.x - g.pos.x, Z.z - g.pos.z) * 0.9 + Q + o() * 3 + (nav.floor(Z) === level ? 0 : ON_STAIRS.away),
           G = Z.x - k.pos.x,
           te = Z.z - k.pos.z;
         for (let oe of n.list) {
@@ -1415,12 +1522,12 @@ function jS(n, e, t, i) {
     let N = Math.atan2(g.pos.z - k.pos.z, g.pos.x - k.pos.x);
     for (let Z = 0; Z < 5; Z++) {
       let Q = N + (o() - 0.5) * 2.6,
-        W = c0.rangeMin + 1 + o() * (c0.rangeMax - c0.rangeMin - 2);
+        W = rangeMin + 1 + o() * (c0.rangeMax - rangeMin - 2);
       (Oo.set(k.pos.x + Math.cos(Q) * W, k.pos.y, k.pos.z + Math.sin(Q) * W),
         (Oo.y = s.physics.groundHeight(Oo.x, Oo.z, k.pos.y + 1)),
         F(Oo, 1));
     }
-    (C === 1 / 0 && g.firePos.copy(g.pos),
+    ((C === 1 / 0 || nav.stairAt(k.pos).stair) && g.firePos.copy(nav.stairAt(k.pos).stair || nav.floor(g.pos) !== level ? k.pos : g.pos),
       g.firePlayer.copy(k.pos),
       M(g.firePos, !0),
       (g.es = "move"),
@@ -1460,8 +1567,8 @@ function jS(n, e, t, i) {
     } else if (g.mode === "investigate" || g.mode === "search") {
       H = g.lastKnown;
       let D = Math.hypot(g.lastKnown.x - g.pos.x, g.lastKnown.z - g.pos.z);
-      D > 2.2
-        ? (M(g.lastKnown), T(k, D < 8 ? c0.stalkSpeed : c0.runSpeed))
+      D > 2.2 || g.ride.stair || s.physics.nav.floor(g.lastKnown) !== s.physics.nav.floor(g.pos)
+        ? (M(g.lastKnown), T(k, D < 8 ? c0.stalkSpeed : c0.runSpeed) && g.ride.stair && (g.ride.stair.at(g.ride.nearEnd, g.lastKnown), (g.hasGoal = !1)))
         : ((g.hasGoal = !1), (g.scan += k), (g.wantYaw = g.yaw + Math.sin(g.scan * 0.8) * 0.9), (H = null));
     } else if (C) {
       ((F = C.pos), (H = C.pos));
@@ -1482,6 +1589,10 @@ function jS(n, e, t, i) {
           g.moveT += k;
           let B = T(k, c0.runSpeed),
             X = Q > c0.rangeMin - 1 && Q < c0.rangeMax + 2;
+          if (g.ride.stair) {
+            (B || C.pos.distanceToSquared(g.firePlayer) > 49) && w();
+            break;
+          }
           B || (g.moveT > 1.4 && g.los && X && o() < k * 0.7) || g.moveT > 7
             ? ((g.es = "aim"), (g.esT = 0), (g.hasGoal = !1))
             : C.pos.distanceToSquared(g.firePlayer) > 49 && w();
@@ -1492,7 +1603,7 @@ function jS(n, e, t, i) {
           ((g.wantYaw = D),
             (g.esT += k),
             g.los
-              ? Q < c0.rangeMin - 3 && g.esT > 0.8
+              ? Q < (s.physics.nav.floor(C.pos) ? ON_STAIRS.rangeMin : c0.rangeMin) - 3 && g.esT > 0.8
                 ? w()
                 : g.cool <= 0 &&
                   C.alive &&
@@ -1555,6 +1666,7 @@ function jS(n, e, t, i) {
         }
       }
     }
+    g.ride.stair && ((g.maxSpeed = stairPace(C)), g.ride.stair && (g.wantYaw = g.ride.yaw));
     let W = O5(g.wantYaw, g.yaw),
       J = bo(W * 6, -c0.turnRate, c0.turnRate) * (Z ? 2 : 1);
     ((g.yawRate += (J - g.yawRate) * (1 - Math.exp(-10 * k))), (g.yaw += g.yawRate * k));
@@ -1565,16 +1677,17 @@ function jS(n, e, t, i) {
     let te = Math.sin(g.yaw),
       oe = Math.cos(g.yaw);
     for (let D of n.list) {
-      if (D === g || D.type !== "hound" || !D.active) continue;
+      if (D === g || D.type !== "hound" || !D.active || apart(D)) continue;
       let B = g.pos.x - D.pos.x,
         X = g.pos.z - D.pos.z,
         re = Math.hypot(B, X);
       if (re < 1.7 && re > 0.001) {
-        let Y = ((1.7 - re) * 2.2) / re;
-        ((g.push.x += B * Y * k * 6), (g.push.z += X * Y * k * 6));
+        let Y = ((1.7 - re) * 2.2) / re,
+          aside = s.physics.nav.stairs.length && D.alive ? 0.8 : 0;
+        ((g.push.x += (B - X * aside) * Y * k * 6), (g.push.z += (X + B * aside) * Y * k * 6));
       }
     }
-    if (C && !Z && Q < 1.25 && Q > 0.001) {
+    if (C && !Z && Q < 1.25 && Q > 0.001 && s.physics.nav.floor(C.pos) === s.physics.nav.floor(g.pos)) {
       let D = ((1.25 - Q) * 3) / Q;
       ((g.push.x += (g.pos.x - C.pos.x) * D * k * 6), (g.push.z += (g.pos.z - C.pos.z) * D * k * 6));
     }
@@ -1582,19 +1695,23 @@ function jS(n, e, t, i) {
     let ee = g.pos.x + (te * g.speed + g.push.x) * k,
       le = g.pos.z + (oe * g.speed + g.push.z) * k,
       xe = s.physics.nav;
-    if (((g.feelT -= k), g.feelT <= 0 && g.speed > 0.3)) {
+    if (g.ride.stair) {
+      g.push.set(0, 0, 0);
+      g.ride.move(g.stairStop, (g.maxSpeed ? g.speed : 0) * k, k);
+      ((ee = g.pos.x), (le = g.pos.z), (g.blocked = !1), (g.stuckT = 0));
+    } else if (((g.feelT -= k), g.feelT <= 0 && g.speed > 0.3)) {
       ((g.feelT = 0.12), Oo.set(g.pos.x, g.pos.y + 0.55, g.pos.z), Ho.set(te, 0, oe));
       let D = s.physics.raycast(Oo, Ho, 0.75 + g.speed * 0.12);
       g.blocked = !!D;
     } else g.speed <= 0.3 && (g.blocked = !1);
-    (((xe.isWalkable && !xe.isWalkable(ee, le)) || (g.blocked && !Z) || (g.blocked && Z && g.esT < 0.3)) &&
+    ((!free(ee, le) || (g.blocked && !Z) || (g.blocked && Z && g.esT < 0.3)) &&
       (g.blocked
         ? ((ee = g.pos.x + g.push.x * k),
           (le = g.pos.z + g.push.z * k),
           (g.yawRate += (g.phase > 3.14 ? 1 : -1) * 4 * k))
-        : xe.isWalkable(ee, g.pos.z)
+        : free(ee, g.pos.z)
           ? (le = g.pos.z)
-          : xe.isWalkable(g.pos.x, le)
+          : free(g.pos.x, le)
             ? (ee = g.pos.x)
             : ((ee = g.pos.x), (le = g.pos.z)),
       (g.speed *= 0.6),
@@ -1603,7 +1720,7 @@ function jS(n, e, t, i) {
         ((g.stuckT = 0),
         (g.planT = 0),
         g.mode === "engage" && g.es === "move" ? w() : g.mode === "patrol" && (g.hasGoal = !1))),
-      xe.isWalkable && !xe.isWalkable(ee, le) && ([ee, le] = navStep(xe, g.pos, ee, le, k)),
+      free(ee, le) || ([ee, le] = navStep(xe, g.pos, ee, le, k)),
       (g.pos.x = ee),
       (g.pos.z = le),
       (g.pos.y += (s.physics.groundHeight(ee, le, g.pos.y + 0.6) - g.pos.y) * (1 - Math.exp(-12 * k))),
@@ -1651,6 +1768,22 @@ function jS(n, e, t, i) {
         (g.loop.setPos(g.pos),
         g.loop.setGain(bo(0.12 + g.speed * 0.12 + Math.abs(g.yawRate) * 0.1, 0, 0.8)),
         g.loop.setPitch(0.8 + g.speed * 0.08)));
+  }
+  function free(x, z) {
+    if (g.ride.stair) return !0;
+    const { nav } = s.physics;
+    if (!nav.isWalkable(x, z, g.pos.y)) return !1;
+    if (!nav.stairs.length) return !0;
+    if (nav.floor(g.pos) && s.physics.groundHeight(x, z, g.pos.y + 0.6) < g.pos.y - ON_STAIRS.drop) return !1;
+    return onTheMove(g) || !nav.stairAt(nextStep.set(x, g.pos.y, z)).stair;
+  }
+  function onTheMove(hound) {
+    return hound.alive && hound.hasGoal && !hound.queued;
+  }
+  function apart(other) {
+    if (g.ride.stair || other.ride.stair) return !0;
+    if (s.physics.nav.stairs.length && onTheMove(g) && !onTheMove(other)) return !0;
+    return s.physics.nav.floor(other.pos) !== s.physics.nav.floor(g.pos);
   }
   function R(k) {
     let C = Math.cos(g.yaw + g.tyaw),
@@ -1702,7 +1835,7 @@ function jS(n, e, t, i) {
           let G = b[J];
           (G.from.copy(G.p),
             E(G.to, J, g.pos.x + C * N * 1.5, g.pos.z + A * N * 1.5, g.yaw + g.yawRate * N * 1.5),
-            (G.to.y = s.physics.groundHeight(G.to.x, G.to.z, g.pos.y + 0.6)));
+            (G.to.y = s.physics.groundHeight(G.to.x, G.to.z, g.pos.y + (g.ride.stair ? ON_STAIRS.step : 0.6))));
         }
       }
     } else {
@@ -1790,7 +1923,7 @@ function jS(n, e, t, i) {
       (g.es = "move"),
       l.beacon.scale.setScalar(1e-4),
       (g.dieRoll = (o() < 0.5 ? -1 : 1) * (0.25 + o() * 0.3)),
-      (g.diePitch = (o() - 0.5) * 0.25),
+      (g.diePitch = (o() - 0.5) * 0.25 + (g.ride.stair ? g.sP.x : 0)),
       (g.sR.v += g.dieRoll * 3),
       (g.sP.v += (o() - 0.5) * 2));
     for (let C = 0; C < 4; C++) {
@@ -1802,7 +1935,7 @@ function jS(n, e, t, i) {
       A.slide.set(H * Math.cos(F) + N * Math.sin(F), 0, -H * Math.sin(F) + N * Math.cos(F));
     }
     ((g.sw = -1),
-      (g.speed *= 0.3),
+      (g.speed *= g.ride.stair ? 0 : 0.3),
       _s.copy(g.headPos),
       s.fx.sparks(_s, Qy, 16),
       s.fx.debris(_s, { count: 4 }),
@@ -1949,6 +2082,26 @@ var Bi = {
   nT = new K(),
   iT = new K();
 const STUN_IMMUNE = 4;
+const isAlive = (e) => e.alive;
+const holdsWave = (e) => e.alive && (e.isBoss || e.los || e.mode !== "patrol");
+const nextStep = new K();
+const lookAt = new K();
+const lookWay = new K();
+function inView(n, enemy) {
+  const { eye, forward } = n.player;
+  const { wide, low, high } = OUTLINE[enemy.type];
+  const [dx, dz] = [enemy.pos.x - eye.x, enemy.pos.z - eye.z];
+  const share = wide / (Math.hypot(dx, dz) || 1);
+  for (let side = 0; side < 5; side++) {
+    const across = side < 3 ? side - 1 : 0;
+    const along = side < 3 ? 0 : side * 2 - 7;
+    for (let up = 0; up < 3; up++) {
+      lookAt.set(enemy.pos.x + (dx * along - dz * across) * share, enemy.pos.y + low + ((high - low) * up) / 2, enemy.pos.z + (dz * along + dx * across) * share);
+      if (lookWay.subVectors(lookAt, eye).dot(forward) > 0 && n.physics.lineOfSight(eye, lookAt)) return !0;
+    }
+  }
+  return !1;
+}
 async function W5(n) {
   let e = su(+((n.params && n.params.eseed) || 9001)),
     t = [],
@@ -2000,6 +2153,17 @@ async function W5(n) {
         fog: !1,
       }),
     },
+    lostFor = 0,
+    leaveLostPlayer = (k) => {
+      const { player, game } = n;
+      if (game?.run?.mode !== "holdout") return;
+      const lost = !game.run.queue.length && player?.alive && n.physics.nav.floor(player.pos) > 0 && t.some(isAlive) && !t.some(holdsWave);
+      lostFor = lost ? lostFor + k : 0;
+      if (lostFor < GIVE_UP_AFTER) return;
+      lostFor -= LOOK_AGAIN;
+      for (let i = t.length - 1; i >= 0; i--) t[i].alive && !inView(n, t[i]) && f.retire(t[i]);
+    },
+    changesFloor = (k) => k.type === "hound" && (!!k.ride.stair || n.physics.nav.floor(k.lastKnown) !== n.physics.nav.floor(k.pos)),
     f = {
       G: n,
       rng: e,
@@ -2069,7 +2233,7 @@ async function W5(n) {
                 n.events.emit("enemy:alert", { enemy: k }),
                 SLStealth.quiet ? SLStealth.spotted(k) : f.rally(k.pos, 18, F.pos, k))
               : k.mode !== "patrol" &&
-                ((k.modeT -= C), k.modeT <= 0 && ((k.mode = "patrol"), (k.home.x = k.pos.x), (k.home.z = k.pos.z))));
+                (changesFloor(k) || (k.modeT -= C), k.modeT <= 0 && ((k.mode = "patrol"), (k.type === "hound" && (n.physics.nav.floor(k.pos) || k.ride.stair)) || ((k.home.x = k.pos.x), (k.home.z = k.pos.z)))));
       },
       rally(k, C, A, F) {
         for (let H of t)
@@ -2346,13 +2510,14 @@ async function W5(n) {
         ((g.count = 0), _ && _.light && (_.light.intensity = 0));
       },
       alert(k, C = 40) {
+        let ground = n.physics.nav.stairs.length ? n.physics.groundHeight(k.x, k.z, k.y + 0.1) : k.y - 1.6;
         for (let A of t)
           !A.alive ||
             A.passive ||
             A.mode === "engage" ||
             A.pos.distanceToSquared(k) > C * C ||
             (A.lastKnown.copy(k),
-            (A.lastKnown.y = Math.max(0, k.y - 1.6)),
+            (A.lastKnown.y = Math.max(0, ground)),
             A.mode === "patrol" && n.events.emit("enemy:alert", { enemy: A, noise: !0 }),
             (A.mode = "investigate"),
             (A.modeT = 9 + e() * 4));
@@ -2369,6 +2534,7 @@ async function W5(n) {
           let F = t[A];
           (F.stunned && !F.alive && endStun(F), F.stunned ? holdStunned(F, k) : F._update(k));
         }
+        leaveLostPlayer(k);
         (M(k), z(k));
       },
       debug: {
