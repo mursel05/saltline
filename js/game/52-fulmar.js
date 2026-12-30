@@ -1,5 +1,5 @@
 (() => {
-  const { START, EXIT, onJetty, shape } = SLFulmar;
+  const { START, EXIT, SPOTS, onJetty, shape } = SLFulmar;
   const CINEMATIC = [
     { pos: [-60, 1.8, 5.6], look: [-20, 2, 2] },
     { pos: [-48.1, 1.6, 4.1], look: [-16, 1.8, 2] },
@@ -131,6 +131,7 @@
         SLLowLook.lightRoom(level);
       },
       playerStart: { pos: at(START.x, 0, START.z), yaw: -Math.PI / 2 },
+      holdoutStart: { pos: at(SPOTS.village[0], 0, SPOTS.village[1]), yaw: -Math.PI / 2 },
       objectives: [],
       relaysAll: [],
       extraction: { pos: at(EXIT.x, 0, EXIT.z), radius: 2.5 },

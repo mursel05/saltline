@@ -500,7 +500,7 @@ const SLFulmarWorks = (() => {
       ["toolbox_cart", 34, 5, 0.6],
       ["jersey_barrier", 46.5, 9.5, 1.57],
       ["jersey_barrier", 25.5, 17.5, 1.57],
-      ["floodlight_stand", 46, 24, 2.3],
+      ["floodlight_stand", 43.5, 23, 2.3],
       ["crate_wood", 40, -7, 0.3],
     ];
     props.forEach(([kind, x, z, yaw], i) => t.place(kind, x, z, yaw, { seed: 420 + i }));

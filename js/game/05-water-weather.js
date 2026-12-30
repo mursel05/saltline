@@ -618,7 +618,7 @@ ${ISLE_GLSL}bool wLand(vec2 p){
   return p.x > uLand.x && p.x < uLand.y && abs(p.y) < reach;
 }
 float wGround(vec2 p){
-  if (uIsle.x > 0.0) return max(uShore.z, -SHORE_DEPTH * smoothstep(SHORE_FROM, SHORE_TO, wReach(p)));
+  if (uIsle.x > 0.0) return max(uShore.z, -SHORE_DEPTH * clamp((wReach(p) - SHORE_FROM) / (SHORE_TO - SHORE_FROM), 0.0, 1.0));
   return wLand(p) ? 0.0 : uShore.z;
 }
 bool wInside(vec3 p){

@@ -165,7 +165,7 @@ const SLStevedores = (() => {
 
   function assignRole(opts = {}) {
     if (opts.role || opts.passive) return opts;
-    const every = { ...EVERY, ...(SLOperations.current.mods || {}).roles };
+    const every = { ...EVERY, ...(opts.roles || (SLOperations.current.mods || {}).roles) };
     const due = Object.entries(every)
       .filter(([role, k]) => k && (spawned + 1) % k === 0 && !inPlay(role))
       .sort((a, b) => b[1] - a[1])[0];

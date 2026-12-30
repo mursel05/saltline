@@ -12,14 +12,22 @@ var SLCampaign = (() => {
       name: "Yard",
       premise: "The yard never stops sending machines. Pick your guns and stay alive as long as you can.",
       card: "Saltline Terminal \u00B7 Berth 4 \u00B7 05:42",
+      threats: ["Gulls", "Hounds", "Mastiff", "Albatross"],
     },
     ship: {
       name: "Ship",
       premise: "The Kittiwake keeps calling machines from up the coast. Pick your guns and hold the deck as long as you can.",
       card: "MV Kittiwake \u00B7 Open sea \u00B7 05:42",
+      threats: ["Gulls", "Hounds", "Mastiff", "Albatross"],
+    },
+    island: {
+      name: "Island",
+      premise: "The hall keeps printing machines. Pick your guns and hold the island as long as you can.",
+      card: "Fulmar Island \u00B7 Open sea \u00B7 05:42",
+      threats: ["Gulls", "Hounds", "Stevedores", "Heron", "Albatross"],
     },
   };
-  const BOSSES = { mastiff: ["Mastiff", "heavy walker"], albatross: ["Albatross", "gunship"], heron: ["Heron", "walking crane"] };
+  const BOSSES = { mastiff: ["Mastiff", "heavy walker"], albatross: ["Albatross", "gunship"], heron: ["Heron", "walking gantry crane"] };
   const fresh = () => ({ version: VERSION, open: [], cleared: [], best: {}, op: OPS[0].id, primary: "pac9", sidearm: "pac4", holdoutArea: "yard", gunCredit: 0 });
   const STORY =
     "Saltline Terminal’s security AI has locked down the port and turned its machines on the night crew. Eighteen operations to take the harbor back, hunt it down at sea and follow its signal to land.";
@@ -177,8 +185,9 @@ var SLCampaign = (() => {
   function threats(op) {
     const m = op.mods || {};
     const out = [];
-    out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : m.only === "stevedore" ? "Stevedores only" : m.patrol?.stevedore || m.waveAdd?.stevedore ? "Gulls, Hounds and Stevedores" : "Gulls and Hounds");
     const boss = (SLOperations.tasksOf(op) || []).find((t) => t.type === "boss");
+    const called = boss?.kind === "heron" && SLHeron.SPEC.call.type;
+    out.push(m.only === "hound" ? "Hounds only" : m.only === "gull" ? "Gull swarms" : m.only === "stevedore" ? "Stevedores only" : m.patrol?.stevedore || m.waveAdd?.stevedore || called === "stevedore" ? "Gulls, Hounds and Stevedores" : "Gulls and Hounds");
     boss && out.push(`Boss: ${BOSSES[boss.kind][0]}`);
     for (const k of Object.keys(m.variants || {})) SLVariants.SPEC[k] && out.push(SLVariants.SPEC[k].label + "s");
     (m.maxAliveAdd || 0) > 0 && out.push("Heavier waves");
@@ -487,7 +496,7 @@ var SLCampaign = (() => {
     for (const b of els.areas) b.setAttribute("aria-pressed", String(b.dataset.area === st.holdoutArea));
     els.d.tasksK.textContent = "Rules";
     els.d.tasks.innerHTML = ["Every wave is bigger and tougher", `A boss leads every ${cs.bossEvery}th wave`, "Clearing a wave restores health and ammo"].map((t) => `<li>${esc(t)}</li>`).join("");
-    els.d.threats.innerHTML = ["Gulls", "Hounds", "Mastiff", "Albatross"].map((t) => `<li>${t}</li>`).join("");
+    els.d.threats.innerHTML = HOLDOUT[st.holdoutArea].threats.map((t) => `<li>${t}</li>`).join("");
     els.d.cond.innerHTML = "<li>No extraction</li>";
     els.d.best.textContent = best ? `Best score ${best.toLocaleString("en-US")}` : "No score yet";
     els.deployBtn.disabled = !1;
@@ -575,6 +584,7 @@ var SLCampaign = (() => {
     beginRun,
     operation,
     setNotice,
+    bossName: (kind) => BOSSES[kind][0],
     get holdoutArea() {
       return st.holdoutArea;
     },

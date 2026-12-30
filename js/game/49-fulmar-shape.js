@@ -1,16 +1,16 @@
 const SLFulmar = (() => {
   const SEA_Y = -1.6;
-  const ISLE = { rx: 60, rz: 43, walk: 0.87, shore: 0.96 };
+  const ISLE = { rx: 60, rz: 43, walk: 0.944, shore: 0.96 };
   const JETTY = { minX: -62, maxX: -42, minZ: 3.3, maxZ: 6.7 };
   const START = { x: -57, z: 5 };
-  const BOAT = { x: -57, z: 9 };
+  const BOAT = { x: -60, z: 9 };
   const EXIT = { x: -60.4, z: 5 };
   const HEADLAND = [[13, -24], [18.2, -21.5], [24, -20.6], [30.5, -20.9], [33, -24], [34, -30], [31, -37], [24, -39], [16, -37], [12.5, -31]];
   const TOP = 9;
   const HALL_RIDGE = 2.2;
   const RIDGE = { front: -29.5, west: -38 };
   const SPAN = { x: 72, z: 52 };
-  const SHORE_FALL = { from: 0.88, to: 1.1, depth: 5 };
+  const SHORE_FALL = { from: 0.946, to: 1, depth: 5 };
   const JAMB = 0.5;
   const STAIR = { z: -17.5, foot: 27.9, step: 0.436, rise: 0.335, first: 4.5, count: 14, width: 2.6 };
   const LANDING = { minX: 18.4, maxX: 21.8, minZ: -23.6, maxZ: -16 };
@@ -101,7 +101,7 @@ const SLFulmar = (() => {
     const t = Math.min(1, Math.max(0, (v - from) / (to - from)));
     return t * t * (3 - 2 * t);
   };
-  const shoreHeight = (x, z) => -SHORE_FALL.depth * smooth(SHORE_FALL.from, SHORE_FALL.to, reach(x, z));
+  const shoreHeight = (x, z) => -SHORE_FALL.depth * Math.min(1, Math.max(0, (reach(x, z) - SHORE_FALL.from) / (SHORE_FALL.to - SHORE_FALL.from)));
 
   const onJetty = (x, z) => x >= JETTY.minX && x <= JETTY.maxX && z >= JETTY.minZ && z <= JETTY.maxZ;
   const groundAt = (x, z) => reach(x, z) <= ISLE.walk || onJetty(x, z);
@@ -154,16 +154,16 @@ const SLFulmar = (() => {
   const hallHeight = ROOMS.find((room) => room.kind === "hall").h;
   const gulls = {
     x0: -63,
-    x1: 57,
+    x1: 60,
     z0: -41,
-    z1: 38,
+    z1: 40,
     keepOut: [above("mast", BLOCKS, TOP, TOP + BLOCKS.find((b) => b.kind === "mast").h), above("hall", ROOMS, hallHeight, hallHeight + HALL_RIDGE)],
   };
 
   const shape = {
     gulls,
-    grid: { minX: -64, maxX: 58, minZ: -42, maxZ: 39 },
-    bounds: { min: [-64, 0, -42], max: [58, 40, 39] },
+    grid: { minX: -64, maxX: 62, minZ: -42, maxZ: 42 },
+    bounds: { min: [-64, 0, -42], max: [62, 40, 42] },
     groundAt,
     seaY: SEA_Y,
     landHeight: shoreHeight,

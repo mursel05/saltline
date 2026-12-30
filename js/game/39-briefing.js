@@ -1,7 +1,7 @@
 const SLBriefing = (() => {
   const YARD_VIEW = { x: -41, z: -31, w: 76, h: 62 };
   const SHIP_VIEW = { x: -45, z: -22, w: 92, h: 44 };
-  const ISLAND_VIEW = { x: -66, z: -44, w: 126, h: 86 };
+  const ISLAND_VIEW = { x: -66, z: -44, w: 130, h: 86 };
   const ISLAND_MIN_WALL = 0.6;
   const QUAY_X = 30.5;
   const MIN_AREA = 1.2;

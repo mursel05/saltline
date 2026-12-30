@@ -597,7 +597,7 @@ async function beach(browser, notes) {
       H.coast(2);
       return { stuck, state: bolt.state, listed: SLHarpoon.bolts.includes(bolt), y: bolt.pos.y, drawn: drawnAt(bolt.pos.x, bolt.pos.z) };
     };
-    const radius = [0.88, 0.9, 0.92, 0.94].find((v) => {
+    const radius = [0.9, 0.92, 0.94, 0.95].find((v) => {
       const [x, z] = spot(100, v);
       return v > ISLE.walk && shoreHeight(x, z) < -0.3 && shoreHeight(x, z) > SEA_Y + 0.3;
     });

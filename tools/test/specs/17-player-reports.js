@@ -230,9 +230,9 @@ const checks = {
           const r = b.getBoundingClientRect();
           return r.height < 32 || r.top < 0 || r.left < 0 || r.right > innerWidth || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         });
-        return { areas: areas.length, hidden: [...guns.map((b) => b.dataset.gun), ...unreachable.map((b) => b.dataset.area)] };
+        return { areas: areas.map((b) => b.dataset.area), hidden: [...guns.map((b) => b.dataset.gun), ...unreachable.map((b) => b.dataset.area)] };
       });
-      assert.equal(hidden.areas, 2, "no Yard / Ship choice on the Holdout screen");
+      assert.deepEqual(hidden.areas, ["yard", "ship", "island"], "the Holdout screen does not offer all three areas");
       assert.deepEqual(hidden.hidden, [], `hidden or too small at ${size.width}x${size.height}: ${hidden.hidden}`);
     }
     await page.setViewportSize({ width: 412, height: 915 });

@@ -84,7 +84,8 @@ const SLStats = (() => {
   }
 
   function holdoutInfo() {
-    return SLAreas.current === "ship" ? { op: "holdout-ship", opName: "Holdout \u00B7 Ship" } : { op: "holdout", opName: "Holdout" };
+    const area = { ship: "Ship", island: "Island" }[SLAreas.current];
+    return area ? { op: `holdout-${SLAreas.current}`, opName: `Holdout \u00B7 ${area}` } : { op: "holdout", opName: "Holdout" };
   }
 
   function begin({ mode = "mission", attempt = 1 } = {}) {
@@ -119,6 +120,7 @@ const SLStats = (() => {
     blockedShots = new WeakSet();
     lastSrc = null;
     tracked = new Map();
+    credited = new WeakSet();
     frames = { count: 0, ms: 0, slow: 0, last: 0 };
   }
 
@@ -178,6 +180,7 @@ const SLStats = (() => {
   }
 
   const pending = new Map();
+  let credited = new WeakSet();
 
   function credit(t, type, dist) {
     bump(cur.killsBy, t.gun);
@@ -217,6 +220,7 @@ const SLStats = (() => {
     const sid = ev.melee ? "m" + now : ev.grenade ? "g" + now : from ? hitKey : null;
     sid !== t.last && ((t.last = sid), t.k++);
     if (ev.killed) {
+      ev.enemy.alive && credited.add(ev.enemy);
       const type = ev.enemy.role || pending.get(ev.enemy) || ev.enemy.type || ev.enemy.kind || "enemy";
       pending.delete(ev.enemy);
       tracked.delete(ev.enemy);
@@ -229,6 +233,7 @@ const SLStats = (() => {
     const e = ev.enemy;
     const type = ev.type || e.type || "enemy";
     bump(cur.kills, e.variant || e.role || type);
+    if (credited.delete(e)) return;
     pending.set(e, type);
     const run = cur;
     Promise.resolve().then(() => {

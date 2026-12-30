@@ -29,7 +29,7 @@ var SLPickups = (() => {
         return;
       }
       const c = CHANCE[t];
-      if (!c || (e.enemy && e.enemy.repaired)) return;
+      if (!c || (e.enemy && (e.enemy.repaired || e.enemy.lure))) return;
       const r = Math.random();
       r < c.health ? drop("health", e.pos, 0.6) : r < c.health + c.ammo && drop("ammo", e.pos, 0.6);
     });
