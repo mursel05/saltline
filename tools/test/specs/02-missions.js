@@ -142,12 +142,19 @@ function escortHelpers() {
   const V = (...a) => new G.THREE.Vector3(...a);
   const STEP = 0.05;
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const seeded = (seed) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
   const solid = () => physics.boxes.filter((b) => !b.bulletOnly && !b.playerOnly);
   const E = {
     V,
     flat,
     inside: [],
     begin(tasks) {
+      Math.random = seeded(11);
       SLMissions.reset(tasks);
       SLMissions.begin();
       G.enemies.clear();

@@ -38,8 +38,17 @@ const helpers = () => {
   const G = __G;
   const { physics } = G;
   const V = (...a) => new G.THREE.Vector3(...a);
+  const seeded = (seed) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
   window.N = {
     V,
+    seed(n) {
+      Math.random = seeded(n);
+    },
     nav: physics.nav,
     round: (p) => [p.x, p.y, p.z].map((v) => +v.toFixed(2)),
     places: { control: V(-21.5, 0, 5), bow: V(36, 0, 3), deck: V(-27, 2.9, 5), bridge: V(-23, 5.8, 3), port: V(-29, 5.8, -12), starboard: V(-29, 5.8, 12) },
@@ -65,6 +74,7 @@ const floors = () => {
   const level = (x, y, z) => nav.floor(V(x, y, z));
   const free = (x, y, z) => nav.isWalkable(x, z, y);
   const routes = {};
+  N.seed(1);
   for (const [a, from] of Object.entries(places))
     for (const [b, to] of Object.entries(places)) {
       if (a === b) continue;
@@ -165,6 +175,7 @@ const climbs = () => {
     ["shield on the bridge", V(-21.3, 0, 4), places.bridge, { variant: "shield" }],
     ["shield outside", V(-14, 0, 11.5), places.starboard, { variant: "shield" }],
   ]) {
+    N.seed(2);
     H.clear();
     H.stand(to);
     const e = H.hound(from, { target: to, ...more });
@@ -182,6 +193,7 @@ const climbs = () => {
 const crowds = () => {
   const { places, V } = N;
   const out = {};
+  N.seed(3);
   H.clear();
   H.stand(places.bridge);
   const pack = [[-21.3, 4], [-21, 2.8], [-27.6, 0], [-29, 0], [-36, 0]].map(([x, z]) => H.hound(V(x, 0, z), { target: places.bridge }));
@@ -210,6 +222,7 @@ const crowds = () => {
 
 const quiet = () => {
   const { places, V } = N;
+  N.seed(4);
   const heard = (from, at) => {
     H.clear();
     const e = H.hound(from, { state: "patrol" });
@@ -234,6 +247,157 @@ function checkHounds(climb, crowd, seen) {
   for (const r of crowd.meeting) assert.ok(r.time !== null && !r.faults.length, `Hounds jam on the ${r.name} stairs: ${JSON.stringify(r)}`);
   assert.deepEqual([seen.above, seen.below], [null, null], "a Hound sees through a floor");
   assert.ok(seen.same !== null, "a Hound sees nobody on its own floor");
+}
+
+const STAIR_ENDS = { inside: { stair: 0, low: [-21.3, 0, 4], high: [-27, 2.9, 5] }, outside: { stair: 3, low: [-14, 0, 11.5], high: [-29, 5.8, 12] } };
+
+const jams = ([name, { stair, low, high }]) => {
+  const { V, nav } = N;
+  const line = nav.stairs[stair];
+  const [bottom, top] = [V(...low), V(...high)];
+  const goalOf = (up) => (up ? top : bottom);
+  const send = (e, up) => {
+    e.up = up;
+    e.lastKnown.copy(goalOf(up));
+    e.mode = "investigate";
+    e.modeT = 999;
+  };
+  const put = (list) =>
+    list.map(([s, up]) => {
+      const e = H.hound(line.at(s, V()), { target: goalOf(up), passive: true });
+      send(e, up);
+      return e;
+    });
+  const there = (e) => !e.alive || (!e.ride.stair && Math.abs(e.pos.y - goalOf(e.up).y) < 0.3);
+  const report = (what, pack, time) => ({ what: `${name}: ${what}`, time, faults: [...H.faults], at: pack.map((e) => `${e.alive ? "" : "dead "}${e.up ? "up" : "down"} ${N.round(e.pos)}`) });
+  const { length } = line;
+  const behind = (first, count, up) => Array.from({ length: count }, (_, i) => [up ? first - i * 1.7 : length - first + i * 1.7, up]);
+  const out = [];
+  const turning = (what, start, turn) => {
+    N.seed(6);
+    H.clear();
+    const pack = put(start);
+    H.run(0.3);
+    turn(pack);
+    out.push(report(what, pack, H.run(60, () => pack.every(there))));
+  };
+  for (const up of [true, false]) {
+    const way = up ? "climbing" : "descending";
+    turning(`three ${way}, the first turns back`, behind(4.6, 3, up), ([a]) => send(a, !up));
+    turning(`three ${way}, the second turns back`, behind(4.6, 3, up), ([, b]) => send(b, !up));
+    turning(`three ${way}, the last turns back`, behind(4.6, 3, up), ([, , c]) => send(c, !up));
+    turning(`three ${way}, all turn back`, behind(4.6, 3, up), (pack) => pack.forEach((e) => send(e, !up)));
+    turning(`three ${way}, the first turns back and the second is stunned`, behind(4.6, 3, up), ([a, b]) => (send(a, !up), __G.enemies.stun(b, 3)));
+    turning(`three ${way}, the first turns back and the second dies`, behind(4.6, 3, up), ([a, b]) => (send(a, !up), b.damage(1e5, b.pos.clone(), V(0, 0, 1), "body")));
+  }
+  turning("two face two", [[1, true], [2.7, true], [length - 2.7, false], [length - 1, false]], () => {});
+  turning("three face three", [[0.4, true], [1.9, true], [3.4, true], [length - 3.4, false], [length - 1.9, false], [length - 0.4, false]], () => {});
+  for (let round = 1; round <= 12; round++) {
+    N.seed(100 + round);
+    H.clear();
+    const count = 3 + (round % 4);
+    const pack = put(Array.from({ length: count }, (_, i) => [((i + 0.5) * length) / count, Math.random() < 0.5]));
+    for (let k = 0; k < 8; k++) {
+      H.run(0.4 + Math.random());
+      const e = pack[Math.floor(Math.random() * count)];
+      const chance = Math.random();
+      if (chance < 0.15) __G.enemies.stun(e, 2);
+      else if (chance < 0.25) e.alive && e.damage(1e5, e.pos.clone(), V(0, 0, 1), "body");
+      else send(e, Math.random() < 0.5);
+    }
+    out.push(report(`${count} at random, round ${round}`, pack, H.run(60, () => pack.every(there))));
+  }
+  H.clear();
+  return out;
+};
+
+const jamWithHostage = () => {
+  const G = __G;
+  const { V, nav, places } = N;
+  const line = nav.stairs[0];
+  N.seed(7);
+  H.clear();
+  SLMissions.reset([{ type: "hostage", pos: [-29.5, 6.15], rot: 0, name: "Edda", where: "hold" }]);
+  SLMissions.begin();
+  const at = () => T.marker("hostage").pos;
+  H.stand(V(-28.7, 0, 6.15));
+  window.__hold = true;
+  T.tick(28);
+  window.__hold = false;
+  G.enemies.clear();
+  const go = (place) => {
+    const up = place === places.deck;
+    H.stand(place);
+    const pack = [4.6, 2.9, 1.2].map((s, i) => {
+      const e = H.hound(line.at(s, V()), { target: i ? places.deck : places.control, passive: true });
+      e.modeT = 999;
+      e.floor = i ? 1 : 0;
+      return e;
+    });
+    let hostage = null;
+    let hounds = null;
+    for (let t = 0; t < 60 && (hostage === null || hounds === null); t += 0.05) {
+      SLMissions.update(0.05);
+      H.run(0.05);
+      if (hostage === null && at().distanceTo(place) < 3.2 && Math.abs(at().y - place.y) < 0.3) hostage = +t.toFixed(1);
+      if (hounds === null && pack.every((e) => !e.ride.stair && Math.abs(e.pos.y - (e.floor ? 2.9 : 0)) < 0.3)) hounds = +t.toFixed(1);
+    }
+    G.enemies.clear();
+    return { up, hostage, hounds, at: N.round(at()) };
+  };
+  const out = [go(places.deck), go(places.control)];
+  H.clear();
+  return out;
+};
+
+const alerts = () => {
+  const { places, V, nav } = N;
+  const G = __G;
+  const heard = (point) => {
+    H.clear();
+    const e = H.hound(V(0, 0, 0), { state: "patrol", passive: false });
+    G.enemies.alert(point, 200);
+    const { stair } = nav.stairAt(e.lastKnown);
+    return stair ? `stair ${stair.id}` : nav.floor(e.lastKnown);
+  };
+  const out = {};
+  for (const name of ["control", "deck", "bridge", "starboard"]) out[name] = [0, 0.05, 1, 1.6, 2.6].map((up) => heard(places[name].clone().add(V(0, up, 0))));
+  const step = nav.stairs[0].at(nav.stairs[0].length * 0.3, V());
+  step.y = G.physics.groundHeight(step.x, step.z, step.y + 0.3);
+  out.step = [0, 1.6].map((up) => heard(step.clone().add(V(0, up, 0))));
+  H.clear();
+  return out;
+};
+
+const pursuit = () => {
+  const { places, V } = N;
+  const { game, enemies } = __G;
+  const { run } = game;
+  N.seed(8);
+  H.clear();
+  Object.assign(run, { allCut: true, pursuitT: 0.1, pursuitLeft: 0, calm: 0 });
+  const e = enemies.spawn("hound", V(-14, 0, 0), { state: "patrol" });
+  let up = null;
+  for (let t = 0; t < 40 && up === null; t += 0.05) {
+    H.stand(places.bridge);
+    run.queue.length = 0;
+    T.sim(1);
+    if (H.floor(e) === 2) up = +t.toFixed(1);
+  }
+  const found = { state: game.state, up, at: N.round(e.pos), mode: e.mode };
+  run.allCut = false;
+  H.clear();
+  return found;
+};
+
+function checkJams(r) {
+  const stuck = r.filter(({ time, faults }) => time === null || faults.length);
+  assert.deepEqual(stuck, [], `${stuck.length} of ${r.length} meetings on the stairs do not resolve: ${JSON.stringify(stuck)}`);
+}
+
+function checkAlerts(r) {
+  const same = (floor) => Array(5).fill(floor);
+  assert.deepEqual(r, { control: same(0), deck: same(1), bridge: same(2), starboard: same(2), step: ["stair 0", "stair 0"] }, "an alert names the wrong floor");
 }
 
 const escorts = () => {
@@ -287,6 +451,7 @@ const escorts = () => {
     return { name, took, faults: [...faults].slice(0, 4), at: N.round(at()) };
   };
   T.god();
+  N.seed(5);
   SLMissions.reset([{ type: "hostage", pos: [-29.5, 6.15], rot: 0, name: "Edda", where: "hold" }]);
   SLMissions.begin();
   put(V(-28.7, 0, 6.15));
@@ -319,37 +484,136 @@ function checkEscorts({ walks, climb }) {
   assert.deepEqual([climb.said, climb.y < 0.3], [1, true], `the hostage does not wait below a container: ${JSON.stringify(climb)}`);
 }
 
-const lostGulls = (at) => {
+const holdoutHelpers = () => {
+  const G = __G;
+  const { V, nav, seed } = N;
+  const { run } = G.game;
+  const O = (window.O = {
+    run,
+    hold(spot, yaw = 0) {
+      T.god();
+      G.player.pos.copy(spot);
+      G.player.hitPos && G.player.hitPos.copy(spot);
+      G.player.eye.copy(spot).y += 1.6;
+      G.player.yaw = yaw;
+      G.player.vel.set(0, 0, 0);
+    },
+    wave(spot) {
+      seed(9);
+      G.enemies.clear();
+      SLBosses.clear();
+      Object.assign(run, { wave: 1, waveOn: true, wavesCleared: 0, mode: "holdout" });
+      run.queue.length = 0;
+      O.hold(spot);
+    },
+    floor: (e) => (nav.stairAt(e.pos).stair ? -1 : nav.floor(e.pos)),
+    gulls: () => [V(-30, 10.8, 1), V(-22, 11.2, 6.4)].map((p) => G.enemies.spawn("gull", p, { state: "patrol", variant: null })),
+    rotors: (e) =>
+      [-1, 1].flatMap((x) => [-1, 1].map((z) => V(x * 0.33, 0.03, z * 0.3).applyAxisAngle(V(0, 1, 0), e.yaw).add(e.pos))),
+  });
+};
+
+const lostGulls = ([at, prepare]) => {
   const G = __G;
   const { V } = N;
-  const { run } = G.game;
+  const { run } = O;
   const spot = V(...at);
-  const hold = () => {
-    T.god();
-    G.player.pos.copy(spot);
-    G.player.eye.copy(spot).y += 1.6;
-    G.player.vel.set(0, 0, 0);
-  };
-  G.enemies.clear();
-  run.queue.length = 0;
-  Object.assign(run, { wave: 1, waveOn: true, wavesCleared: 0 });
-  hold();
-  const gulls = [V(-30, 10.8, 1), V(-22, 11.2, 6.4)].map((p) => G.enemies.spawn("gull", p, { state: "patrol", variant: null }));
+  O.wave(spot);
+  const gulls = O.gulls();
   const alive = () => gulls.filter((e) => e.alive).length;
+  const keep =
+    {
+      boss() {
+        const boss = SLBosses.spawn("mastiff", [27, 2.6], { hp: 1e6 });
+        return () => (boss.hp = 1e6);
+      },
+      "searching Hound"() {
+        const hound = G.enemies.spawn("hound", V(30, 0, 3), { state: "patrol", passive: true });
+        return () => (hound.mode = "search");
+      },
+      queue() {
+        run.queue.push({ type: "gull", pos: V(0, 12, 0), at: 1 / 0 });
+      },
+      operation() {
+        run.mode = "mission";
+      },
+    }[prepare]?.() || (() => {});
   let left = null;
   let early = 2;
   for (let t = 0; t < 45 && left === null; t += 0.05) {
-    hold();
+    O.hold(spot);
+    keep();
     T.sim(1);
     if (t < 15) early = Math.min(early, alive());
     if (run.wavesCleared) left = +t.toFixed(1);
   }
-  const { wavesCleared } = run;
-  G.enemies.clear();
-  return { left, early, wavesCleared, alive: alive() };
+  const result = { left, early, wavesCleared: run.wavesCleared, alive: alive(), state: G.game.state };
+  O.wave(spot);
+  run.waveOn = false;
+  return result;
 };
 
-async function lostGullsLeave(browser) {
+const visibleGull = () => {
+  const G = __G;
+  const { V } = N;
+  const { player, physics, enemies } = G;
+  const spot = V(-23, 5.8, 3);
+  const [ahead, back] = [-Math.PI / 2, Math.PI / 2];
+  O.wave(spot);
+  enemies.spawn("gull", V(0, 12, 0), { state: "patrol", variant: null });
+  O.hold(spot, ahead);
+  T.sim(1);
+  O.wave(spot);
+  const gull = enemies.spawn("gull", V(-17, 7.6, 9), { state: "patrol", variant: null, yaw: 0 });
+  const update = gull._update;
+  gull._update = () => {};
+  const seen = (point) => physics.lineOfSight(player.eye, point);
+  const place = () => {
+    for (let x = -18; x < -14; x += 0.5)
+      for (let z = 9; z < 22; z += 0.05) {
+        gull.pos.set(x, 7.6, z);
+        gull.sensor.set(0, -0.17, 0.27).add(gull.pos);
+        if (!seen(gull.sensor) && !seen(gull.pos) && O.rotors(gull).some(seen)) return N.round(gull.pos);
+      }
+    return null;
+  };
+  const at = place();
+  const watch = (yaw, seconds) => {
+    for (let t = 0; t < seconds; t += 0.05) {
+      if (!gull.alive) return +t.toFixed(1);
+      O.hold(spot, yaw);
+      T.sim(1);
+    }
+    return null;
+  };
+  const facing = at && watch(ahead, 30);
+  const result = { at, showing: O.rotors(gull).filter(seen).length, forward: +player.forward.x.toFixed(1), facing, away: at && watch(back, 5) };
+  gull._update = update;
+  O.wave(spot);
+  return result;
+};
+
+const silentOnBridge = () => {
+  const G = __G;
+  const { V } = N;
+  const { run } = O;
+  const spot = V(-23, 5.8, 3);
+  const attacks = [];
+  G.events.on("enemy:melee", () => attacks.push("bite"));
+  G.events.on("enemy:fire", ({ type }) => type === "hound" && attacks.push("shot"));
+  O.wave(spot);
+  const early = G.enemies.spawn("hound", V(20, 0, 0), { state: "patrol" });
+  [V(30, 0, 3), V(28, 0, -3)].forEach((pos, i) => run.queue.push({ type: "hound", pos, at: run.time + 0.5 + i * 3 }));
+  const up = {};
+  for (let t = 0; t < 60; t += 0.05) {
+    O.hold(spot);
+    T.sim(1);
+    for (const e of G.enemies.list) if (e.alive && O.floor(e) === 2) up[e === early ? "patrol" : `queued ${e.id}`] ??= +t.toFixed(1);
+  }
+  return { up, attacks: attacks.length, wavesCleared: run.wavesCleared, alive: G.enemies.aliveCount() };
+};
+
+async function holdout(browser) {
   const { page, errors } = await openGame(browser, { params: { unlockall: "1" }, viewport: { width: 480, height: 270 } });
   await page.evaluate(() => {
     SLCampaign.state.holdoutArea = "ship";
@@ -357,10 +621,22 @@ async function lostGullsLeave(browser) {
   });
   await page.waitForFunction(() => __G.game.state === "playing", null, { timeout: 90000 });
   await page.evaluate(helpers);
-  const inside = await page.evaluate(lostGulls, [-24, 5.8, 5]);
+  await page.evaluate(holdoutHelpers);
+  const bridge = [-24, 5.8, 5];
+  const inside = await page.evaluate(lostGulls, [bridge]);
   assert.ok(inside.left !== null && inside.early === 2, `Gulls that cannot see a player on the bridge hold the wave: ${JSON.stringify(inside)}`);
-  const wing = await page.evaluate(lostGulls, [-29, 5.8, 12]);
-  assert.equal(wing.left, null, "Gulls leave a player they can see");
+  const wing = await page.evaluate(lostGulls, [[-29, 5.8, 12]]);
+  assert.equal(wing.left, null, `Gulls leave a player they can see: ${JSON.stringify(wing)}`);
+  for (const reason of ["boss", "searching Hound", "queue", "operation"]) {
+    const kept = await page.evaluate(lostGulls, [bridge, reason]);
+    assert.deepEqual(kept, { left: null, early: 2, wavesCleared: 0, alive: 2, state: "playing" }, `Gulls leave in spite of: ${reason}`);
+  }
+  const silent = await page.evaluate(silentOnBridge);
+  assert.ok(Object.keys(silent.up).length === 3 && silent.attacks > 0 && silent.wavesCleared === 0, `a silent player on the bridge is left alone: ${JSON.stringify(silent)}`);
+  const visible = await page.evaluate(visibleGull);
+  assert.ok(visible.at && visible.showing && visible.forward === 1, `no place where only a rotor of the Gull shows: ${JSON.stringify(visible)}`);
+  assert.equal(visible.facing, null, `a Gull in view vanishes: ${JSON.stringify(visible)}`);
+  assert.ok(visible.away !== null, `a Gull behind the player stays: ${JSON.stringify(visible)}`);
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -377,10 +653,15 @@ module.exports = {
     checkFloors(await page.evaluate(floors));
     await page.evaluate(houndHelpers);
     checkHounds(await page.evaluate(climbs), await page.evaluate(crowds), await page.evaluate(quiet));
+    checkAlerts(await page.evaluate(alerts));
+    const pursued = await page.evaluate(pursuit);
+    assert.ok(pursued.up !== null, `the pursuit does not come to a silent player on the bridge: ${JSON.stringify(pursued)}`);
+    for (const ends of Object.entries(STAIR_ENDS)) checkJams(await page.evaluate(jams, ends));
+    for (const r of await page.evaluate(jamWithHostage)) assert.ok(r.hostage !== null && r.hounds !== null, `Hounds and a hostage jam on the stairs: ${JSON.stringify(r)}`);
     checkEscorts(await page.evaluate(escorts));
     assert.deepEqual(errors, []);
     await page.close();
-    await lostGullsLeave(browser);
-    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other", "a hostage follows up and down both stairs", "Gulls that lost a player on the bridge do not hold a Holdout wave"];
+    await holdout(browser);
+    return ["paths on one level are the recorded ones", "every room of the ship has a way over the stairs", "Hounds go up and down both stairs, also in a pack, past a wreck and past each other", "three to six Hounds that turn back on a stair always sort themselves out, also with a hostage, a stunned or a dead one", "an alert leads to the floor of the player", "a hostage follows up and down both stairs", "a silent player on the bridge is attacked", "Gulls that lost a player on the bridge leave a Holdout wave, but not in view, with a boss, a searching Hound, a queue or in an operation"];
   },
 };
