@@ -203,7 +203,7 @@ module.exports = {
       { width: 915, height: 412 },
       { width: 780, height: 360 },
     ]) {
-      const t = await openGame(browser, { params: { unlockall: "1" }, viewport: vp, touch: !0 });
+      const t = await openGame(browser, { params: { unlockall: "1" }, viewport: vp, touch: !0, storage: { "saltline.touch": { custom: { landscape: { smoke: { o: 0.8 } } } } } });
       await t.page.evaluate(() => {
         SLCampaign.state.op = "first-light";
         __G.game.start({ skipIntro: true, mode: "mission" });
@@ -253,6 +253,17 @@ module.exports = {
       const tossed = await t.page.evaluate(() => ({ n: SLThrow.thrown.smoke, label: document.querySelector(".t-smoke").dataset.n }));
       assert.equal(tossed.n, 1, "tapping SMOKE did not throw a smoke grenade");
       assert.equal(tossed.label, "1", "SMOKE button count did not update");
+      const spent = await t.page.evaluate(() => {
+        const alpha = (id) => +getComputedStyle(document.querySelector(`.t-${id}`)).opacity;
+        const both = () => ({ frag: alpha("frag"), smoke: alpha("smoke") });
+        const full = both();
+        for (const id of ["frag", "smoke"]) document.querySelector(`.t-${id}`).classList.add("empty");
+        const empty = both();
+        for (const id of ["frag", "smoke"]) document.querySelector(`.t-${id}`).classList.remove("empty");
+        return { full, empty };
+      });
+      assert.ok(Math.abs(spent.full.smoke - 0.8) < 0.01, `the layout's opacity is not used: ${JSON.stringify(spent)}`);
+      for (const id of ["frag", "smoke"]) assert.ok(spent.empty[id] < spent.full[id] / 2, `an empty ${id} button does not look empty: ${JSON.stringify(spent)}`);
       notes.push(`touch ${vp.width}x${vp.height}: FRAG and SMOKE on screen, clear of other buttons and the HUD, tap throws`);
       assert.deepEqual(t.errors, []);
       await t.page.close();

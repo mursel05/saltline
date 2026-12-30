@@ -173,7 +173,7 @@ const SLMobile = (() => {
       const l = layout[b.dataset.a];
       if (!l) continue;
       const st2 = b.style;
-      st2.left = st2.top = st2.right = st2.bottom = st2.transform = st2.opacity = "";
+      st2.left = st2.top = st2.right = st2.bottom = st2.transform = "";
       if (l.pos) {
         st2.left = (l.pos[0] * 100).toFixed(3) + "%";
         st2.top = (l.pos[1] * 100).toFixed(3) + "%";
@@ -181,7 +181,7 @@ const SLMobile = (() => {
         st2.bottom = "auto";
         st2.transform = `translate(-50%,-50%) scale(${l.s})`;
       } else if (l.s !== 1) st2.transform = `scale(${l.s})`;
-      if (l.o != null) st2.opacity = String(l.o);
+      l.o != null ? st2.setProperty("--o", l.o) : st2.removeProperty("--o");
     }
   }
 
