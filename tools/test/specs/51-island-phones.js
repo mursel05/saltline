@@ -4,6 +4,8 @@ const { open } = require("../island-holdout");
 const PHONE = { width: 780, height: 360 };
 const SCRATCH_RELEASE_MS = 4500;
 const ALLOWED = 1.1;
+const LAYOUTS = [PHONE, { width: 915, height: 412 }];
+const PRESETS = ["default", "left", "claw"];
 const STAIRS_DOWN = [[24.6, -32], [23.6, -29], [20.4, -22.5], [20.6, -17.5], [27.6, -17.5], [29.4, -19.2], [33, -17.2], [35, -15.4]];
 
 const bossWave = async () => {
@@ -232,6 +234,77 @@ async function cards(browser, notes) {
   notes.push(`no text cut off on the cards of ${ids.length} island operations and its Holdout screen at ${PHONE.width}x${PHONE.height}`);
 }
 
+const longestRadio = () => {
+  const lines = [];
+  const collect = (value, spoken) => {
+    if (typeof value === "string") spoken && lines.push(value);
+    else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) collect(child, spoken || /radio|doneLine/i.test(key));
+  };
+  collect(SLOperations.OPS, false);
+  return lines.sort((a, b) => b.length - a.length)[0];
+};
+
+const crowd = ([line, escaping]) => {
+  const { hud } = __G;
+  document.querySelector(".sl-bar.escape")?.remove();
+  if (escaping) document.querySelector("#ui").insertAdjacentHTML("beforeend", '<div class="sl-bar escape"></div>');
+  hud.clearRadio();
+  hud.radio(line, 30, "Harbormaster");
+  for (let i = 0; i < 200; i++) hud.update(0.05);
+  hud.setPrompt("Cut relay G \u2014 Shed Annex", 0.4);
+  hud.message("They don't know you are here. Crouch, use a suppressed gun, strike from behind.", 30);
+};
+
+const overlaps = () => {
+  const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
+  const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+  const textRects = (el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()];
+  };
+  const radio = [...textRects(document.querySelector(".comms-who")), ...document.querySelector(".comms-t").getClientRects()];
+  const prompt = [...document.querySelector(".h-prompt.on").children].filter(shown).map((el) => el.getBoundingClientRect());
+  const message = document.querySelector(".h-msg.on").getBoundingClientRect();
+  const buttons = [...document.querySelectorAll(".touch.on .t-btn")].filter(shown);
+  const found = [];
+  if (!radio.length || !prompt.length || !buttons.some((b) => b.classList.contains("t-interact"))) found.push("nothing to measure");
+  if (prompt.some((p) => hit(p, message))) found.push("the message covers the prompt");
+  if (prompt.some((p) => radio.some((r) => hit(p, r)))) found.push("the radio line covers the prompt");
+  for (const button of buttons) {
+    if (radio.some((r) => hit(r, button.getBoundingClientRect()))) found.push(`radio text under ${button.dataset.a}`);
+    if (hit(message, button.getBoundingClientRect())) found.push(`the message under ${button.dataset.a}`);
+  }
+  if (radio.some((r) => r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)) found.push("radio text off the screen");
+  return found;
+};
+
+async function crowdedHud(browser, notes) {
+  const bad = [];
+  let line = "";
+  for (const size of LAYOUTS) {
+    const { page, errors } = await open(browser, { touch: true, viewport: size });
+    const hand = await thumbs(page);
+    await begin(page, "assembly-line", "payload");
+    await hand.push();
+    await hand.lift();
+    line = await page.evaluate(longestRadio);
+    for (const preset of PRESETS)
+      for (const escaping of [false, true]) {
+        await page.evaluate((preset) => SLMobile.setPreset(preset), preset);
+        await page.evaluate(crowd, [line, escaping]);
+        await page.waitForTimeout(400);
+        const found = await page.evaluate(overlaps);
+        found.length && bad.push(`${size.width}x${size.height} ${preset}${escaping ? " during the escape" : ""}: ${found.join(", ")}`);
+      }
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  assert.ok(line.length > 150, `the longest radio line was not found: ${line}`);
+  assert.equal(bad.join(" / "), "");
+  notes.push(`a ${line.length}-letter radio line, a prompt and a message stay clear of each other and of the buttons in ${PRESETS.length} presets at ${LAYOUTS.map((s) => `${s.width}x${s.height}`).join(" and ")}`);
+}
+
 module.exports = {
   name: "island-phones",
   async run(browser) {
@@ -239,6 +312,7 @@ module.exports = {
     await memory(browser, notes);
     await controls(browser, notes);
     await cards(browser, notes);
+    await crowdedHud(browser, notes);
     return notes;
   },
 };
