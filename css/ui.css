@@ -185,7 +185,7 @@ body { background: var(--ink); color: var(--bone); overflow: hidden; font-family
 .t-stick:not(.on) { visibility: hidden; }
 .t-ring { position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; border: 1.5px solid rgba(232, 228, 218, .5); background: rgba(11, 13, 15, .18); }
 .t-nub { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: rgba(232, 228, 218, .3); border: 1.5px solid rgba(232, 228, 218, .7); }
-.t-btn { position: absolute; width: 60px; height: 60px; pointer-events: auto; touch-action: none; border-radius: 50%; border: 1.5px solid rgba(232, 228, 218, .55); background: rgba(11, 13, 15, .38); color: var(--bone);
+.t-btn { opacity: var(--o, 1); position: absolute; width: 60px; height: 60px; pointer-events: auto; touch-action: none; border-radius: 50%; border: 1.5px solid rgba(232, 228, 218, .55); background: rgba(11, 13, 15, .38); color: var(--bone);
   font: 600 11px/1 var(--f-label); letter-spacing: .08em; padding: 0; margin: 0; -webkit-appearance: none; appearance: none; }
 .t-btn span { pointer-events: none; margin-right: -.08em; }
 .t-btn.active { background: rgba(255, 179, 71, .32); border-color: var(--signal); color: var(--signal); }
@@ -203,7 +203,7 @@ body { background: var(--ink); color: var(--bone); overflow: hidden; font-family
 .t-frag { right: calc(89px + var(--sar)); }
 .t-smoke { right: calc(157px + var(--sar)); }
 .t-frag::after, .t-smoke::after { content: attr(data-n); position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--bone); color: #0b0d0f; font: 700 10px/16px var(--f-mono); letter-spacing: 0; text-align: center; }
-.t-frag.empty, .t-smoke.empty { opacity: .35; }
+.t-frag.empty, .t-smoke.empty { opacity: calc(var(--o, 1) * .35); }
 .h-throw { display: flex; justify-content: flex-end; gap: 12px; margin-top: 7px; font: 500 11px/1 var(--f-mono); letter-spacing: .06em; color: var(--bone-dim); white-space: nowrap; }
 .h-throw[hidden] { display: none; }
 .h-throw kbd { margin-right: 6px; }

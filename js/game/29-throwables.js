@@ -65,13 +65,12 @@ const SLThrow = (() => {
   }
 
   function refill() {
-    for (const k of KINDS)
-      if (count[k] < SPEC[k].max) {
-        count[k]++;
-        render(!0);
-        return k;
-      }
-    return null;
+    const short = KINDS.filter((k) => count[k] < SPEC[k].max);
+    if (!short.length) return null;
+    const kind = short[Math.floor(Math.random() * short.length)];
+    count[kind]++;
+    render(!0);
+    return kind;
   }
 
   function forward(out) {
