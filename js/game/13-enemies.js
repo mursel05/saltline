@@ -1124,6 +1124,8 @@ function ll(n, e, t, i, s) {
 var BITE_REACH = 1.2;
 var CLIMB_OUT_SPEED = 4;
 var GIVE_UP_AFTER = 20;
+var LOOK_AGAIN = 0.5;
+var OUTLINE = { gull: { wide: 0.56, low: -0.24, high: 0.37 }, hound: { wide: 0.7, low: 0.05, high: 1.05 }, stevedore: { wide: 0.55, low: 0.05, high: 1.9 } };
 var ON_STAIRS = { speed: 2.6, turning: 0.3, board: 0.4, near: 2.2, gap: 1.6, player: 1.1, away: 30, rangeMin: 3, step: 1.4 };
 function navStep(nav, pos, x, z, dt) {
   if (nav.isWalkable(x, pos.z, pos.y)) return [x, pos.z];
@@ -2055,6 +2057,25 @@ var Bi = {
   nT = new K(),
   iT = new K();
 const STUN_IMMUNE = 4;
+const isAlive = (e) => e.alive;
+const holdsWave = (e) => e.alive && (e.isBoss || e.los || e.mode !== "patrol");
+const lookAt = new K();
+const lookWay = new K();
+function inView(n, enemy) {
+  const { eye, forward } = n.player;
+  const { wide, low, high } = OUTLINE[enemy.type];
+  const [dx, dz] = [enemy.pos.x - eye.x, enemy.pos.z - eye.z];
+  const share = wide / (Math.hypot(dx, dz) || 1);
+  for (let side = 0; side < 5; side++) {
+    const across = side < 3 ? side - 1 : 0;
+    const along = side < 3 ? 0 : side * 2 - 7;
+    for (let up = 0; up < 3; up++) {
+      lookAt.set(enemy.pos.x + (dx * along - dz * across) * share, enemy.pos.y + low + ((high - low) * up) / 2, enemy.pos.z + (dz * along + dx * across) * share);
+      if (lookWay.subVectors(lookAt, eye).dot(forward) > 0 && n.physics.lineOfSight(eye, lookAt)) return !0;
+    }
+  }
+  return !1;
+}
 async function W5(n) {
   let e = su(+((n.params && n.params.eseed) || 9001)),
     t = [],
@@ -2108,13 +2129,13 @@ async function W5(n) {
     },
     lostFor = 0,
     leaveLostPlayer = (k) => {
-      const { player, physics, game } = n;
-      const holds = (e) => e.alive && (e.isBoss || e.los || e.mode !== "patrol");
-      const lost = game?.run?.mode === "holdout" && !game.run.queue.length && player?.alive && physics.nav.floor(player.pos) > 0 && t.some((e) => e.alive) && !t.some(holds);
+      const { player, game } = n;
+      if (game?.run?.mode !== "holdout") return;
+      const lost = !game.run.queue.length && player?.alive && n.physics.nav.floor(player.pos) > 0 && t.some(isAlive) && !t.some(holdsWave);
       lostFor = lost ? lostFor + k : 0;
       if (lostFor < GIVE_UP_AFTER) return;
-      lostFor = 0;
-      for (let i = t.length - 1; i >= 0; i--) t[i].alive && !physics.lineOfSight(t[i].sensor, player.eye) && f.retire(t[i]);
+      lostFor -= LOOK_AGAIN;
+      for (let i = t.length - 1; i >= 0; i--) t[i].alive && !inView(n, t[i]) && f.retire(t[i]);
     },
     changesFloor = (k) => k.type === "hound" && (!!k.ride.stair || n.physics.nav.floor(k.lastKnown) !== n.physics.nav.floor(k.pos)),
     f = {
