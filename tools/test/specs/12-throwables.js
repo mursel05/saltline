@@ -183,12 +183,22 @@ module.exports = {
 
     await page.evaluate(() => {
       __G.enemies.clear();
+      window.__random = Math.random;
+      Math.random = () => 0;
       SLPickups.drop("ammo", __G.player.pos, 0);
     });
     await frames(page, 4);
-    const refilled = await page.evaluate(() => SLThrow.counts);
-    assert.equal(refilled.frag, 1, `ammo pickup did not give a frag back (${JSON.stringify(refilled)})`);
-    notes.push("an ammo pickup gives back one frag (frag first, then smoke)");
+    const refilled = await page.evaluate(() => {
+      const box = SLThrow.counts;
+      Math.random = () => 0.99;
+      const next = [SLThrow.refill(), SLThrow.refill(), SLThrow.refill()];
+      Math.random = window.__random;
+      return { box, next, full: SLThrow.counts };
+    });
+    assert.deepEqual(refilled.box, { frag: 1, smoke: 1 }, "an ammo pickup should give one grenade back");
+    assert.deepEqual(refilled.next, ["smoke", "frag", null], "a refill should pick at random among the kinds that are not full");
+    assert.deepEqual(refilled.full, { frag: 2, smoke: 2 });
+    notes.push("an ammo pickup gives back one grenade: frag or smoke at random, never one that is full");
 
     const run = await page.evaluate(() => SLStats.current);
     assert.ok(run.grenades.frag >= 2 && run.grenades.smoke === 1, `throws not logged ${JSON.stringify(run.grenades)}`);
