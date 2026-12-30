@@ -539,10 +539,24 @@ html, body { overscroll-behavior: none; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-  .is-touch .comms { left: calc(148px + var(--sal)); right: calc(300px + var(--sar)); width: auto; transform: none; }
-  .is-touch[data-touch-preset="left"] .comms { left: calc(300px + var(--sal)); right: calc(148px + var(--sar)); }
-  .is-touch[data-touch-preset="claw"] .comms { left: calc(37% + 6px); right: calc(28% + 38px); }
-  .is-touch[data-touch-preset="claw"] .comms-t { font-size: 14px; }
+  .is-touch #ui { --col-l: calc(148px + var(--sal)); --col-r: calc(300px + var(--sar)); }
+  .is-touch[data-touch-preset="left"] #ui { --col-l: calc(300px + var(--sal)); --col-r: calc(148px + var(--sar)); }
+  .is-touch[data-touch-preset="claw"] #ui { --col-l: calc(37% + 6px); --col-r: calc(28% + 38px); }
+  .is-touch .comms, .is-touch .sl-top, .is-touch .h-prompt { left: var(--col-l); right: var(--col-r); width: auto; transform: none; }
+  .is-touch .sl-top { top: calc(74px + var(--sat)); gap: 6px; }
+  .is-touch .sl-bar { gap: 3px; max-width: 100%; }
+  .is-touch .sl-bar span { letter-spacing: .16em; text-wrap: balance; }
+  .is-touch #ui:has(.sl-top > *) .comms { top: calc(108px + var(--sat)); }
+  .is-touch #ui:has(.sl-top > * ~ *) .comms { top: calc(134px + var(--sat)); }
+  .is-touch #ui:has(.sl-bar.escape) .comms { top: calc(116px + var(--sat)); }
+  .is-touch[data-touch-preset="claw"] .comms-t { font-size: 13px; line-height: 1.2; }
+  .is-touch[data-touch-preset="claw"] .comms-who { margin-bottom: 3px; }
+  .is-touch[data-touch-preset="claw"] #ui:has(.sl-top > * ~ *) .comms { top: calc(122px + var(--sat)); }
+  .is-touch .h-prompt { top: 67%; width: fit-content; margin-inline: auto; gap: 8px; }
+  .is-touch .h-prompt svg { width: 40px; height: 40px; }
+  .is-touch .h-key { width: 40px; line-height: 40px; top: calc(50% - 20px); }
+  .is-touch .h-plabel { white-space: normal; font-size: 14px; line-height: 1.15; letter-spacing: .1em; }
+  .is-touch[data-touch-preset="claw"] .h-prompt { left: auto; right: calc(38% + 36px); width: max-content; max-width: 250px; }
   .is-touch .h-msg { bottom: calc(8px + var(--sab)); width: max-content; max-width: min(260px, 34vw); }
   .is-touch[data-touch-preset="claw"] .h-msg { left: auto; right: calc(47% + 38px); transform: none; }
 }

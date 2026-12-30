@@ -244,65 +244,108 @@ const longestRadio = () => {
   return lines.sort((a, b) => b.length - a.length)[0];
 };
 
-const crowd = ([line, escaping]) => {
+const BARS = {
+  "no bar": [],
+  "the Mule": [["hostage", "MULE \u00b7 100%"]],
+  "a hostage and an uplink": [["hostage", "ILYA \u2014 SAFE"], ["uplink", "UPLINK PAUSED \u2014 RETURN TO ZONE"]],
+  "the stealth meter and a hostage": [["stealth", "SPOTTED"], ["hostage", "NOOR"]],
+  "the escape": [["escape", "Generators overloading \u2014 45s"]],
+  "the Mastiff": [["boss", "MASTIFF \u2014 HARBORMASTER HEAVY WALKER"]],
+  "the Heron": [["boss", "HERON \u00b7 SHOOT THE RED JOINTS"]],
+};
+
+const prompts = () => {
+  const tasks = SLOperations.OPS.flatMap((op) => SLOperations.tasksOf(op));
+  return [
+    ...new Set([
+      "Cut relay H",
+      "Refuel the boat",
+      "Pick up fuel",
+      "Plant charge",
+      "Defuse charge",
+      "Light the fuses",
+      ...tasks.filter((t) => t.type === "hostage").map((t) => `Free ${t.name || "Hostage"}`),
+      ...tasks.filter((t) => t.type === "payload").map((t) => `Repair the ${t.label || "Mule"}`),
+      ...tasks.filter((t) => t.texts?.hold).map((t) => t.texts.hold),
+    ]),
+  ];
+};
+
+const crowd = ([line, bars]) => {
   const { hud } = __G;
-  document.querySelector(".sl-bar.escape")?.remove();
-  if (escaping) document.querySelector("#ui").insertAdjacentHTML("beforeend", '<div class="sl-bar escape"></div>');
+  const top = SLOperations.hudTop();
+  top.hidden = false;
+  top.innerHTML = bars
+    .map(([kind, label]) => `<div class="${kind === "stealth" ? "sl-stealth" : `sl-bar ${kind}`}"${kind === "stealth" ? ' data-state="spotted"' : ""}><span>${label}</span><div><i></i></div></div>`)
+    .join("");
   hud.clearRadio();
   hud.radio(line, 30, "Harbormaster");
   for (let i = 0; i < 200; i++) hud.update(0.05);
-  hud.setPrompt("Cut relay G \u2014 Shed Annex", 0.4);
   hud.message("They don't know you are here. Crouch, use a suppressed gun, strike from behind.", 30);
 };
 
-const overlaps = () => {
+const overlaps = (prompt) => {
+  __G.hud.setPrompt(prompt, 0.4);
   const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
   const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
-  const textRects = (el) => {
+  const rects = (el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
     return [...range.getClientRects()];
   };
-  const radio = [...textRects(document.querySelector(".comms-who")), ...document.querySelector(".comms-t").getClientRects()];
-  const prompt = [...document.querySelector(".h-prompt.on").children].filter(shown).map((el) => el.getBoundingClientRect());
-  const message = document.querySelector(".h-msg.on").getBoundingClientRect();
+  const boxes = (els) => [...els].filter(shown).map((el) => el.getBoundingClientRect());
+  const comms = document.querySelector(".comms");
+  const groups = {
+    message: boxes(document.querySelectorAll(".h-msg.on")),
+    prompt: boxes(document.querySelector(".h-prompt.on").children),
+    radio: shown(comms) ? [...rects(comms.querySelector(".comms-who")), ...comms.querySelector(".comms-t").getClientRects()] : [],
+    bar: [...boxes(document.querySelectorAll(".sl-top > * > div")), ...[...document.querySelectorAll(".sl-top > * > span")].flatMap(rects)],
+  };
   const buttons = [...document.querySelectorAll(".touch.on .t-btn")].filter(shown);
   const found = [];
-  if (!radio.length || !prompt.length || !buttons.some((b) => b.classList.contains("t-interact"))) found.push("nothing to measure");
-  if (prompt.some((p) => hit(p, message))) found.push("the message covers the prompt");
-  if (prompt.some((p) => radio.some((r) => hit(p, r)))) found.push("the radio line covers the prompt");
-  for (const button of buttons) {
-    if (radio.some((r) => hit(r, button.getBoundingClientRect()))) found.push(`radio text under ${button.dataset.a}`);
-    if (hit(message, button.getBoundingClientRect())) found.push(`the message under ${button.dataset.a}`);
-  }
-  if (radio.some((r) => r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)) found.push("radio text off the screen");
+  if (!groups.message.length || !groups.prompt.length || !buttons.some((b) => b.classList.contains("t-interact"))) found.push("nothing to measure");
+  const [ring, key] = [".h-prompt svg", ".h-key"].map((q) => document.querySelector(q).getBoundingClientRect());
+  if (Math.abs(ring.left + ring.width / 2 - key.left - key.width / 2) > 1 || Math.abs(ring.top + ring.height / 2 - key.top - key.height / 2) > 1) found.push("the USE label out of its ring");
+  const names = Object.keys(groups);
+  names.forEach((name, i) => {
+    for (const other of names.slice(i + 1))
+      if (groups[name].some((a) => groups[other].some((b) => hit(a, b)))) found.push(`${name} over ${other}`);
+    for (const button of buttons)
+      if (groups[name].some((a) => hit(a, button.getBoundingClientRect()))) found.push(`${name} under ${button.dataset.a}`);
+    if (groups[name].some((r) => r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)) found.push(`${name} off the screen`);
+  });
   return found;
 };
 
 async function crowdedHud(browser, notes) {
   const bad = [];
   let line = "";
+  let texts = [];
   for (const size of LAYOUTS) {
     const { page, errors } = await open(browser, { touch: true, viewport: size });
     const hand = await thumbs(page);
     await begin(page, "assembly-line", "payload");
     await hand.push();
     await hand.lift();
+    await sim(page, 1);
     line = await page.evaluate(longestRadio);
-    for (const preset of PRESETS)
-      for (const escaping of [false, true]) {
-        await page.evaluate((preset) => SLMobile.setPreset(preset), preset);
-        await page.evaluate(crowd, [line, escaping]);
-        await page.waitForTimeout(400);
-        const found = await page.evaluate(overlaps);
-        found.length && bad.push(`${size.width}x${size.height} ${preset}${escaping ? " during the escape" : ""}: ${found.join(", ")}`);
+    texts = await page.evaluate(prompts);
+    for (const preset of PRESETS) {
+      await page.evaluate((preset) => SLMobile.setPreset(preset), preset);
+      for (const [state, bars] of Object.entries(BARS)) {
+        await page.evaluate(crowd, [line, bars]);
+        const found = new Set();
+        for (const text of texts) for (const f of await page.evaluate(overlaps, text)) found.add(f);
+        found.size && bad.push(`${size.width}x${size.height} ${preset}, ${state}: ${[...found].join(", ")}`);
       }
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }
   assert.ok(line.length > 150, `the longest radio line was not found: ${line}`);
+  assert.ok(texts.includes("Light the fuses") && texts.includes("Shut it down"), `the prompts were not found: ${texts}`);
   assert.equal(bad.join(" / "), "");
-  notes.push(`a ${line.length}-letter radio line, a prompt and a message stay clear of each other and of the buttons in ${PRESETS.length} presets at ${LAYOUTS.map((s) => `${s.width}x${s.height}`).join(" and ")}`);
+  notes.push(`the prompt (${texts.length} texts), a message, a ${line.length}-letter radio line, ${Object.keys(BARS).length} task bar states and the buttons stay clear of each other in ${PRESETS.length} presets at ${LAYOUTS.map((l) => `${l.width}x${l.height}`).join(" and ")}`);
 }
 
 module.exports = {
