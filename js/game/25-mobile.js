@@ -185,8 +185,11 @@ const SLMobile = (() => {
     }
   }
 
+  const markPreset = () => (document.documentElement.dataset.touchPreset = st.preset);
+
   function applyAll() {
     applyQueued = false;
+    markPreset();
     const root = document.querySelector("#ui > .touch:not(.sl-tedit-touch)") || document.querySelector(".touch:not(.sl-tedit-touch)");
     const layout = layoutFor(orient());
     if (root) paint(root, layout);
@@ -565,6 +568,7 @@ const SLMobile = (() => {
 
   function init(ctx) {
     n = ctx;
+    markPreset();
     if (n.input) ((n.input.stickRight = st.preset === "left"), (n.input.touchModes = { ...st.modes }), pushStick(layoutFor(orient())));
     n.events.on("input:touchui", () => applyAll());
     n.events.on("game:state", () => {
