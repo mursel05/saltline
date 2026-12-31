@@ -106,7 +106,7 @@ async function entry(page, notes) {
   assert.deepEqual(op.atmos, DARK);
   assert.deepEqual([op.tasks[0].type, op.tasks[0].kind, op.tasks[0].pos], ["boss", "heron", [38, 12]]);
   const escape = op.tasks[1];
-  assert.deepEqual([op.tasks.length, escape.type, escape.pos, escape.seconds, escape.hold, escape.prop, escape.lean], [2, "escape", CONSOLE, 35, 4, "console", undefined]);
+  assert.deepEqual([op.tasks.length, escape.type, escape.pos, escape.seconds, escape.hold, escape.prop, escape.lean], [2, "escape", CONSOLE, 25, 4, "console", undefined]);
   assert.deepEqual(escape.lines.map((l) => l.text), LINES);
   assert.ok(escape.lines[0].at < 0.5 && escape.lines[1].after > 3, "the first line belongs to the hold, the second follows the order");
   const texts = [op.premise, op.card, op.debrief, op.radio.intro, op.radio.done, escape.failText, escape.radio, ...Object.values(escape.texts)];
@@ -273,7 +273,7 @@ async function holds(page, notes) {
   assert.equal(r.cut, 1, "the order does not cut the line");
   assert.ok(r.length < 3.95, `the first line needs ${r.length.toFixed(2)} s, longer than the hold`);
   assert.deepEqual(r.voices, ["voice_harbormaster_0"]);
-  assert.match(r.lit.bar, /35s|34s/);
+  assert.match(r.lit.bar, /25s|24s/);
   assert.match(r.lit.text, /boat/i);
   assert.ok(r.before["mast-light"] > 0 && r.before["hall-lamps"] > 0 && r.before.lights.length === 4 && r.before.lights.every((v) => v > 0) && r.before.low.every((v) => v > 0), JSON.stringify(r.before));
   assert.deepEqual([r.after["mast-light"], r.after["hall-lamps"], ...r.after.lights, ...r.after.low], Array(10).fill(0), "a light stays on after the shutdown");
@@ -292,7 +292,7 @@ async function countdown(page, notes) {
     __G.player.invulnerable = false;
     let hits = 0;
     __G.events.on("player:hit", () => hits++);
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       const [px, py, pz] = stops[i % stops.length];
       T.place(px, py, pz);
       __G.player.invulnerable = false;
@@ -307,7 +307,7 @@ async function countdown(page, notes) {
     out.close = op.blasts.at.filter(([bx, bz]) => __G.explosives.items.some((b) => Math.hypot(b.pos.x - bx, b.pos.z - bz) < 5));
     T.place(26.6, 9, -32);
     __G.player.invulnerable = false;
-    let secs = 30;
+    let secs = 20;
     L.pass(20, () => ((secs += 0.05), __G.player.alive));
     out.failed = { ...L.state(), secs };
     await L.toEscape();
@@ -330,15 +330,15 @@ async function countdown(page, notes) {
   assert.ok(r.half.bar.startsWith(wanted.texts.bar), r.half.bar);
   assert.ok(r.warned.some((text) => text.startsWith(wanted.texts.lit)), JSON.stringify(r.warned));
   assert.equal(r.lean, 0, "the view leans on the island");
-  assert.ok(r.blasts.length >= 7, `${r.blasts.length} explosions in 30 s`);
+  assert.ok(r.blasts.length >= 5, `${r.blasts.length} explosions in 20 s`);
   const near = ({ x, z }) => Math.hypot(x - 1, z - 24) < 12 || (Math.abs(x - 15) < 19 && Math.abs(z + 1) < 14);
   assert.deepEqual(r.blasts.filter((b) => !near(b)), [], "an explosion away from the generator house and the hall");
   assert.deepEqual([r.hits, r.blown, r.close], [0, [], []], "the explosions hurt the player or set off a barrel");
   assert.deepEqual(r.skipped, [0, 0], "a spot next to a barrel is used");
   assert.deepEqual([r.failed.state, r.failed.reason], ["dead", wanted.failText]);
-  assert.ok(Math.abs(r.failed.secs - 35) < 0.4, `it fails after ${r.failed.secs} s`);
+  assert.ok(Math.abs(r.failed.secs - 25) < 0.4, `it fails after ${r.failed.secs} s`);
   assert.equal(r.won.state, "scene", `reaching the jetty: ${JSON.stringify(r.won)}`);
-  notes.push(`it fails after 35 s with its own text, the jetty wins, ${r.blasts.length} explosions in 30 s around the generator house and the hall`);
+  notes.push(`it fails after 25 s with its own text, the jetty wins, ${r.blasts.length} explosions in 20 s around the generator house and the hall`);
 }
 
 async function markers(page, notes) {
@@ -583,10 +583,10 @@ async function pastTheWreck(page, notes) {
   for (const one of r) {
     const told = JSON.stringify(one);
     assert.ok(one.dead && one.wreck > 20 && one.task === "escape" && one.open && Math.abs(one.at - one.rail) < 1.5, `no real wreck at this end of the rail: ${told}`);
-    assert.ok(one.lit && one.missed === -1 && one.secs <= 30, `the run past the wreck: ${told}`);
+    assert.ok(one.lit && one.missed === -1 && one.secs <= 23, `the run past the wreck: ${told}`);
     assert.equal(one.won, "scene", `the boat does not leave: ${told}`);
   }
-  notes.push(`after a real fight the run past the wreck takes ${r.map((one) => one.secs.toFixed(1)).join(", ")} s of 35, at both ends of the rail`);
+  notes.push(`after a real fight the run past the wreck takes ${r.map((one) => one.secs.toFixed(1)).join(", ")} s of 25, at both ends of the rail`);
 }
 
 async function shipAsBefore(page, notes) {
@@ -1034,6 +1034,8 @@ async function endingShaders(browser, notes) {
       material.addEventListener("dispose", () => out.freed++);
       material.map?.addEventListener("dispose", () => out.shared++);
     }
+    await new Promise((bakersFreed) => setTimeout(bakersFreed, 4200));
+    await frames(2);
     SLScenes.stop();
     const kept = new Set(programs());
     await T.start("assembly-line", { quiet: true });

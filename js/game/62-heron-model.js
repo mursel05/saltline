@@ -372,7 +372,7 @@ const SLHeronModel = (() => {
     }
     cable[0].visible = false;
 
-    const state = { rail: 0, yaw: 0, reach: 9, lift: 9, sink: 0, open: 0, held: false, dig: false, swing: 0, buckle: 0 };
+    const state = { rail: 0, yaw: 0, reach: 9, lift: 9, sink: 0, open: 0, held: false, dig: false, swing: 0, buckle: 0, step: Infinity, shown: 9, behind: 0 };
     const solids = SLFulmar.BLOCKS.filter((b) => SOLID.includes(b.kind)).map((b) => ({ ...b, top: (b.y || 0) + b.h + (b.kind === "hall" ? HALL_RIDGE : 0) }));
     const rooms = SLFulmar.ROOMS.filter((r) => r.kind === "hall").map((r) => ({ ...r, top: r.h + HALL_RIDGE }));
     const near = [...rooms, ...solids.filter((b) => b.kind !== "hall")];
@@ -496,7 +496,10 @@ const SLHeronModel = (() => {
       doors[1].rotation.y = DOOR.open * open;
 
       const reach = clamp(state.reach, held ? REACH.held : REACH.min, REACH.max);
-      const lift = safeLift(reach, clamp(state.lift, held ? (state.dig ? LIFT.dig : LIFT.held) : LIFT.min, LIFT.max), hipY) + Math.cos(yaw) * reach * Math.sin(roll);
+      const safe = safeLift(reach, clamp(state.lift, held ? (state.dig ? LIFT.dig : LIFT.held) : LIFT.min, LIFT.max), hipY);
+      state.shown = clamp(safe, state.shown - state.step, state.shown + state.step);
+      state.behind = safe - state.shown;
+      const lift = state.shown + Math.cos(yaw) * reach * Math.sin(roll);
       bend(reach, lift, hipY);
       const elbowY = elbow.y - hipY;
       const wristY = wrist.y - hipY;
@@ -514,7 +517,7 @@ const SLHeronModel = (() => {
       container.visible = frame.visible = held;
     }
 
-    function pose({ rail = state.rail, turn = state.yaw, reach = state.reach, lift = state.lift, sink = state.sink, open = state.open, held = state.held, dig = state.dig, swing = state.swing, buckle = state.buckle }) {
+    function pose({ rail = state.rail, turn = state.yaw, reach = state.reach, lift = state.lift, sink = state.sink, open = state.open, held = state.held, dig = state.dig, swing = state.swing, buckle = state.buckle, step = Infinity }) {
       state.rail = clamp(rail, -TRAVEL, TRAVEL);
       state.yaw = turn;
       state.reach = reach;
@@ -525,6 +528,7 @@ const SLHeronModel = (() => {
       state.dig = !!dig;
       state.swing = swing;
       state.buckle = clamp(buckle, 0, 1.1);
+      state.step = step;
       place();
     }
     place();
@@ -594,6 +598,7 @@ const SLHeronModel = (() => {
       hook,
       container,
       pose,
+      behind: () => state.behind,
       liftAt,
       fits,
       rail: (rail) => pose({ rail }),

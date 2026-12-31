@@ -13,6 +13,51 @@ const SLShipInterior = (() => {
   const WELL = { minX: -23.2, maxX: -20.9, minZ: 8.82, maxZ: halfZ };
   const OUTSIDE = { foot: -19.2, top: -25.5, z: 10.5, width: 1, openFrom: -22.6 };
   const LAMP_COLOR = 16761994;
+  const NECK = 5.4;
+  const LANDING = { foot: -19.5, top: -23.6, z: 7.75 };
+
+  function levels() {
+    const inside = [minX, maxX, -halfZ, halfZ];
+    const well = [WELL.minX, WELL.maxX, WELL.minZ, WELL.maxZ];
+    const edge = OUTSIDE.z + OUTSIDE.width / 2;
+    const both = (near, far, x0, x1) => [[x0, x1, near, far], [x0, x1, -far, -near]];
+    const { foot, top, z } = STAIR;
+    const flight = (base, floors, neck) => ({
+      floors,
+      room: [LANDING.top - 0.7, maxX - SKIN, neck - 0.3, halfZ],
+      line: [
+        ...(neck < LANDING.z ? [[foot - 0.35, base, neck]] : []),
+        [foot - 0.35, base, LANDING.z],
+        [LANDING.foot, base, LANDING.z + 0.7],
+        [LANDING.foot, base, z - 0.3],
+        [foot, base, z],
+        [top, base + DECK, z],
+        [LANDING.top, base + DECK, z - 0.3],
+        [LANDING.top, base + DECK, LANDING.z + 0.7],
+        [top - 0.05, base + DECK, LANDING.z + 0.4],
+      ],
+    });
+    const outside = (side) => ({
+      floors: [0, 2],
+      room: [OUTSIDE.top - 0.8, OUTSIDE.foot + 1, ...[side * halfZ, side * (edge + 0.5)].sort((a, b) => a - b)],
+      line: [
+        [OUTSIDE.foot + 0.9, 0, side * (edge + 0.1)],
+        [OUTSIDE.foot + 0.3, 0, side * OUTSIDE.z],
+        [OUTSIDE.foot, 0, side * OUTSIDE.z],
+        [OUTSIDE.top, BRIDGE, side * OUTSIDE.z],
+        [OUTSIDE.top - 0.4, BRIDGE, side * (OUTSIDE.z + 0.15)],
+        [OUTSIDE.top - 0.6, BRIDGE, side * (edge + 0.15)],
+      ],
+    });
+    return {
+      floors: [
+        { y: DECK, rects: [inside], holes: [well] },
+        { y: BRIDGE, rects: [inside, ...both(halfZ, WING, minX, maxX)], holes: [well, ...both(halfZ, edge, OUTSIDE.top, OUTSIDE.openFrom)] },
+      ],
+      stairs: [flight(0, [0, 1], NECK), flight(DECK, [1, 2], LANDING.z), outside(-1), outside(1)],
+    };
+  }
+  Object.assign(SLShip.shape, levels());
 
   const door = (centre) => ({ from: centre - DOOR / 2, to: centre + DOOR / 2, y0: 0, y1: HEAD });
   const windowGap = (from, to) => ({ from, to, y0: SILL, y1: 2.45, window: true });
