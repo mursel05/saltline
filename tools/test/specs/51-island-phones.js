@@ -278,6 +278,31 @@ const prompts = () => {
   ];
 };
 
+const objectives = () => {
+  const tasks = SLOperations.OPS.flatMap((op) => SLOperations.tasksOf(op));
+  const exit = "bow ladder";
+  return [
+    ...new Set([
+      "Cut the remaining 3 relays",
+      "Fuel the boat \u2014 find jerry cans (0/3)",
+      "Carry the fuel to the boat (0/3)",
+      "Plant charges on the generators (0/3)",
+      "Plant the charges in the hull (0/3)",
+      "Light the fuses in the control room",
+      "Strike inbound \u2014 stay clear of the roosts",
+      "Tag the roosts through your sights (0/4)",
+      "Defuse the surge charges (0/3) \u2014 next blows in 1:30",
+      "Destroy the assembly docks (0/3)",
+      "The Albatross is out of control",
+      "Machine signature incoming",
+      "Stay with the Mule \u2014 it only moves with you (100%)",
+      "Clear the hostiles off the Mule (100%)",
+      ...tasks.filter((t) => t.type === "hostage").map((t) => `Escort ${t.name || "Hostage"} to the ${exit}`),
+      ...tasks.flatMap((t) => [t.goal, t.texts?.goal, t.shelter?.text, t.awaitShelter, t.reachText, t.holdText && `${t.holdText} \u2014 60s`]).filter(Boolean),
+    ]),
+  ];
+};
+
 const crowd = ([line, bars]) => {
   const { hud } = __G;
   const top = SLOperations.hudTop();
@@ -286,12 +311,14 @@ const crowd = ([line, bars]) => {
     .map(([kind, label]) => `<div class="${kind === "stealth" ? "sl-stealth" : `sl-bar ${kind}`}"${kind === "stealth" ? ' data-state="spotted"' : ""}><span>${label}</span><div><i></i></div></div>`)
     .join("");
   hud.clearRadio();
-  hud.radio(line, 30, "Harbormaster");
+  hud.radio(line, 600, "Harbormaster");
   for (let i = 0; i < 200; i++) hud.update(0.05);
-  hud.message("They don't know you are here. Crouch, use a suppressed gun, strike from behind.", 30);
+  hud.message("They don't know you are here. Crouch, use a suppressed gun, strike from behind.", 600);
 };
 
-const overlaps = ([prompt, bars]) => {
+const overlaps = ([prompt, bars, objective]) => {
+  __G.hud.setObjective(objective);
+  __G.hud.update(2);
   __G.hud.setPrompt(prompt, 0.4);
   const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
   const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
@@ -316,6 +343,11 @@ const overlaps = ([prompt, bars]) => {
   if (bars.length && !groups.bar.length) found.push("no task bar to measure");
   const [ring, key] = [".h-prompt svg", ".h-key"].map((q) => document.querySelector(q).getBoundingClientRect());
   if (Math.abs(ring.left + ring.width / 2 - key.left - key.width / 2) > 1 || Math.abs(ring.top + ring.height / 2 - key.top - key.height / 2) > 1) found.push("the USE label out of its ring");
+  groups.objective = boxes([document.querySelector(".h-obj.has")].filter(Boolean));
+  const heading = document.querySelector(".h-obj-t");
+  if (!groups.objective.length || heading.textContent !== objective) found.push("no objective to measure");
+  if (heading.getBoundingClientRect().height > 3.5 * parseFloat(getComputedStyle(heading).lineHeight)) found.push("the objective takes more than three lines");
+  if (groups.objective.some((a) => boxes(document.querySelectorAll(".h-compass")).some((b) => hit(a, b)))) found.push("objective over compass");
   const names = Object.keys(groups);
   names.forEach((name, i) => {
     for (const other of names.slice(i + 1))
@@ -331,6 +363,7 @@ async function crowdedHud(browser, notes) {
   const bad = [];
   let line = "";
   let texts = [];
+  let goals = [];
   for (const size of LAYOUTS) {
     const { page, errors } = await open(browser, { touch: true, viewport: size });
     const hand = await thumbs(page);
@@ -340,12 +373,14 @@ async function crowdedHud(browser, notes) {
     await sim(page, 1);
     line = await page.evaluate(longestRadio);
     texts = await page.evaluate(prompts);
+    goals = await page.evaluate(objectives);
     for (const preset of PRESETS) {
       await page.evaluate((preset) => SLMobile.setPreset(preset), preset);
       for (const [state, bars] of Object.entries(BARS)) {
         await page.evaluate(crowd, [line, bars]);
         const found = new Set();
-        for (const text of texts) for (const f of await page.evaluate(overlaps, [text, bars])) found.add(f);
+        for (let i = 0; i < Math.max(texts.length, goals.length); i++)
+          for (const f of await page.evaluate(overlaps, [texts[i % texts.length], bars, goals[i % goals.length]])) found.add(f);
         found.size && bad.push(`${size.width}x${size.height} ${preset}, ${state}: ${[...found].join(", ")}`);
       }
     }
@@ -355,7 +390,7 @@ async function crowdedHud(browser, notes) {
   assert.ok(line.length > 150, `the longest radio line was not found: ${line}`);
   assert.ok(texts.includes("Light the fuses") && texts.includes("Shut it down"), `the prompts were not found: ${texts}`);
   assert.equal(bad.join(" / "), "");
-  notes.push(`the prompt (${texts.length} texts), a message, a ${line.length}-letter radio line, ${Object.keys(BARS).length} task bar states and the buttons stay clear of each other in ${PRESETS.length} presets at ${LAYOUTS.map((l) => `${l.width}x${l.height}`).join(" and ")}`);
+  notes.push(`the prompt (${texts.length} texts), the objective (${goals.length} texts), a message, a ${line.length}-letter radio line, ${Object.keys(BARS).length} task bar states and the buttons stay clear of each other in ${PRESETS.length} presets at ${LAYOUTS.map((l) => `${l.width}x${l.height}`).join(" and ")}`);
 }
 
 module.exports = {

@@ -542,6 +542,7 @@ html, body { overscroll-behavior: none; }
   .is-touch #ui { --col-l: calc(148px + var(--sal)); --col-r: calc(300px + var(--sar)); }
   .is-touch[data-touch-preset="left"] #ui { --col-l: calc(300px + var(--sal)); --col-r: calc(148px + var(--sar)); }
   .is-touch[data-touch-preset="claw"] #ui { --col-l: calc(37% + 6px); --col-r: calc(28% + 38px); }
+  .is-touch .h-obj { top: calc(16px + var(--sat)); max-width: min(300px, calc(50% - 156px - var(--gl))); }
   .is-touch .comms, .is-touch .sl-top, .is-touch .h-prompt { left: var(--col-l); right: var(--col-r); width: auto; transform: none; }
   .is-touch .sl-top { top: calc(74px + var(--sat)); gap: 6px; }
   .is-touch .sl-bar { gap: 3px; max-width: 100%; }
@@ -558,6 +559,10 @@ html, body { overscroll-behavior: none; }
   .is-touch[data-touch-preset="claw"] .h-prompt { left: auto; right: calc(38% + 36px); width: max-content; max-width: 250px; }
   .is-touch .h-msg { bottom: calc(8px + var(--sab)); width: max-content; max-width: min(260px, 34vw); }
   .is-touch[data-touch-preset="claw"] .h-msg { left: auto; right: calc(47% + 38px); transform: none; }
+}
+
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 760px) {
+  .is-touch .h-obj .h-obj-t { font-size: 13px; line-height: 1.15; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) and (max-width: 719px) {
