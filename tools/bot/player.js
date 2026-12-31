@@ -15,7 +15,7 @@ window.BOT = (() => {
 
   function fresh() {
     s = { t: 0, seen: new Map(), tgt: null, tgtT: 0, err: [0, 0], burst: 0, pauseT: 0, strafe: 1, strafeT: 0, path: null, pathT: 0, cover: null, coverT: 0, noCoverT: 0, senseT: 0, stuckT: 0, unT: 0, unDir: 1, lastPos: V(), hitFrom: null, hitT: 0, nade: null, nadeT: 6, lag: new Map(), fightT: 0, wantMove: false, holdT: 0, climb: 0 };
-    log = { steps: [], dmg: {}, minHp: 100, lowHits: 0, low: false, stuck: 0, stuckAt: [], hostMin: null, muleMin: null, bossT: {}, fragged: 0, hpAtStep: [], bombs: [], kills: 0, covers: 0, still: 0, dist: 0 };
+    log = { steps: [], dmg: {}, minHp: 100, lowHits: 0, low: false, stuck: 0, stuckAt: [], idle: [], hostMin: null, muleMin: null, bossT: {}, fragged: 0, hpAtStep: [], bombs: [], kills: 0, covers: 0, still: 0, dist: 0 };
   }
   fresh();
   G.events.on("player:hit", (e) => { if (!s) return; const from = e.src === "heron" ? (heron()?.state === "sweep" ? "heron swing" : "heron throw") : e.src; log.dmg[from] = (log.dmg[from] || 0) + e.amount; s.hitFrom = e.fromPos ? e.fromPos.clone() : null; s.hitT = s.t; s.hitSrc = e.src; });
@@ -507,12 +507,30 @@ window.BOT = (() => {
   }
   const tl0 = () => s.tgt && s.seen.get(s.tgt)?.vis;
 
+  const resting = new Map();
+  function watchIdle(dt) {
+    const hostage = SLMissions.escortPending && mark("hostage")[0];
+    const walkers = G.enemies.list.filter((e) => e.alive && !e.passive && !e.stunned && !e.isBoss && e.type !== "gull");
+    const all = walkers.map((e) => [e, e.type, e.pos]);
+    if (hostage && P.pos.distanceTo(hostage.pos) > 4) all.push(["hostage", "hostage", hostage.pos]);
+    for (const key of resting.keys()) if (!all.some(([k]) => k === key)) resting.delete(key);
+    for (const [key, who, pos] of all) {
+      const rest = resting.get(key);
+      if (!rest || rest.at.distanceTo(pos) > 0.6) { resting.set(key, { at: pos.clone(), t: 0, entry: null }); continue; }
+      rest.t += dt;
+      if (rest.t < 20) continue;
+      if (!rest.entry) log.idle.push((rest.entry = { who, role: key.role || key.variant || null, from: +(G.game.run.time - rest.t).toFixed(0), at: pos.toArray().map((v) => +v.toFixed(1)), modes: [], me: P.pos.toArray().map((v) => +v.toFixed(1)) }));
+      rest.entry.secs = Math.round(rest.t);
+      if (key.mode && !rest.entry.modes.includes(key.mode)) rest.entry.modes.push(key.mode);
+    }
+  }
   function frame(dt) {
     G.time.dt = dt; G.time.t += dt; G.time.real = G.time.t; G.time.frame++;
     think(dt);
     const r = G.game.update(dt);
     if (r === false || G.game.state === "title" || G.game.state === "paused") { I.endFrame(); return; }
     for (const k of ["player", "weapon", "enemies", "explosives"]) G[k].update(dt);
+    if (G.game.state === "playing") watchIdle(dt);
     if (G.time.frame % 2 === 0) { try { G.fx.update(dt * 2); } catch {} }
     I.endFrame();
   }
