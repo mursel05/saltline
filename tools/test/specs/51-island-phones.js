@@ -4,7 +4,7 @@ const { open } = require("../island-holdout");
 const PHONE = { width: 780, height: 360 };
 const SCRATCH_RELEASE_MS = 4500;
 const ALLOWED = 1.1;
-const LAYOUTS = [{ width: 640, height: 360 }, { width: 667, height: 375 }, PHONE, { width: 915, height: 412 }];
+const LAYOUTS = [{ width: 640, height: 360 }, { width: 667, height: 375 }, { width: 740, height: 360 }, PHONE, { width: 915, height: 412 }];
 const PRESETS = ["default", "left", "claw"];
 const STAIRS_DOWN = [[24.6, -32], [23.6, -29], [20.4, -22.5], [20.6, -17.5], [27.6, -17.5], [29.4, -19.2], [33, -17.2], [35, -15.4]];
 
