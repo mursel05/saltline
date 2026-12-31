@@ -72,7 +72,7 @@ var SLMissionTypes = (() => {
 
   function spawnAt(type, x, z, opts = {}) {
     const p = V3(x, 0, z);
-    if (type === "hound") {
+    if (SLKinds[type].ground) {
       try {
         if (!n.physics.nav.isWalkable(x, z)) {
           const q = n.physics.nav.randomPoint(p, 3);
@@ -81,7 +81,8 @@ var SLMissionTypes = (() => {
       } catch {}
     } else p.y = k.ground(x, z, 3) + (opts.alt || 6 + Math.random() * 2);
     try {
-      return n.enemies.spawn(type, p, SLVariants.assign(type, { state: "patrol", ...opts }));
+      const dressed = SLVariants.assign(type, { state: "patrol", ...opts });
+      return n.enemies.spawn(type, p, type === "stevedore" ? SLStevedores.assignRole(dressed) : dressed);
     } catch {
       return null;
     }
@@ -100,7 +101,7 @@ var SLMissionTypes = (() => {
     const eye = V3(pos.x, pos.y + 0.9, pos.z);
     let dmg = 0;
     for (const e of n.enemies.list) {
-      if (!e.alive || e.passive || e.isBoss) continue;
+      if (!e.alive || e.passive || e.isBoss || e.stunned || e.unarmed) continue;
       if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
       const d = e.pos.distanceTo(pos);
       if (d > range) continue;
@@ -108,7 +109,7 @@ var SLMissionTypes = (() => {
       try {
         los = n.physics.lineOfSight(V3(e.pos.x, e.pos.y + 1, e.pos.z), eye);
       } catch {}
-      los && (dmg += (e.type === "hound" ? 2 : 1.4) * (d < 8 ? 1.5 : 1));
+      los && (dmg += (SLKinds[e.type]?.ground ? 2 : 1.4) * (d < 8 ? 1.5 : 1) * (e.numbers?.escortMul || 1));
     }
     return dmg;
   }
@@ -124,6 +125,7 @@ var SLMissionTypes = (() => {
     const center = V3(cx, k.ground(cx, cz), cz);
     const R = spec.radius || 10;
     const label = spec.label || "area";
+    const { stand } = spec;
     const queue = [];
     for (const [type, count] of Object.entries(spec.enemies || { hound: 3 })) for (let i = 0; i < count; i++) queue.push(type);
     const total = queue.length;
@@ -134,9 +136,12 @@ var SLMissionTypes = (() => {
     let revealT = spec.reveal ?? 20;
     const spawnQueued = () => {
       for (let i = queue.length - 1; i >= 0; i--) {
-        const [x, z] = nearPoint(cx, cz, R * 0.7);
-        const e = spawnAt(queue[i], x, z, { patrolRadius: R * 0.6, yaw: Math.random() * 6.28 });
+        const type = queue[i];
+        const place = stand?.[type]?.[queue.slice(0, i).filter((other) => other === type).length];
+        const [x, z] = place || nearPoint(cx, cz, R * 0.7);
+        const e = spawnAt(type, x, z, { patrolRadius: R * 0.6, yaw: place ? stand.yaw : Math.random() * 6.28 });
         if (!e) continue;
+        place && SLKinds[type].ground && (e.waitT = Infinity);
         group.push(tag(e));
         queue.splice(i, 1);
       }
@@ -146,6 +151,7 @@ var SLMissionTypes = (() => {
       text: () => `Clear the ${label} (${killed}/${total})`,
       start() {
         spawnQueued();
+        for (const [type, posts] of Object.entries(spec.watch || {})) for (const [x, z] of posts) spawnAt(type, x, z, { patrolRadius: R * 0.6 });
         api().radio(spec.radio || `Hostiles holding the ${label}. Clear them out.`, 4);
       },
       update(dt) {
@@ -154,13 +160,14 @@ var SLMissionTypes = (() => {
           spawnQueued();
         }
         for (const t of group)
-          if (!t.dead && !live(t)) {
+          if (!t.dead && !live(t) && !SLStevedores.mayReturn(t.e, t.id)) {
+            SLStevedores.writeOff(t.e, t.id);
             t.dead = !0;
             killed++;
             api().objectiveDone("elim", killed, total);
           }
         const p = k.player();
-        if (p && !entered && k.dist2(p.pos, center) < R + 6) {
+        if (p && !entered && k.dist2(p.pos, center) < (spec.approach ?? R + 6)) {
           entered = !0;
           api().message(spec.enterMsg || `Contact at the ${label}`, 2.4);
         }
@@ -168,7 +175,7 @@ var SLMissionTypes = (() => {
         api().setObjective(this.text());
       },
       markers() {
-        const left = group.filter(live);
+        const left = group.filter((t) => live(t) || SLStevedores.mayReturn(t.e, t.id));
         if (left.length && (!entered || (revealT > 0 && left.length > 2))) return [{ id: "elim-area", short: "CLR", label, pos: center, kind: "target" }];
         return left.map((t, i) => ({ id: "elim" + i, short: "X", label: "Hostile", pos: t.e.pos, kind: "target" }));
       },
@@ -195,29 +202,44 @@ var SLMissionTypes = (() => {
 
   function hunt(spec) {
     const name = spec.name || "Alpha";
+    const goal = spec.goal || `Hunt the pack ${name.toLowerCase()}s`;
     const hpMul = spec.hpMul || 2.6;
     const PING = spec.ping || 9;
-    const pending = spec.targets.map(([x, z], i) => ({ i, x, z }));
+    const later = spec.targets.map(([x, z], i) => ({ i, x, z }));
+    const pending = later.splice(0, spec.nextAfter ? 1 : later.length);
     const alphas = [];
-    const total = pending.length;
+    const total = spec.targets.length;
     let killed = 0;
     let pingT = 2;
     let retryT = 0;
+    let nextT = 0;
+    const watch = (spec.watch || []).slice();
+    const release = (from) => {
+      const s = later[0];
+      const at = SLStealth.outOfSight("hound", from, s.x, s.z);
+      if (!at) return (nextT = 1);
+      const how = SLStealth.quiet ? {} : { state: "alert", target: from };
+      if (!spawnAlpha({ ...s, x: at.x, z: at.z }, from, how)) return (nextT = 1);
+      later.shift();
+      nextT = spec.nextAfter;
+    };
+    const spawnAlpha = (s, from, how = {}) => {
+      const e = spawnAt("hound", s.x, s.z, { patrolRadius: spec.roam || 8, variant: null, ...how });
+      if (!e) return null;
+      e.hp = Math.round(e.hp * hpMul);
+      e.maxHp = e.hp;
+      e.elite = !0;
+      alphas.push({ i: s.i, t: tag(e), mark: e.pos.clone(), crest: crest(e), dead: !1 });
+      for (const type of spec.escorts || []) {
+        const hidden = (SLStealth.quiet || spec.nextAfter) && SLStealth.escortSpot(type, from, s.x, s.z);
+        const [x, z] = hidden ? [hidden.x, hidden.z] : killed ? [s.x, s.z] : nearPoint(s.x, s.z, 3.5);
+        spawnAt(type, x, z, { patrolRadius: (spec.roam || 8) + 2, ...how });
+      }
+      return e;
+    };
     const spawnPending = () => {
       for (let j = pending.length - 1; j >= 0; j--) {
-        const s = pending[j];
-        const e = spawnAt("hound", s.x, s.z, { patrolRadius: spec.roam || 8, variant: null });
-        if (!e) continue;
-        e.hp = Math.round(e.hp * hpMul);
-        e.maxHp = e.hp;
-        e.elite = !0;
-        const a = { i: s.i, t: tag(e), mark: e.pos.clone(), crest: crest(e), dead: !1 };
-        alphas.push(a);
-        pending.splice(j, 1);
-        for (const type of spec.escorts || []) {
-          const [x, z] = nearPoint(s.x, s.z, 3.5);
-          spawnAt(type, x, z, { patrolRadius: (spec.roam || 8) + 2 });
-        }
+        spawnAlpha(pending[j], n.level.playerStart.pos) && pending.splice(j, 1);
       }
     };
     const unCrest = (a) => {
@@ -227,17 +249,22 @@ var SLMissionTypes = (() => {
     };
     return {
       spec,
-      text: () => `Hunt the pack ${name.toLowerCase()}s (${killed}/${total})`,
+      text: () => (total === 1 ? `Hunt the ${name.toLowerCase()}` : `${goal} (${killed}/${total})`),
       start() {
         spawnPending();
-        api().radio(spec.radio || `Three ${name.toLowerCase()}s are running the packs. Their positions ping every few seconds. Put them down.`, 4.6);
+        api().radio(spec.radio ?? `Three ${name.toLowerCase()}s are running the packs. Their positions ping every few seconds. Put them down.`, 4.6);
       },
       update(dt) {
         if (pending.length && (retryT -= dt) <= 0) {
           retryT = 1;
           spawnPending();
         }
+        while (watch.length && SLVariants.awake(watch[0].variant)) {
+          const { type, variant, pos } = watch.shift();
+          spawnAt(type, pos[0], pos[1], { variant, patrolRadius: spec.roam || 8 });
+        }
         const p = k.player();
+        if (later.length && killed && p && !k.failed() && (nextT -= dt) <= 0) release(p.pos);
         pingT -= dt;
         const ping = pingT <= 0;
         ping && (pingT = PING);
@@ -249,8 +276,8 @@ var SLMissionTypes = (() => {
             killed++;
             api().objectiveDone("hunt", killed, total);
             if (killed < total) {
-              api().wave(killed - 1);
-              api().radio(SLStealth.quiet ? `${name} down, and the pack has not noticed.` : killed === 1 ? `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
+              spec.nextAfter ? (nextT = spec.nextAfter) : api().wave(killed - 1);
+              api().radio(SLStealth.quiet ? spec.quietLine || `${name} down, and the pack has not noticed.` : killed === 1 ? spec.firstLine || `${name} down. The rest of the pack is coming for you.` : `Another ${name.toLowerCase()} down. One left.`, 3.4);
             } else api().radio(spec.allLine || `Last ${name.toLowerCase()} is scrap. The packs have gone deaf.`, 3.4);
             continue;
           }
@@ -268,7 +295,7 @@ var SLMissionTypes = (() => {
     };
   }
 
-  function dockModel() {
+  function dockModel(sign) {
     const g = new T.Group();
     const dark = P.mat("steel_dark", 0x3d4146);
     const gun = P.mat("gunmetal", 0x2a2d31);
@@ -284,10 +311,12 @@ var SLMissionTypes = (() => {
     P.box(1.7, 0.04, 1.5, rubber, g, 0, 0.24, 0.25);
     for (const x of [-0.55, 0, 0.55]) P.box(0.07, 0.03, 1.3, coil, g, x, 0.27, 0.25);
     const meshes = [];
+    const pylons = [];
     for (const sx of [-1, 1]) {
       const pylon = new T.Group();
       pylon.position.set(sx * 1.15, 0.22, -0.1);
       g.add(pylon);
+      pylons.push(pylon);
       P.prism(
         [
           [-0.35, 0],
@@ -302,7 +331,7 @@ var SLMissionTypes = (() => {
         pylon,
       );
       for (let i = 0; i < 3; i++) P.mesh(new T.TorusGeometry(0.2, 0.045, 8, 20), coil, pylon, -sx * 0.19, 0.55 + i * 0.42, 0.05, 0, Math.PI / 2, 0);
-      P.label("K9 DOCK", 0.55, pylon, sx * 0.18, 1.25, 0, sx * (Math.PI / 2), "black");
+      P.label(sign, 0.55, pylon, sx * 0.18, 1.25, 0, sx * (Math.PI / 2), "black");
       P.bolts(pylon, bare, sx * 0.175, 0.25, [-0.2, 0.2]);
     }
     const gantry = new T.Group();
@@ -324,7 +353,7 @@ var SLMissionTypes = (() => {
       P.box(0.08, 1.0, 0.08, gun, coreG, Math.cos(a) * 0.36, 0.7, Math.sin(a) * 0.36);
     }
     P.cylY(0.42, 0.38, 0.14, dark, coreG, 0, 1.22, 0);
-    for (const sx of [-1, 1])
+    const hoses = [-1, 1].map((sx) =>
       P.tube(
         [
           [sx * 0.3, 0.75, -0.8],
@@ -334,7 +363,8 @@ var SLMissionTypes = (() => {
         0.04,
         rubber,
         g,
-      );
+      ),
+    );
     g.traverse((m) => m.isMesh && meshes.push(m));
     return {
       group: g,
@@ -351,6 +381,14 @@ var SLMissionTypes = (() => {
         gantry.position.y = 1.95;
         gantry.position.x = 0.25;
         for (const m of meshes) m.material === orange && (m.material = dark);
+      },
+      flatten() {
+        const crush = (part, position, rotation, scale) => (part.position.set(...position), part.rotation.set(...rotation), part.scale.set(...scale));
+        crush(pylons[0], [-1, 0.33, 0.42], [0, 0.12, -Math.PI / 2], [0.35, 1, 1]);
+        crush(pylons[1], [1.05, 0.33, -0.42], [0, 0.1, Math.PI / 2], [0.35, 1, 1]);
+        crush(gantry, [0.1, 0.36, 0], [Math.PI / 2, 0.02, 0.35], [1, 1, 0.3]);
+        crush(coreG, [-0.55, 0.33, -0.8], [0, 0.12, -Math.PI / 2], [0.2, 1, 1]);
+        for (const hose of hoses) hose.visible = !1;
       },
       boxes: [
         [
@@ -377,13 +415,23 @@ var SLMissionTypes = (() => {
     };
   }
 
+  const PRINTS = {
+    hound: { plural: "Hounds", dock: "kennel docks", unit: "KENNEL DOCK", sign: "K9 DOCK" },
+    stevedore: { plural: "Stevedores", dock: "assembly docks", unit: "ASSEMBLY DOCK", sign: "S7 DOCK" },
+  };
+  const ROLE_NAMES = { rifleman: "Rifleman", mechanic: "Mechanic", foreman: "Foreman" };
+  const nameOf = (e) => ROLE_NAMES[e.role] || "Hound";
+  const STEP_OUT = 1.2;
+
   function nests(spec) {
+    const kind = spec.kind || "hound";
+    const prints = PRINTS[kind];
     const HP = spec.hp || 380;
     const EVERY = spec.every || 13;
     const MAX_OUT = spec.maxOut || 2;
     const WAKE = spec.wake || 48;
     const sites = spec.sites.map(([x, z, rot], i) => {
-      const m = dockModel();
+      const m = dockModel(prints.sign);
       place(m.group, x, z, rot || 0);
       const front = V3(Math.sin(rot || 0), 0, Math.cos(rot || 0));
       const s = {
@@ -391,6 +439,7 @@ var SLMissionTypes = (() => {
         m,
         hp: HP,
         alive: !0,
+        rot: rot || 0,
         pos: V3(x, m.group.position.y + 1.1, z),
         door: [x + front.x * 2.2, z + front.z * 2.2],
         spawnT: 3 + i * 2.5,
@@ -398,8 +447,8 @@ var SLMissionTypes = (() => {
         flash: 0,
         boxes: [],
       };
-      s.boxes = solid(m.group, m.boxes);
-      for (const b of s.boxes) shootables.set(b, (e) => hit(s, (n.weapon && n.weapon.damage) || 26));
+      s.boxes = solid(m.group, m.boxes, { noNav: !spec.blockPaths });
+      for (const b of s.boxes) shootables.set(b, (e) => hit(s, e.damage ?? ((n.weapon && n.weapon.damage) || 26)));
       return s;
     });
     const total = sites.length;
@@ -422,16 +471,37 @@ var SLMissionTypes = (() => {
       for (const b of s.boxes) shootables.delete(b);
       boom(s.pos.clone(), 1.9, 5, 80);
       s.m.wreck();
+      spec.blockPaths && clearWay(s);
       play("explosion_big", s.pos, 1);
       wrecked++;
       api().objectiveDone("nest", wrecked, total);
       if (wrecked < total) api().radio(wrecked === 1 ? spec.firstLine || "Dock is scrap. That is one less printer." : `${total - wrecked} dock left.`, 3);
     }
+    function besideDock(s) {
+      const free = n.physics.nav.nearest(...s.door);
+      return free ? [free.x, free.z] : s.door;
+    }
+    function print(s, target) {
+      const [x, z] = spec.blockPaths ? besideDock(s) : s.door;
+      const how = { state: "alert", target, ...(kind === "stevedore" && { role: "rifleman" }) };
+      if (kind !== "stevedore" || spec.blockPaths) return spawnAt(kind, x, z, how);
+      const e = spawnAt(kind, s.pos.x, s.pos.z, { ...how, yaw: s.rot });
+      return e && Object.assign(e, { path: [V3(x, e.pos.y, z)], wp: 0, planT: STEP_OUT });
+    }
+    const counts = (t) => live(t) || SLStevedores.mayReturn(t.e, t.id);
+    function clearWay(s) {
+      s.m.flatten();
+      const [, ...standing] = s.boxes;
+      for (const b of standing) {
+        k.removeCollider(b);
+        n.fx.eraseDecals(b);
+      }
+    }
     return {
       spec,
-      text: () => `Destroy the ${spec.label || "kennel docks"} (${wrecked}/${total})`,
+      text: () => `Destroy the ${spec.label || prints.dock} (${wrecked}/${total})`,
       start() {
-        api().radio(spec.radio || "Those docks are printing Hounds. Shoot them to scrap or blow them. Explosives do the most damage.", 4.6);
+        api().radio(spec.radio || `Those docks are printing ${prints.plural}. Shoot them to scrap or blow them. Explosives do the most damage.`, 4.6);
       },
       update(dt) {
         const p = k.player();
@@ -443,26 +513,26 @@ var SLMissionTypes = (() => {
           s.m.pulse[1](Math.max(0.3, f * 1.2));
           s.flash -= dt;
           s.m.lamp.visible = Math.sin(t * 6 + s.i) > 0;
-          s.out = s.out.filter(live);
+          s.out = s.out.filter(counts);
           if (!p || k.dist2(p.pos, s.pos) > WAKE) continue;
           s.spawnT -= dt;
           if (s.spawnT > 0) continue;
           s.spawnT = EVERY;
           if (s.out.length >= MAX_OUT) continue;
-          const e = spawnAt(spec.kind || "hound", s.door[0], s.door[1], { state: "alert", target: p.pos });
+          const e = print(s, p.pos);
           if (!e) continue;
           s.out.push(tag(e));
           s.flash = 0.4;
           play("container_bang", s.pos, 0.7, 1.3);
           if (!printedSaid) {
             printedSaid = !0;
-            api().message("A dock printed a Hound", 2.2);
+            api().message(`A dock printed a ${nameOf(e)}`, 2.2);
           }
         }
         if (barT > 0) {
           barT -= dt;
           bar || (bar = k.makeBar("boss"));
-          bar && bar.set((spec.unit || "KENNEL DOCK") + (barSite.alive ? "" : " — DESTROYED"), barSite.hp / HP);
+          bar && bar.set((spec.unit || prints.unit) + (barSite.alive ? "" : " — DESTROYED"), barSite.hp / HP);
         } else if (bar) {
           bar.remove();
           bar = null;
@@ -489,6 +559,7 @@ var SLMissionTypes = (() => {
 
   function chargeModel() {
     const g = new T.Group();
+    g.name = "charge";
     const dark = P.mat("steel_dark", 0x3d4146);
     const gun = P.mat("gunmetal", 0x2a2d31);
     const red = P.mat("paint_red", 0xa02a20);
@@ -521,6 +592,18 @@ var SLMissionTypes = (() => {
       );
     P.label("DANGER", 0.5, g, 0, 0.21, 0.315, 0, "red");
     return { group: g, light, lightMat, screen, screenMat };
+  }
+
+  function detonatorModel() {
+    const g = new T.Group();
+    g.name = "detonator";
+    const bare = P.mat("steel_bare", 0xb4b8bb);
+    P.box(0.34, 0.3, 0.26, P.mat("paint_red", 0xa02a20), g, 0, 0.15, 0);
+    P.box(0.36, 0.05, 0.28, P.mat("hazard_stripes", 0xd29a17), g, 0, 0.29, 0);
+    P.cylY(0.014, 0.014, 0.22, bare, g, 0, 0.42, 0, 8);
+    P.box(0.26, 0.035, 0.035, bare, g, 0, 0.53, 0);
+    P.mesh(new T.SphereGeometry(0.02, 8, 6), P.glow(0xff2a1a, 10), g, 0.12, 0.33, 0.09);
+    return g;
   }
 
   function defuse(spec) {
@@ -897,25 +980,30 @@ var SLMissionTypes = (() => {
     const m = muleModel();
     const from = V3(spec.from[0], 0, spec.from[1]);
     const to = V3(spec.to[0], 0, spec.to[1]);
+    const via = (spec.via || []).map(([x, z]) => V3(x, 0, z));
     let route = null;
     try {
-      route = n.physics.nav.findPath(from, to);
+      route = n.physics.nav.findPath(via.at(-1) || from, to);
     } catch {}
-    const pts = [from.clone(), ...(route && route.length ? route : [to.clone()])];
+    const pts = [from.clone(), ...via, ...(route && route.length ? route : [to.clone()])];
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
     const L = cum[cum.length - 1] || 1;
     const last = pts[pts.length - 1];
     const prev = pts[pts.length - 2] || from;
     const dir = Math.atan2(last.x - prev.x, last.z - prev.z);
-    const core = coreModel();
-    place(core.group, last.x + Math.sin(dir) * 2.6, last.z + Math.cos(dir) * 2.6, dir + Math.PI);
-    solid(core.group, core.boxes);
-    const corePos = V3(core.group.position.x, core.group.position.y + 1.2, core.group.position.z);
+    const core = spec.core ? n.level.core : coreModel();
+    if (!spec.core) {
+      place(core.group, last.x + Math.sin(dir) * 2.6, last.z + Math.cos(dir) * 2.6, dir + Math.PI);
+      solid(core.group, core.boxes);
+    }
+    const corePos = spec.core ? core.pos.clone() : V3(core.group.position.x, core.group.position.y + 1.2, core.group.position.z);
     place(m.group, from.x, from.z, Math.atan2(pts[1].x - from.x, pts[1].z - from.z));
     const pos = m.group.position;
     const waves = spec.waveAt || [0.22, 0.48, 0.74];
     const st = { s: 0, hp: HP, state: "waiting", wi: 0, dmgT: 0.5, repairCd: 0, bar: null, arrivedT: -1, flash: null, said: {} };
+    const guards = (spec.guards || []).map((g) => ({ ...g, near: g.near || 14, came: !1 }));
+    for (const g of guards) SLStevedores.awaited.add(g);
     const pct = () => Math.min(100, Math.round((st.s / L) * 100));
     function at(s, out) {
       let i = 1;
@@ -930,6 +1018,15 @@ var SLMissionTypes = (() => {
     }
     function say(key, fn) {
       st.said[key] || ((st.said[key] = !0), fn());
+    }
+    function callGuards() {
+      for (const g of guards) {
+        const [x, z] = g.pos;
+        const [dx, dz] = [pos.x - x, pos.z - z];
+        if (g.came || Math.hypot(dx, dz) > g.near) continue;
+        g.came = !!spawnAt(g.type, x, z, { role: g.role, state: "alert", target: pos, yaw: Math.atan2(dx, dz), awaited: true });
+        g.came && SLStevedores.awaited.delete(g);
+      }
     }
     function repair() {
       st.hp = Math.min(HP, st.hp + HP * 0.35);
@@ -958,7 +1055,8 @@ var SLMissionTypes = (() => {
       for (const e of n.enemies.list)
         e.alive && !e.isBoss && e.pos.distanceTo(corePos) < 16 && e.damage(1e4, e.pos.clone(), V3(0, 1, 0), "body");
       core.off();
-      core.lamp.visible = !1;
+      core.lamp && (core.lamp.visible = !1);
+      spec.calm && api().calm(spec.calm);
       st.bar && (st.bar.remove(), (st.bar = null));
       api().objectiveDone("payload", 1, 1);
       api().radio(spec.doneLine || "EMP away. The core is fried.", 3.4);
@@ -993,6 +1091,7 @@ var SLMissionTypes = (() => {
         if (k.failed()) return;
         const p = k.player();
         const near = p && p.alive && k.dist2(p.pos, pos) < (st.state === "moving" ? R + 1.5 : R) && Math.abs(p.pos.y - pos.y) < 3;
+        callGuards();
         const contested = hostilesNear(pos, 6);
         st.state = contested ? "contested" : near ? "moving" : "waiting";
         st.repairCd -= dt;
@@ -1033,6 +1132,7 @@ var SLMissionTypes = (() => {
       },
       isDone: () => st.arrivedT > 1.4,
       dispose() {
+        for (const g of guards) SLStevedores.awaited.delete(g);
         st.bar && (st.bar.remove(), (st.bar = null));
         st.flash && (k.root.remove(st.flash), (st.flash = null));
       },
@@ -1042,5 +1142,22 @@ var SLMissionTypes = (() => {
 
   const api = () => k.api;
 
-  return { create, shootables };
+  function consoleModel() {
+    const g = new T.Group();
+    g.name = "console";
+    g.userData.colliders = [{ min: [-0.31, 0, -0.65], max: [0.31, 1.46, 0.65] }];
+    const dark = P.mat("steel_dark", 0x2c3036);
+    const bare = P.mat("steel_bare", 0xb4b8bb);
+    P.box(0.5, 0.92, 1.2, dark, g, 0, 0.46, 0);
+    P.box(0.62, 0.05, 1.3, bare, g, 0, 0.94, 0);
+    P.box(0.08, 0.5, 1.2, dark, g, 0.2, 1.21, 0);
+    const screens = new T.Group();
+    screens.name = "screens";
+    g.add(screens);
+    for (const z of [-0.36, 0, 0.36]) P.box(0.012, 0.3, 0.3, P.glow(0xff3a22, 2.2), screens, 0.154, 1.23, z);
+    P.box(0.2, 0.05, 0.2, P.mat("hazard_stripes", 0xd29a17), g, -0.14, 0.98, 0);
+    P.cylY(0.06, 0.07, 0.08, P.mat("paint_red", 0xa02a20), g, -0.14, 1.04, 0, 12);
+    return g;
+  }
+  return { create, shootables, chargeModel, detonatorModel, consoleModel };
 })();

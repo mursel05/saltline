@@ -302,6 +302,7 @@ uniform sampler2D tScene, tBloom, tBlur, tStreak, tDirt;
 ${sv}
 uniform vec2 uSunUv;
 uniform float uTime, uAspect, uBloom, uDirt, uStreak, uFlare, uCA, uVignette;
+uniform vec3 uTint;
 uniform float uDamage, uLowHealth, uAds, uFlash, uFade, uSaturation, uSunOn, uThunder, uAgxMix;
 #ifdef LOW_LOOK
 ${lowHaze}
@@ -409,6 +410,7 @@ void main(){
   float sat = uSaturation * (1.0 - 0.65 * uLowHealth) * (1.0 - 0.5 * uDamage);
   l = luma(col);
   col = mix(vec3(l), col, sat);
+  col *= uTint;
   // vignette: base + low health + ADS tightening
   float vig = uVignette + uLowHealth * 0.55 + uAds * 0.22;
   float vr = smoothstep(0.15 - uAds * 0.08, 1.05, r2);
@@ -697,6 +699,7 @@ ${ge}`,
         uFlash: { value: 0 },
         uFade: { value: 0 },
         uSaturation: { value: 1 },
+        uTint: { value: [1, 1, 1] },
         uSunOn: { value: 0 },
         uThunder: { value: 0 },
         uAgxMix: { value: x.agxMix },
@@ -944,6 +947,7 @@ ${ge}`,
         (Oe.uFlash.value = ue(D.flash)),
         (Oe.uFade.value = ue(D.fade)),
         (Oe.uSaturation.value = Number.isFinite(D.saturation) ? D.saturation : 1),
+        (Oe.uTint.value = D.tint),
         l(low ? lowGrade : Z, y.ldr));
     }
     {
@@ -1012,7 +1016,7 @@ var n_ = 2,
   i_ = 1;
 const SKY_LIGHT = { color: 0x9fb4c8, ground: 0x5a4c3c, intensity: 4.2 };
 const ROOM_LIGHT = { color: 0xc9b498, ground: 0x6a5a48, intensity: 3.1 };
-const FIXED_SHADOWS = ["level", "backdrop", "explosives"];
+const FIXED_SHADOWS = ["level", "backdrop", "explosives", "quay"];
 async function ov(n) {
   let e = n.params || {},
     t = document.getElementById("view"),
@@ -1070,6 +1074,40 @@ async function ov(n) {
     (f.shadow.autoUpdate = !0),
     r.add(f, f.target),
     f.layers.enable(Ro));
+  const sunHome = f.position.clone(),
+    targetHome = f.target.position.clone(),
+    lightDir = sunHome.clone().sub(targetHome).normalize(),
+    lightRight = new K(0, 1, 0).cross(lightDir).normalize(),
+    lightUp = lightDir.clone().cross(lightRight),
+    upAcross = new K(lightUp.x, 0, lightUp.z),
+    shadowShift = new K(),
+    nextShift = new K();
+  const LOW_SHADOW_STEP = 6;
+  let following = !1;
+  function placeSun(shift) {
+    shadowShift.copy(shift);
+    f.position.copy(sunHome).add(shift);
+    f.target.position.copy(targetHome).add(shift);
+  }
+  function followShadow(on) {
+    following = on;
+    placeSun(nextShift.set(0, 0, 0));
+    i.shadowMap.needsUpdate = !0;
+  }
+  function moveShadow() {
+    if (!following) return;
+    const camera = f.shadow.camera,
+      pixelRight = (camera.right - camera.left) / f.shadow.mapSize.x,
+      pixelUp = (camera.top - camera.bottom) / f.shadow.mapSize.y;
+    nextShift.set(n.camera.position.x - targetHome.x, 0, n.camera.position.z - targetHome.z);
+    const right = Math.round(nextShift.dot(lightRight) / pixelRight) * pixelRight,
+      up = Math.round(nextShift.dot(lightUp) / pixelUp) * pixelUp;
+    nextShift.copy(lightRight).multiplyScalar(right).addScaledVector(upAcross, up / upAcross.lengthSq());
+    const least = low ? LOW_SHADOW_STEP : 1e-4;
+    if (nextShift.distanceToSquared(shadowShift) <= least * least) return;
+    placeSun(nextShift);
+    staleShadows = !0;
+  }
   let d = !1;
   try {
     d = jM(h, { taps: 16, searchTaps: 8 });
@@ -1223,7 +1261,7 @@ async function ov(n) {
   let busy = !1;
   let staleShadows = !0;
   nowhere.position.y = -5e3;
-  for (const change of ["explosive:blast", "explosive:reset"]) n.events.on(change, () => (staleShadows = !0));
+  for (const change of ["explosive:blast", "explosive:reset", "shadows:stale"]) n.events.on(change, () => (staleShadows = !0));
 
   function hide(objects) {
     const hidden = objects.filter((o) => o.visible && !o.isLight);
@@ -1413,8 +1451,9 @@ async function ov(n) {
       sun: f,
       sky: u.mesh,
       sunDir: Z0.dir.clone(),
+      followShadow,
       lightPool: v,
-      post: { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: 1, focusDist: 0, shake: 0, wet: 1 },
+      post: { damage: 0, lowHealth: 0, ads: 0, flash: 0, fade: 0, saturation: 1, tint: [1, 1, 1], focusDist: 0, shake: 0, wet: 1 },
       exposure: 1,
       interiorEnv: null,
       resolution: new We(4, 4),
@@ -1462,14 +1501,19 @@ async function ov(n) {
         }
       },
       async onLevelReady() {
-        ready.clear();
         SLLowLook.lightRoom(n.level);
         SLLevelCells.build(n.level, i);
         SLDepthFirst.mark(n.level, r);
+        await this.warmAgain();
+      },
+      async warmAgain() {
+        ready.clear();
         wantsLow() || (await prepareLook(!0));
         await prepareLook(wantsLow());
+        SLWarmup.searchPath(n);
         (i.setRenderTarget(null), S.restart());
       },
+      adaptAtOnce: () => E && E.adaptAtOnce(),
       setQuality(G, auto = !1) {
         n.quality = G;
         auto || S.restart(2);
@@ -1503,6 +1547,7 @@ async function ov(n) {
         ((a.aspect = l.aspect = G / te), a.updateProjectionMatrix(), l.updateProjectionMatrix());
       },
       frame(G) {
+        moveShadow();
         let te = performance.now();
         (C && R(te - C), (C = te), k++, i.info.reset(), v.update(G));
         let oe = n.time ? n.time.t : k / 60;
@@ -1892,6 +1937,14 @@ void surf(vec2 uv){
   float ao = 1.0 - pore * 0.5 - crack * 0.5 - joint * 0.6 - chip * 0.15;
   float pa = smoothstep(0.40, 0.47, fbm(uv, vec2(9.0), 5, 16.0) + (mid - 0.5) * 0.2) * (1.0 - chip) * (1.0 - crack) * (1.0 - pore);
   emit(col, pa, h, ao, r, 0.0);
+}`;
+cn.soil = `
+void surf(vec2 uv){
+  float big = fbm(uv, vec2(3.0), 4, 1.0), clump = fbm(uv, vec2(13.0), 4, 2.0), fine = fbm(uv, vec2(70.0), 3, 3.0);
+  vec4 v = vor(uv * 38.0, vec2(38.0), 4.0); float lump = smoothstep(0.75, 0.1, v.x + (fine - 0.5) * 0.5) * v.w;
+  float h = sat(0.2 + 0.4 * clump + 0.25 * fine + 0.3 * lump);
+  vec3 col = L(0.8, 0.8, 0.8) * (1.0 + 0.2 * (big - 0.5) + 0.5 * (clump - 0.5) + 0.4 * (fine - 0.5) + 0.2 * (lump - 0.2));
+  emit(col, 1.0, h, mix(0.7, 1.0, smoothstep(0.2, 0.7, h)), 0.93 + (fine - 0.5) * 0.1, 0.0);
 }`;
 cn.brick = `
 void surf(vec2 uv){

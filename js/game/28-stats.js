@@ -11,6 +11,8 @@ const SLStats = (() => {
   let n = null;
   let cur = null;
   let shot = null;
+  let landed = new Set();
+  let blockedShots = new WeakSet();
   let lastSrc = null;
   let tracked = new Map();
   let ui = null;
@@ -82,11 +84,13 @@ const SLStats = (() => {
   }
 
   function holdoutInfo() {
-    return SLAreas.current === "ship" ? { op: "holdout-ship", opName: "Holdout \u00B7 Ship" } : { op: "holdout", opName: "Holdout" };
+    const area = { ship: "Ship", island: "Island" }[SLAreas.current];
+    return area ? { op: `holdout-${SLAreas.current}`, opName: `Holdout \u00B7 ${area}` } : { op: "holdout", opName: "Holdout" };
   }
 
   function begin({ mode = "mission", attempt = 1 } = {}) {
     cur && finish("restart");
+    if (mode !== "holdout" && opInfo().op === "walk") return;
     const inp = n && n.input;
     cur = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -112,8 +116,11 @@ const SLStats = (() => {
       grenades: { frag: 0, smoke: 0, hits: 0, kills: 0 },
     };
     shot = null;
+    landed = new Set();
+    blockedShots = new WeakSet();
     lastSrc = null;
     tracked = new Map();
+    credited = new WeakSet();
     frames = { count: 0, ms: 0, slow: 0, last: 0 };
   }
 
@@ -173,6 +180,7 @@ const SLStats = (() => {
   }
 
   const pending = new Map();
+  let credited = new WeakSet();
 
   function credit(t, type, dist) {
     bump(cur.killsBy, t.gun);
@@ -189,28 +197,31 @@ const SLStats = (() => {
   function onHitEnemy(ev) {
     if (!cur || !ev || !ev.enemy) return;
     const now = cur.time;
+    const from = ev.shot || shot;
+    const hitKey = ev.shot ? "x" + ev.shot.id : shot && shot.id;
     if (ev.melee) {
       cur.melee.hits++;
       ev.takedown && cur.melee.takedowns++;
     } else if (ev.grenade) cur.grenades.hits++;
-    else if (shot) {
-      const g = gun(shot.gun);
-      if (!shot.hit) {
-        shot.hit = !0;
+    else if (from) {
+      const g = gun(from.gun);
+      if (!landed.has(hitKey)) {
+        landed.add(hitKey);
         g.hits++;
-        shot.ads && g.ads.hits++;
+        from.ads && g.ads.hits++;
         ev.dist != null && g.range[rangeOf(ev.dist)][0]++;
       }
       ev.weak && g.weak++;
       g.dmg += ev.damage || 0;
     }
-    const key = ev.melee ? "melee" : ev.grenade ? ev.grenade : shot ? shot.gun : "other";
+    const key = ev.melee ? "melee" : ev.grenade ? ev.grenade : from ? from.gun : "other";
     let t = tracked.get(ev.enemy);
     (!t || t.gun !== key) && tracked.set(ev.enemy, (t = { gun: key, k: 0, last: null, t0: now }));
-    const sid = ev.melee ? "m" + now : ev.grenade ? "g" + now : shot ? shot.id : null;
+    const sid = ev.melee ? "m" + now : ev.grenade ? "g" + now : from ? hitKey : null;
     sid !== t.last && ((t.last = sid), t.k++);
     if (ev.killed) {
-      const type = pending.get(ev.enemy) || ev.enemy.type || ev.enemy.kind || "enemy";
+      ev.enemy.alive && credited.add(ev.enemy);
+      const type = ev.enemy.role || pending.get(ev.enemy) || ev.enemy.type || ev.enemy.kind || "enemy";
       pending.delete(ev.enemy);
       tracked.delete(ev.enemy);
       credit(t, type, ev.dist);
@@ -221,7 +232,8 @@ const SLStats = (() => {
     if (!cur || !ev || !ev.enemy) return;
     const e = ev.enemy;
     const type = ev.type || e.type || "enemy";
-    bump(cur.kills, e.variant || type);
+    bump(cur.kills, e.variant || e.role || type);
+    if (credited.delete(e)) return;
     pending.set(e, type);
     const run = cur;
     Promise.resolve().then(() => {
@@ -238,7 +250,7 @@ const SLStats = (() => {
     const on = (e, f) => n.events.on(e, f);
     on("weapon:trigger", (ev) => {
       if (!cur || !ev) return;
-      shot = { gun: ev.gun, ads: !!ev.ads, hit: !1, blocked: !1, id: ++shots };
+      shot = { gun: ev.gun, ads: !!ev.ads, id: ++shots };
       const g = gun(ev.gun);
       g.shots++;
       shot.ads && g.ads.shots++;
@@ -251,10 +263,11 @@ const SLStats = (() => {
       g.reloads++;
       ev.empty && g.emptyReloads++;
     });
-    on("enemy:shieldBlock", () => {
-      if (!cur || !shot || shot.blocked) return;
-      shot.blocked = !0;
-      gun(shot.gun).blocked++;
+    on("enemy:shieldBlock", (ev) => {
+      const from = (ev && ev.shot) || shot;
+      if (!cur || !from || blockedShots.has(from)) return;
+      blockedShots.add(from);
+      gun(from.gun).blocked++;
     });
     on("weapon:melee", () => cur && cur.melee.swings++);
     on("weapon:throw", (ev) => cur && ev && cur.grenades[ev.kind] != null && cur.grenades[ev.kind]++);
@@ -384,6 +397,8 @@ const SLStats = (() => {
     const s = summarize(runs);
     const wins = runs.filter((r) => r.result === "complete").length;
     const lost = runs.filter((r) => r.result === "died" || r.result === "failed").length;
+    const riflemen = Object.values(s.guns).some((g) => g.stk.rifleman);
+    const span = riflemen ? 3 : 2;
     const gunRows = Object.entries(s.guns)
       .sort((a, b) => b[1].kills - a[1].kills || b[1].shots - a[1].shots)
       .map(([id, g]) => {
@@ -391,14 +406,14 @@ const SLStats = (() => {
           const m = median(g.stk[t]);
           return m == null ? "—" : String(r1(m));
         };
-        return `<tr><th>${esc(gunName(id))}</th><td>${g.shots}</td><td>${pct(g.hits, g.shots)}</td><td>${g.weak}</td><td>${g.kills}</td><td>${g.held >= 30 ? r1((g.timedKills * 60) / g.held) : "—"}</td><td>${stk("gull")}</td><td>${stk("hound")}</td></tr>`;
+        return `<tr><th>${esc(gunName(id))}</th><td>${g.shots}</td><td>${pct(g.hits, g.shots)}</td><td>${g.weak}</td><td>${g.kills}</td><td>${g.held >= 30 ? r1((g.timedKills * 60) / g.held) : "—"}</td><td>${stk("gull")}</td><td>${stk("hound")}</td>${riflemen ? `<td>${stk("rifleman")}</td>` : ""}</tr>`;
       })
       .join("");
     const m = s.melee;
-    const meleeRow = m.swings ? `<tr><th>Melee</th><td>${m.swings}</td><td>${pct(m.hits, m.swings)}</td><td>—</td><td>${m.kills}</td><td>—</td><td colspan="2">${m.takedowns} takedowns</td></tr>` : "";
+    const meleeRow = m.swings ? `<tr><th>Melee</th><td>${m.swings}</td><td>${pct(m.hits, m.swings)}</td><td>—</td><td>${m.kills}</td><td>—</td><td colspan="${span}">${m.takedowns} takedowns</td></tr>` : "";
     const gr = s.grenades;
-    const fragRow = gr.frag ? `<tr><th>Frag</th><td>${gr.frag}</td><td>—</td><td>—</td><td>${gr.kills}</td><td>—</td><td colspan="2">${gr.hits} enemies hit</td></tr>` : "";
-    const smokeRow = gr.smoke ? `<tr><th>Smoke</th><td>${gr.smoke}</td><td>—</td><td>—</td><td>—</td><td>—</td><td colspan="2">thrown</td></tr>` : "";
+    const fragRow = gr.frag ? `<tr><th>Frag</th><td>${gr.frag}</td><td>—</td><td>—</td><td>${gr.kills}</td><td>—</td><td colspan="${span}">${gr.hits} enemies hit</td></tr>` : "";
+    const smokeRow = gr.smoke ? `<tr><th>Smoke</th><td>${gr.smoke}</td><td>—</td><td>—</td><td>—</td><td>—</td><td colspan="${span}">thrown</td></tr>` : "";
     const dmgTotal = Object.values(s.dmg).reduce((a, b) => a + b, 0);
     const dmgRows = Object.entries(s.dmg)
       .sort((a, b) => b[1] - a[1])
@@ -429,10 +444,10 @@ const SLStats = (() => {
       </dl>
       <h3>Weapons</h3>
       <div class="sl-stats-scroll"><table class="sl-stats-t">
-        <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Kills per minute with the gun in hand">Per min</th><th title="Median hits per Gull kill">Gull</th><th title="Median hits per Hound kill">Hound</th></tr></thead>
+        <thead><tr><th>Gun</th><th>Shots</th><th>Hit</th><th>Weak</th><th>Kills</th><th title="Kills per minute with the gun in hand">Per min</th><th title="Median hits per Gull kill">Gull</th><th title="Median hits per Hound kill">Hound</th>${riflemen ? `<th title="Median hits per Rifleman kill">Rifleman</th>` : ""}</tr></thead>
         <tbody>${gunRows}${meleeRow}${fragRow}${smokeRow}</tbody>
       </table></div>
-      <p class="sl-stats-note">Per min: kills per minute with the gun in hand. Gull and Hound: median hits to kill one.</p>
+      <p class="sl-stats-note">Per min: kills per minute with the gun in hand. Gull${riflemen ? ", Hound and Rifleman" : " and Hound"}: median hits to kill one.</p>
       <div class="sl-stats-cols">
         <div><h3>Damage taken</h3><ul class="sl-stats-bars">${dmgRows || "<li><span>none</span></li>"}</ul></div>
         <div><h3>What ended runs</h3><ul class="sl-stats-list">${deathRows || "<li><span>Nothing yet</span></li>"}</ul></div>

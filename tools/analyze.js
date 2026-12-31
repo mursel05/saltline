@@ -1,7 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const HP = { standard: { gull: 45, hound: 140 }, hard: { gull: 55, hound: 170 }, brutal: { gull: 60, hound: 200 } };
+const HP = { standard: { gull: 45, hound: 140, rifleman: 100, foreman: 320 }, hard: { gull: 55, hound: 170, rifleman: 121, foreman: 389 }, brutal: { gull: 60, hound: 200, rifleman: 143, foreman: 457 } };
 
 function loadRuns(file) {
   const raw = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -99,7 +99,7 @@ function report(runs, { diff = null } = {}) {
   out.push("\nWeapons (stk = median hits per kill, ttk = median seconds from first hit to kill)");
   out.push(
     table(
-      ["Gun", "Runs", "Shots", "Hit", "Weak hits", "Kills", "Gull stk", "Hound stk", "Gull ttk", "Hound ttk"],
+      ["Gun", "Runs", "Shots", "Hit", "Weak hits", "Kills", "Gull stk", "Hound stk", "Rifleman stk", "Foreman stk", "Gull ttk", "Hound ttk", "Rifleman ttk", "Foreman ttk"],
       Object.entries(guns)
         .sort((a, b) => b[1].kills - a[1].kills)
         .map(([id, g]) => [
@@ -111,8 +111,12 @@ function report(runs, { diff = null } = {}) {
           g.kills,
           r1(median(g.stk.gull || [])),
           r1(median(g.stk.hound || [])),
+          r1(median(g.stk.rifleman || [])),
+          r1(median(g.stk.foreman || [])),
           r1(median(g.ttk.gull || [])),
           r1(median(g.ttk.hound || [])),
+          r1(median(g.ttk.rifleman || [])),
+          r1(median(g.ttk.foreman || [])),
         ]),
     ),
   );
@@ -192,7 +196,7 @@ function report(runs, { diff = null } = {}) {
   }
   out.push("\nFlags");
   out.push(flags.length ? flags.map((f) => "  - " + f).join("\n") : "  None. Not enough data, or nothing stands out yet.");
-  out.push(`\nReference HP: ${Object.entries(HP).map(([d, h]) => `${d} gull ${h.gull} / hound ${h.hound}`).join(", ")}`);
+  out.push(`\nReference HP: ${Object.entries(HP).map(([d, h]) => `${d} gull ${h.gull} / hound ${h.hound} / rifleman ${h.rifleman} / foreman ${h.foreman}`).join(", ")}`);
   return out.join("\n");
 }
 

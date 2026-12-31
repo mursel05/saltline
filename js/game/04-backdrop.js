@@ -827,7 +827,8 @@ function ww(n, e) {
       h(r, v0(ue(xe - 0.95, j - 2.45, 0.34), ue(xe + 0.95, j - 2.45, 0.34), 0.42, 0.42, 0.05)));
     for (let de of [-0.8, 0.8]) h(r, v0(ue(xe + de, j - 2.4, 0.3), ue(xe + de * 1.1, j - 1.1, 0.34), 0.5, 0.12, 0.02));
   }
-  let E = n.mats.label("KITTIWAKE", { color: "white", font: "sans", distress: 0.3 });
+  let name = "GUILLEMOT";
+  let E = n.mats.label(name, { color: "white", font: "sans", distress: 0.3 });
   {
     let le = Math.min(12, 1.7 * Math.max(2, E.aspect || 6));
     (h(E.material, fu(7.6, 7.6 + le, 10.25, 10.25 + 1.7, -1, 0.014, 10, 1)),
@@ -1071,7 +1072,7 @@ function ww(n, e) {
     { min: [37.7, -5, -13], max: [44.3, 16, -9.3] },
     { min: [bt - 7.2, 13, k], max: [bt + 7.2, 24.4, U] },
   ];
-  return { root: J, radar: te, colliders: oe, tris: t.tris, name: "KITTIWAKE" };
+  return { root: J, radar: te, colliders: oe, tris: t.tris, name };
 }
 function Ew(n, e) {
   let t = new ho(),
@@ -1855,7 +1856,7 @@ function kw(n, { only: e = null, showcase: t = !1 } = {}) {
       g = n.mats.get("rope");
     (b.add(g, ia(Ua(Ft(3.2, 0.95, 0.05), Ft(4.6, 2.12, 2.3), 0.22, 7), 0.016, 5)),
       b.add(g, ia(Ua(Ft(-3.25, 0.82, 0.95), Ft(-4.6, 2.12, 2.3), 0.2, 7), 0.016, 5)),
-      a.root.add(b.build({ cast: !1, recv: !1 })));
+      a.root.add(Object.assign(b.build({ cast: !1, recv: !1 }), { name: "mooring" })));
   }
   (i("crane") && ((l = Dg(n, o)), s.add(l.root)),
     i("ship") && ((c = ww(n, o)), s.add(c.root)),
@@ -1917,7 +1918,7 @@ function kw(n, { only: e = null, showcase: t = !1 } = {}) {
       spreader: l ? l.spreader : null,
       boatBase: r,
       extractionPoint: new K(30, 0, 20),
-      shipName: "KITTIWAKE",
+      shipName: c ? c.name : null,
       craneId: "SALTLINE 04",
       stats: { tris: Math.round(m), drawCalls: x },
     }

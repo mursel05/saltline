@@ -922,6 +922,7 @@ var p_ = {
     glass: { fn: "glass", size: 0.5, tile: 1.5, bump: 1.5, p: [0.3] },
     glass_dirty: { fn: "glass", size: 0.5, tile: 1.5, bump: 1.5, p: [1], seed: 40 },
     water: { fn: "water", size: 0.25, tile: 4, bump: 30, rare: !0 },
+    soil: { fn: "soil", size: 0.5, tile: 4, bump: 9, rare: !0 },
   },
   lk = [0.42, 0.38, 0.5, 0],
   nh = [0.05, 0.62, 0.65, 0.7],
@@ -934,6 +935,8 @@ var p_ = {
   uk = [0.14, 0.1, 0.8, 0.2],
   lg = [0.07, 0.06, 3, 0],
   cg = [0, 0, 1, 0],
+  soilWet = [0.3, 0.9, 0.4, 0],
+  soilMacro = [0.4, 0.08, 0.11, 0.2],
   s0 = (n, e = {}) => ({ set: n, tint: 0, color: 16777215, rough: 1, metal: 1, wet: lk, macro: uk, nrm: 1, ...e }),
   Dl = (n) => s0("paint", { tint: 1, color: n, wet: nh, macro: [0.2, 0.16, 0.4, 0.45] }),
   ug = {
@@ -947,6 +950,10 @@ var p_ = {
       wet: [0.15, 0.55, 0.6, 0.3],
       macro: [0.14, 0.1, 0.5, 0.3],
     }),
+    island_grass: s0("soil", { color: 8227416, wet: soilWet, macro: soilMacro }),
+    island_earth: s0("soil", { color: 9210240, wet: soilWet, macro: soilMacro }),
+    island_sand: s0("soil", { color: 12889731, wet: soilWet, macro: soilMacro }),
+    island_rock: s0("soil", { color: 7302763, wet: soilWet, macro: soilMacro, nrm: 2.4 }),
     brick: s0("brick"),
     floor_epoxy: s0("epoxy", { wet: [0.04, 0.75, 0.4, 0], macro: [0.12, 0.2, 0.45, 0.25] }),
     paint_red: Dl(8200729),
@@ -1586,12 +1593,19 @@ function v_(n) {
     co,
     i,
     s = new K(),
+    routes = [],
+    floors = SLFloors.create(area),
+    levels = [],
+    base = 0,
+    ends = null,
     o = {
       boxes: e,
+      routeBlocks: routes,
       bounds: { min: new K(), max: new K() },
       setArea(shape) {
         area = shape;
-        e.length = 0;
+        floors = SLFloors.create(shape);
+        e.length = routes.length = 0;
         fitGrid();
       },
       get area() {
@@ -1613,11 +1627,13 @@ function v_(n) {
             bulletOnly: !!T.bulletOnly,
             playerOnly: !!T.playerOnly,
           };
-        return (e.push(R), (t = !0), R);
+        return ((T.routeOnly ? routes : e).push(R), (t = !0), R);
       },
       removeBox(M) {
-        let _ = e.indexOf(M);
-        _ >= 0 && (e.splice(_, 1), (t = !0));
+        for (let list of [e, routes]) {
+          let _ = list.indexOf(M);
+          _ >= 0 && (list.splice(_, 1), (t = !0));
+        }
       },
       build() {
         a();
@@ -1636,7 +1652,10 @@ function v_(n) {
           F = _.z;
         if (A < -1e-6) {
           let J = (Kn.groundY - U) / A;
-          if (J > 0 && J < w)
+          if (area.landHeight) {
+            let shore = shoreHit(M, _, J, w);
+            shore && ((w = shore.dist), (I = shore.water ? 2 : 1));
+          } else if (J > 0 && J < w)
             if (area.groundAt(L + C * J, k + F * J)) ((w = J), (I = 1));
             else {
               let te = (area.seaY - U) / A;
@@ -1794,66 +1813,108 @@ function v_(n) {
       },
       nav: {
         cell: $s,
-        isWalkable(M, _) {
+        isWalkable(M, _, y = 0) {
           r();
+          stand(floors.at(M, _, y));
           let T = l(M, _);
           return T >= 0 && !i[T];
         },
         findPath(M, _) {
           r();
+          if (floors.stairAt(M).stair || floors.stairAt(_).stair || levelOf(M) !== levelOf(_)) return SLFloors.route(floors, routeTools, M, _);
+          stand(levelOf(M));
           let T = u(M.x, M.z),
             w = u(_.x, _.z);
           if (T < 0 || w < 0) return null;
-          if (T === w) return [new K(_.x, 0, _.z)];
-          let S = E(T, w);
-          if (!S) return null;
-          let R = [],
-            z = 0;
-          for (; z < S.length - 1;) {
-            let I = z + 1;
-            for (let L = S.length - 1; L > z + 1; L--)
-              if (f(S[z], S[L])) {
-                I = L;
-                break;
-              }
-            (R.push(c(S[I])), (z = I));
-          }
-          return (l(_.x, _.z) === w && R.length && R[R.length - 1].set(_.x, 0, _.z), R);
+          if (T === w) return [new K(_.x, base, _.z)];
+          let R = corners(T, w);
+          return R && (l(_.x, _.z) === w && R.length && R[R.length - 1].set(_.x, base, _.z), R);
         },
         randomPoint(M, _) {
           r();
+          stand(levelOf(M));
           for (let w = 0; w < 24; w++) {
             let S = Math.random() * 6.2832,
               R = Math.sqrt(Math.random()) * _,
               z = M.x + Math.cos(S) * R,
               I = M.z + Math.sin(S) * R,
               L = l(z, I);
-            if (L >= 0 && !i[L]) return new K(z, 0, I);
+            if (L >= 0 && !i[L]) return new K(z, base, I);
           }
           let T = u(M.x, M.z);
-          return T >= 0 ? c(T) : new K(M.x, 0, M.z);
+          return T >= 0 ? c(T) : new K(M.x, base, M.z);
         },
-        nearest(M, _) {
+        nearest(M, _, y = 0) {
           r();
+          stand(floors.at(M, _, y));
           let T = u(M, _);
           return T >= 0 ? c(T) : null;
         },
         clearLine(M, _) {
           r();
+          if (levelOf(M) !== levelOf(_)) return !1;
+          stand(levelOf(M));
           let T = l(M.x, M.z),
             w = l(_.x, _.z);
           return T >= 0 && w >= 0 && f(T, w);
         },
-        _grid: () => (r(), { blocked: i, w: f0, h: co, minX: Ll, minZ: ru, cell: $s }),
+        floor: (pos) => levelOf(pos),
+        base: (pos) => floors.heightOf(levelOf(pos)),
+        stairAt: (pos) => floors.stairAt(pos),
+        get stairs() {
+          return floors.stairs;
+        },
+        _grid: (level = 0) => (r(), { blocked: levels[level], w: f0, h: co, minX: Ll, minZ: ru, cell: $s }),
       },
     };
+  function shoreHit(from, direction, level, max) {
+    if (level >= max) return null;
+    let near = Math.max(0, level);
+    if (area.groundAt(from.x + direction.x * near, from.z + direction.z * near))
+      return level > 0 ? { dist: level, water: !1 } : null;
+    let sea = (area.seaY - from.y) / direction.y,
+      far = Math.min(sea, max);
+    if (far < near) return null;
+    let land = landDistance(from, direction, near, far);
+    return land !== null ? { dist: land, water: !1 } : sea < max ? { dist: sea, water: !0 } : null;
+  }
+  function landDistance(from, direction, near, far) {
+    let over = (d) => from.y + direction.y * d - area.landHeight(from.x + direction.x * d, from.z + direction.z * d),
+      step = Math.max(0.25, (far - near) / 400);
+    for (let low = near, high = near; ; low = high, high = Math.min(far, high + step)) {
+      if (over(high) <= 0) {
+        for (let i = 0; i < 12; i++) {
+          let middle = (low + high) / 2;
+          over(middle) > 0 ? (low = middle) : (high = middle);
+        }
+        return high;
+      }
+      if (high >= far) return null;
+    }
+  }
   function r() {
     t && a();
   }
   function a() {
-    ((i = new Uint8Array(f0 * co)), (t = !1));
-    for (let M of e) {
-      if (M.noNav || M.bulletOnly || M.max.y < hg + 0.05 || M.min.y > 1.5) continue;
+    t = !1;
+    ends = null;
+    levels = [];
+    for (let level = floors.floors.length; level >= 0; level--) {
+      stand(level);
+      fill(level ? (x, z, margin) => floors.surrounds(level, x, z, margin) : o.groundSurrounds);
+    }
+    area.walkFrom && blockUnreachable(u(...area.walkFrom));
+  }
+  function stand(level) {
+    base = floors.heightOf(level);
+    i = levels[level] ||= new Uint8Array(f0 * co);
+  }
+  function levelOf(pos) {
+    return floors.at(pos.x, pos.z, pos.y);
+  }
+  function fill(surrounds) {
+    for (let M of [...e, ...routes]) {
+      if (M.noNav || M.bulletOnly || M.max.y < base + hg + 0.05 || M.min.y > base + 1.5) continue;
       let _ = Math.max(0, Math.floor((M.min.x - t1 - Ll) / $s)),
         T = Math.min(f0 - 1, Math.floor((M.max.x + t1 - Ll) / $s)),
         w = Math.max(0, Math.floor((M.min.z - t1 - ru) / $s)),
@@ -1862,8 +1923,67 @@ function v_(n) {
     }
     for (let M = 0; M < co; M++)
       for (let _ = 0; _ < f0; _++)
-        (!o.groundSurrounds(Ll + (_ + 0.5) * $s, ru + (M + 0.5) * $s, t1) || _ === 0 || M === 0 || _ === f0 - 1 || M === co - 1) &&
+        (!surrounds(Ll + (_ + 0.5) * $s, ru + (M + 0.5) * $s, t1) || _ === 0 || M === 0 || _ === f0 - 1 || M === co - 1) &&
           (i[M * f0 + _] = 1);
+  }
+  function corners(from, to) {
+    const cells = E(from, to);
+    if (!cells) return null;
+    const turns = [];
+    for (let at = 0; at < cells.length - 1;) {
+      let next = cells.length - 1;
+      while (next > at + 1 && !f(cells[at], cells[next])) next--;
+      turns.push(c(cells[next]));
+      at = next;
+    }
+    return turns;
+  }
+  function reachFrom(cell) {
+    const steps = new Float32Array(i.length).fill(1 / 0);
+    const open = [cell];
+    steps[cell] = 0;
+    for (let k = 0; k < open.length; k++) {
+      const at = open[k];
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const next = at + dz * f0 + dx;
+          const far = steps[at] + (dx && dz ? 1.4142 : 1);
+          if (i[next] || far >= steps[next] || (dx && dz && (i[at + dx] || i[at + dz * f0]))) continue;
+          steps[next] = far;
+          open.push(next);
+        }
+    }
+    return steps;
+  }
+  function stairEnds() {
+    return (ends ||= floors.ends.map(({ stair, s, floor }) => {
+      const { x, z } = stair.at(s, new K());
+      stand(floor);
+      const cell = u(x, z);
+      return { cell, steps: reachFrom(cell) };
+    }));
+  }
+  const routeTools = {
+    cellOf: (level, pos) => (stand(level), u(pos.x, pos.z)),
+    cellAt: (pos) => l(pos.x, pos.z),
+    endCell: (end) => stairEnds()[end].cell,
+    distance: (end, cell) => stairEnds()[end].steps[cell] * $s,
+    corners: (level, from, to) => (stand(level), from === to ? [c(to)] : corners(from, to)),
+  };
+  function blockUnreachable(start) {
+    if (start < 0) return;
+    const reached = new Uint8Array(i.length);
+    const open = [start];
+    reached[start] = 1;
+    while (open.length) {
+      const at = open.pop();
+      for (const next of [at - 1, at + 1, at - f0, at + f0])
+        if (!i[next] && !reached[next]) {
+          reached[next] = 1;
+          open.push(next);
+        }
+    }
+    for (let at = 0; at < i.length; at++) if (!reached[at]) i[at] = 1;
   }
   function l(M, _) {
     let T = Math.floor((M - Ll) / $s),
@@ -1871,7 +1991,7 @@ function v_(n) {
     return T < 0 || w < 0 || T >= f0 || w >= co ? -1 : w * f0 + T;
   }
   function c(M) {
-    return new K(Ll + ((M % f0) + 0.5) * $s, 0, ru + (Math.floor(M / f0) + 0.5) * $s);
+    return new K(Ll + ((M % f0) + 0.5) * $s, base, ru + (Math.floor(M / f0) + 0.5) * $s);
   }
   function u(M, _) {
     let T = Math.floor((M - Ll) / $s),
@@ -1930,7 +2050,6 @@ function v_(n) {
     f0 = Math.round((maxX - minX) / $s);
     co = Math.round((maxZ - minZ) / $s);
     const cells = f0 * co;
-    i = new Uint8Array(cells);
     h = new Float32Array(cells);
     p = new Int32Array(cells);
     d = new Uint32Array(cells);
@@ -1980,7 +2099,7 @@ function v_(n) {
       let I = g();
       if (I === _) break;
       if (m[I] === x) continue;
-      if (((m[I] = x), ++R > 9e3)) return null;
+      if (((m[I] = x), ++R > (area.pathLimit || 9e3))) return null;
       let L = I % f0,
         U = Math.floor(I / f0);
       for (let k = -1; k <= 1; k++)

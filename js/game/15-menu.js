@@ -70,7 +70,6 @@ function hT(n, e) {
         </div>
         <div class="m-pick">
           <label id="l-tm">Mode</label><div class="seg" role="group" aria-labelledby="l-tm">${uT.map((W) => `<button data-m="${W[0]}" aria-pressed="false">${W[1]}</button>`).join("")}</div>
-          <label id="l-td">Difficulty</label><div class="seg" role="group" aria-labelledby="l-td">${ab.map((W) => `<button data-d="${W[0]}" aria-pressed="false">${W[1]}</button>`).join("")}</div>
           <div class="m-pick-note" data-f="modenote"></div>
         </div>
         <p class="m-note">Every surface, machine and sound is generated in your browser. Nothing is downloaded.</p>
@@ -510,6 +509,14 @@ var xi = {
     breather: 9,
     count: (n) => Math.min(5 + 2 * n, 30),
     houndShare: (n) => Math.min(0.45, 0.2 + 0.03 * n),
+    robotShare: (n) => (n < 3 ? 0 : Math.min(0.4, 0.25 + 0.025 * (n - 3))),
+    roles: (n, led) => ({ mechanic: 5, foreman: n < 6 || led ? 0 : 1 }),
+    strayAfter: 30,
+    heronReach: 60,
+    lureEvery: 15,
+    lureGulls: 2,
+    lastFew: 2,
+    markAfter: 20,
     stagger: (n) => Math.max(0.35, 0.9 - 0.04 * n),
     hp: (n) => Math.min(2.5, 1 + 0.07 * (n - 1)),
     dmg: (n) => Math.min(2, 1 + 0.05 * (n - 1)),
@@ -518,29 +525,35 @@ var xi = {
     resupply: 90,
     reserveCap: 240,
     heal: 35,
-    killScore: { gull: 100, hound: 250, mastiff: 2000, albatross: 2500 },
+    killScore: { gull: 100, hound: 250, stevedore: 200, foreman: 500, mastiff: 2000, albatross: 2500, heron: 3000 },
     bossEvery: 5,
-    bossKinds: ["mastiff", "albatross"],
+    bossKinds: { yard: ["mastiff", "albatross"], ship: ["mastiff", "albatross"], island: ["heron", "albatross"] },
     bossPos: {
       yard: { mastiff: [13, 7], albatross: [-3, 5] },
       ship: { mastiff: [27, 2.6], albatross: [0, 0] },
+      island: { heron: [38, 12], albatross: [-18, 2] },
     },
     bossHp: (n) => 1300 + 110 * n,
     bossEscort: 0.5,
     waveBonus: 500,
-    bestKey: { yard: "saltline.holdout.best", ship: "saltline.holdout.best.ship" },
+    bestKey: { yard: "saltline.holdout.best", ship: "saltline.holdout.best.ship", island: "saltline.holdout.best.island" },
   },
   dT = ["NORTH", "NORTH-EAST", "EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST"],
   Vu = {
     intro:
       "Breacher, this is Control. The Harbormaster holds the berth. Cut its three uplinks \u2014 yard, shed, quay.",
     contact: "It has seen you. Gulls fly, Hounds walk. Put them down.",
+    robots: {
+      rifleman: "That is a Rifleman, a dock robot with a gun. It fires from cover, so find your own.",
+      mechanic: "A Mechanic. It puts fallen robots back up. Drop it first.",
+      foreman: "A Foreman. Its front is armoured. Get behind it and hit the battery.",
+    },
     cut: [
       "One relay dark. It felt that \u2014 machines inbound.",
       "Two dark. It is throwing everything it has left at you.",
     ],
     all: "All three dark. The boat is holding at the quay ladder, south end. Run.",
     low: "You are hit hard. Get behind steel and breathe.",
-    done: "Breacher is aboard. Saltline is dark. Good work.",
+    done: "Breacher is aboard. Good work.",
   };
 

@@ -183,12 +183,22 @@ module.exports = {
 
     await page.evaluate(() => {
       __G.enemies.clear();
+      window.__random = Math.random;
+      Math.random = () => 0;
       SLPickups.drop("ammo", __G.player.pos, 0);
     });
     await frames(page, 4);
-    const refilled = await page.evaluate(() => SLThrow.counts);
-    assert.equal(refilled.frag, 1, `ammo pickup did not give a frag back (${JSON.stringify(refilled)})`);
-    notes.push("an ammo pickup gives back one frag (frag first, then smoke)");
+    const refilled = await page.evaluate(() => {
+      const box = SLThrow.counts;
+      Math.random = () => 0.99;
+      const next = [SLThrow.refill(), SLThrow.refill(), SLThrow.refill()];
+      Math.random = window.__random;
+      return { box, next, full: SLThrow.counts };
+    });
+    assert.deepEqual(refilled.box, { frag: 1, smoke: 1 }, "an ammo pickup should give one grenade back");
+    assert.deepEqual(refilled.next, ["smoke", "frag", null], "a refill should pick at random among the kinds that are not full");
+    assert.deepEqual(refilled.full, { frag: 2, smoke: 2 });
+    notes.push("an ammo pickup gives back one grenade: frag or smoke at random, never one that is full");
 
     const run = await page.evaluate(() => SLStats.current);
     assert.ok(run.grenades.frag >= 2 && run.grenades.smoke === 1, `throws not logged ${JSON.stringify(run.grenades)}`);
@@ -203,7 +213,7 @@ module.exports = {
       { width: 915, height: 412 },
       { width: 780, height: 360 },
     ]) {
-      const t = await openGame(browser, { params: { unlockall: "1" }, viewport: vp, touch: !0 });
+      const t = await openGame(browser, { params: { unlockall: "1" }, viewport: vp, touch: !0, storage: { "saltline.touch": { custom: { landscape: { smoke: { o: 0.8 } } } } } });
       await t.page.evaluate(() => {
         SLCampaign.state.op = "first-light";
         __G.game.start({ skipIntro: true, mode: "mission" });
@@ -253,6 +263,17 @@ module.exports = {
       const tossed = await t.page.evaluate(() => ({ n: SLThrow.thrown.smoke, label: document.querySelector(".t-smoke").dataset.n }));
       assert.equal(tossed.n, 1, "tapping SMOKE did not throw a smoke grenade");
       assert.equal(tossed.label, "1", "SMOKE button count did not update");
+      const spent = await t.page.evaluate(() => {
+        const alpha = (id) => +getComputedStyle(document.querySelector(`.t-${id}`)).opacity;
+        const both = () => ({ frag: alpha("frag"), smoke: alpha("smoke") });
+        const full = both();
+        for (const id of ["frag", "smoke"]) document.querySelector(`.t-${id}`).classList.add("empty");
+        const empty = both();
+        for (const id of ["frag", "smoke"]) document.querySelector(`.t-${id}`).classList.remove("empty");
+        return { full, empty };
+      });
+      assert.ok(Math.abs(spent.full.smoke - 0.8) < 0.01, `the layout's opacity is not used: ${JSON.stringify(spent)}`);
+      for (const id of ["frag", "smoke"]) assert.ok(spent.empty[id] < spent.full[id] / 2, `an empty ${id} button does not look empty: ${JSON.stringify(spent)}`);
       notes.push(`touch ${vp.width}x${vp.height}: FRAG and SMOKE on screen, clear of other buttons and the HUD, tap throws`);
       assert.deepEqual(t.errors, []);
       await t.page.close();

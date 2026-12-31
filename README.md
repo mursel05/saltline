@@ -6,20 +6,22 @@ A first-person shooter that runs in your browser. No download and no account.
 
 ![The container yard at dawn](docs/screenshots/yard.jpg)
 
-Saltline Terminal's security AI has locked down the port and turned its machines on the night crew. You are sent in alone to cut its signal, get the survivors out and reach the boat.
+Saltline Terminal's security AI has locked down the port and turned its machines on the night crew. You are sent in alone to cut its signal and get the survivors out. When it escapes to a cargo ship, you go after it. And when that ship is gone, an island is still sending.
 
 ## What's in it
 
-- **Campaign:** 13 operations in four acts and a finale. You cut relays, rescue people, defuse charges, escort cargo and fight two bosses.
-- **Two places to fight in:** a container yard, and a cargo ship at sea with cabins, stairs and a bridge you can walk through.
-- **Holdout:** endless waves on the yard or the ship, with a boss every fifth wave and a best score for each.
-- **10 guns:** seven primaries and three sidearms, including two rifles with magnifying scopes. You unlock them by clearing operations.
+- **Campaign:** 18 operations in five acts, from the port to the ship and on to the island. You cut relays, rescue people, defuse charges, escort cargo and fight three bosses.
+- **Three places to fight in:** a container yard, a cargo ship at sea with cabins, stairs and a bridge you can walk through, and an island with a village, an assembly hall and a headland above the sea.
+- **Machines that fight differently:** drones, four-legged Hounds, and on the island robots with guns that take cover, flank and repair each other.
+- **Holdout:** endless waves in the yard, on the ship or on the island, with a boss every fifth wave and a best score for each.
+- **13 guns:** ten primaries and three sidearms, among them two rifles with magnifying scopes, a harpoon gun, a grenade launcher and an arc gun that stuns. You unlock them by clearing operations.
 - **Stealth, if you want it:** most operations start with the machines unaware of you. Crouch, use a suppressed gun and strike from behind to keep it that way.
 - **Three difficulty levels:** Standard, Hard and Brutal.
 
 | | |
 |---|---|
-| ![Between the containers on the cargo ship](docs/screenshots/ship.jpg) | ![The Mastiff, a boss, on the ship](docs/screenshots/boss.jpg) |
+| ![Between the containers on the cargo ship](docs/screenshots/ship.jpg) | ![The Mastiff, a boss, in the container yard](docs/screenshots/boss.jpg) |
+| ![Fulmar Island from the sea](docs/screenshots/island.jpg) | ![The Heron, a boss, in the works yard of the island](docs/screenshots/heron.jpg) |
 
 ## Controls
 

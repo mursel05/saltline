@@ -126,6 +126,19 @@ module.exports = {
       document.dispatchEvent(new Event("fullscreenchange"));
     });
     await page.tap('[data-sl="campaign"]');
+    for (const [width, height] of [[891, 411], [780, 360], [1024, 600]]) {
+      await page.setViewportSize({ width, height });
+      const text = await page.evaluate(() => {
+        const box = (s) => document.querySelector(s).getBoundingClientRect();
+        const panel = box(".sl-op-detail");
+        const grid = box(".sl-d-grid");
+        const map = box(".sl-map");
+        return { used: grid.width / panel.width, below: grid.top >= map.bottom, spill: document.querySelector(".sl-op-detail").scrollWidth - document.querySelector(".sl-op-detail").clientWidth };
+      });
+      assert.ok(text.used > 0.85 && text.below && text.spill <= 0, `the briefing is squeezed at ${width}x${height}: ${JSON.stringify(text)}`);
+    }
+    await page.setViewportSize({ width: W, height: H });
+    notes.push("objectives and threats use the full panel width on phones");
     assert.equal(await page.evaluate(() => window.__fs), 1, "a menu tap forced fullscreen back on after the player left it");
     await page.evaluate(() => {
       document.getElementById("app").requestFullscreen = () => {
@@ -145,7 +158,7 @@ module.exports = {
     const fire = await center(page, ".touch.on .t-fire");
     const style = await page.evaluate(() => getComputedStyle(document.querySelector(".touch.on .t-fire")).opacity);
     assert.ok(Math.abs(fire.x - 300) <= 5 && Math.abs(fire.y - 150) <= 5, `fire after reload at ${fire.x},${fire.y}`);
-    assert.ok(fire.w > 86 * 1.25, `fire size ${fire.w}`);
+    assert.ok(Math.abs(fire.w - 60 * 1.3) < 1, `fire size ${fire.w}`);
     assert.equal(style, "0.6");
     notes.push(`layout persists after reload (fire ${Math.round(fire.w)} px, opacity ${style})`);
 
@@ -222,6 +235,33 @@ module.exports = {
     assert.ok(Math.abs(presets.claw.fire[0] - 0.86) < 0.01 && presets.claw.ads[0] < 0.5 && presets.claw.stick === false, JSON.stringify(presets.claw));
     assert.ok(presets.def[0] > 0.5);
     notes.push("presets: left-handed mirrors + moves stick, claw, default");
+
+    for (const [width, height] of [[891, 411], [667, 375], [1024, 768]]) {
+      await page.setViewportSize({ width, height });
+      for (const preset of ["default", "left", "claw"]) {
+        const pads = await page.evaluate(async (preset) => {
+          SLMobile.setPreset(preset);
+          await new Promise((r) => setTimeout(r, 300));
+          const use = document.querySelector(".touch.on .t-interact");
+          const shown = use.classList.contains("on");
+          use.classList.add("on");
+          const all = [...document.querySelectorAll(".touch.on .t-btn:not(.t-pause)")].map((b) => {
+            const r = b.getBoundingClientRect();
+            return { id: b.dataset.a, x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+          });
+          use.classList.toggle("on", shown);
+          return all;
+        }, preset);
+        const where = `${preset} at ${width}x${height}`;
+        assert.equal(pads.length, 12);
+        assert.deepEqual([...new Set(pads.flatMap((p) => [Math.round(p.w), Math.round(p.h)]))], [60], `button sizes differ, ${where}: ${JSON.stringify(pads)}`);
+        for (const [i, a] of pads.entries())
+          for (const b of pads.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 60, `${a.id} and ${b.id} overlap, ${where}`);
+      }
+    }
+    await page.evaluate(() => SLMobile.setPreset("default"));
+    await page.setViewportSize({ width: W, height: H });
+    notes.push("all touch buttons are the same size and none overlap");
 
     await page.setViewportSize({ width: 390, height: 780 });
     await page.waitForFunction(() => __G.game.state === "paused" && !document.querySelector(".sl-rotate").hidden, null, { timeout: 30000 });

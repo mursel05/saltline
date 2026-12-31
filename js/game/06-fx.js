@@ -434,6 +434,17 @@ var hh = 1,
   $g = new K(),
   Zg = new K(),
   Zw = new K();
+function plateShape() {
+  const shape = new R0(1, 0.05, 1, 2, 1, 1);
+  const at = shape.attributes.position;
+  for (let i = 0; i < at.count; i++) {
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+    at.setXYZ(i, x * (z > 0 ? 1 : 0.8), y + (x === 0 ? 0.17 : x * z > 0 ? 0.05 : 0), z * (x > 0 ? 0.85 : 1));
+  }
+  const flat = shape.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
+}
 function XP() {
   let n = new R0(1, 1, 1, 2, 1, 2),
     e = n.attributes.position,
@@ -458,18 +469,19 @@ function XP() {
   }
   return ((n = n.toNonIndexed()), n.computeVertexNormals(), n);
 }
+var PLATE_VIEW = 0.18;
 var jg = class {
-    constructor(e, t = 256) {
-      ((this.G = e), (this.cap = t), (this.next = 0), (this.live = 0));
-      let i = new L0({ color: 16777215, roughness: 0.82, metalness: 0.05 });
+    constructor(e, t = 256, plates = null) {
+      ((this.G = e), (this.cap = t), (this.next = 0), (this.live = 0), (this.plates = !!plates));
+      let i = plates || new L0({ color: 16777215, roughness: 0.82, metalness: 0.05 });
       i.name = "fx_debris";
-      let s = (this.mesh = new Wo(XP(), i, t));
+      let s = (this.mesh = new Wo(plates ? plateShape() : XP(), i, t));
       (s.instanceMatrix.setUsage(Ao),
         (s.instanceColor = new Xs(new Float32Array(t * 3).fill(1), 3)),
         (s.frustumCulled = !1),
         (s.castShadow = !1),
         (s.receiveShadow = !0),
-        (s.name = "fx_debris"));
+        (s.name = plates ? "fx_plates" : "fx_debris"));
       let o = () => new Float32Array(t);
       ((this.px = o()),
         (this.py = o()),
@@ -547,16 +559,22 @@ var jg = class {
             (this.py[r] += this.vy[r] * e),
             (this.pz[r] += this.vz[r] * e),
             (this.ang[r] += this.spin[r] * e));
-          let u = this.floor[r] + Math.min(this.sx[r], this.sy[r], this.sz[r]) * 0.5;
+          let u = this.floor[r] + Math.min(this.sx[r], this.sy[r], this.sz[r]) * (this.plates ? 0.03 : 0.5);
           this.py[r] < u &&
             this.vy[r] < 0 &&
             ((this.py[r] = u),
+            this.plates && ((this.ax[r] *= 0.12), (this.az[r] *= 0.12), (this.ay[r] = 1)),
             this.vy[r] > -1.2
               ? ((t[r] = 2), (this.vx[r] = this.vy[r] = this.vz[r] = 0))
               : ((this.vy[r] = -this.vy[r] * 0.32), (this.vx[r] *= 0.55), (this.vz[r] *= 0.55), (this.spin[r] *= 0.5)));
         }
         let c = l < 0.5 ? l / 0.5 : 1;
-        (Zw.set(this.ax[r], this.ay[r], this.az[r]),
+        if (this.plates) {
+          const eye = this.G.camera.position;
+          const away = Math.hypot(eye.x - this.px[r], eye.y - this.py[r], eye.z - this.pz[r]);
+          c *= Math.min(1, (away * PLATE_VIEW) / Math.max(this.sx[r], this.sz[r]));
+        }
+        (Zw.set(this.ax[r], this.ay[r], this.az[r]).normalize(),
           Zo.setFromAxisAngle(Zw, this.ang[r]),
           $g.set(this.px[r], this.py[r], this.pz[r]),
           Zg.set(this.sx[r] * c, this.sy[r] * c, this.sz[r] * c),
@@ -801,6 +819,20 @@ var ZP = { bullet_metal: 0.25, bullet_concrete: 0.34, bullet_wood: 0.24, scorch:
         (this.count = 0),
         (this.mesh.visible = !1));
     }
+    erase({ min, max }, margin = 0.05) {
+      const corners = this.pos.array;
+      for (let u = 0; u < this.count; u++) {
+        const at = u * 12;
+        const inside = [min.x, min.y, min.z].every((low, axis) => {
+          const middle = (corners[at + axis] + corners[at + 6 + axis]) / 2;
+          return middle >= low - margin && middle <= max.getComponent(axis) + margin;
+        });
+        if (!inside) continue;
+        this.baseA[u] = 0;
+        for (let corner = 0; corner < 4; corner++) this.col.array[u * 16 + corner * 4 + 3] = 0;
+        this.col.needsUpdate = !0;
+      }
+    }
     add(e, t, i, s, o = 1, r = 1) {
       let a = this.uvs[i] || this.uvs.bullet_concrete,
         l = a[(Math.random() * a.length) | 0],
@@ -942,10 +974,12 @@ async function f1(n) {
     c = new u1(t6 - 160, !1),
     u = new Yg(48),
     f = new jg(n, 256),
+    plates = new jg(n, 48, f.mesh.material),
+    pieces = f,
     h = new Kg(n, 60),
     p = new Jg(n, 160),
     d = new At();
-  ((d.name = "fx"), d.add(p.mesh, f.mesh, h.mesh, r.mesh, a.mesh), e.add(d));
+  ((d.name = "fx"), d.add(p.mesh, f.mesh, plates.mesh, h.mesh, r.mesh, a.mesh), e.add(d));
   let m = 0,
     x = -1,
     v = -1,
@@ -1070,7 +1104,7 @@ async function f1(n) {
       go(O, X, st);
       let he = lt(ue, de),
         V = lt(0.8, 1.15);
-      f.add(
+      pieces.add(
         j.x + st.x * 0.02,
         j.y + st.y * 0.02,
         j.z + st.z * 0.02,
@@ -1193,6 +1227,7 @@ async function f1(n) {
       $ = q[2],
       se = O.size || 0.06,
       fe = O.speed || 5;
+    pieces = O.plates ? plates : f;
     (Ut.copy(O.normal || Ri).normalize(),
       R(
         j,
@@ -1212,6 +1247,7 @@ async function f1(n) {
         O.spread || 1,
         E(j),
       ));
+    pieces = f;
   }
   function k(j, O = 1) {
     let q = g(j, Ri),
@@ -1288,7 +1324,7 @@ async function f1(n) {
     me >= 0 && (c.fin[me] = 0.35);
   }
   let C = { p: new K() };
-  function A(j, O, q, ue, de) {
+  function A(j, O, q, ue, de, share = 1) {
     (Ut.copy(O || Ri),
       Ut.lengthSq() < 1e-6 && Ut.copy(Ri),
       Ut.normalize(),
@@ -1297,7 +1333,7 @@ async function f1(n) {
         .addScaledVector(Ut, -2 * jt.dot(Ut))
         .normalize());
     let $ = C.p.copy(j);
-    if ((de && (q = "enemy"), q !== "enemy" && q !== "water" && Ut.y > 0.7 && n.ground && n.ground.isPuddle))
+    if (((de || share < 1) && (q = "enemy"), q !== "enemy" && q !== "water" && Ut.y > 0.7 && n.ground && n.ground.isPuddle))
       try {
         n.ground.isPuddle($.x, $.z) && $.y < 0.08 && (q = "water");
       } catch {}
@@ -1428,15 +1464,16 @@ async function f1(n) {
         break;
       }
       case "enemy": {
+        let full = share >= 1;
         (st.copy(Qg).addScaledVector(Ut, 0.8).normalize(),
           jt.copy(st),
-          T($, jt, Math.round(13 * me), 5, 20, 0.9, 0.12, 0.45, 42, 29, 14, 0),
-          T($, jt, 2, 6, 12, 1, 0.6, 1.1, 32, 18, 7, hh),
-          w($.x, $.y, $.z, 0.06, 0.3, 0.55, 18, 12, 6, mo),
-          w($.x, $.y, $.z, 0.04, 0.3, 0.45, 8, 5, 2.4, Gl + ((Et() * 2) | 0)),
-          m - x > 0.09 && ((x = m), b($, 16756832, 8, 4.5, 0.05)));
+          T($, jt, Math.round(13 * me * share), 5, 20, 0.9, 0.12, 0.45, 42, 29, 14, 0),
+          full && T($, jt, 2, 6, 12, 1, 0.6, 1.1, 32, 18, 7, hh),
+          full && w($.x, $.y, $.z, 0.06, 0.3, 0.55, 18, 12, 6, mo),
+          full && w($.x, $.y, $.z, 0.04, 0.3, 0.45, 8, 5, 2.4, Gl + ((Et() * 2) | 0)),
+          full && m - x > 0.09 && ((x = m), b($, 16756832, 8, 4.5, 0.05)));
         let D = g($, Ut);
-        for (let B = 0; B < 2; B++)
+        for (let B = 0; full && B < 2; B++)
           M(
             $.x,
             $.y,
@@ -1457,7 +1494,7 @@ async function f1(n) {
             0.9,
             -1,
           );
-        if (!fe) {
+        if (full && !fe) {
           let B = Et() < 0.35;
           R($, Ut, 3, 2, 6, 0.012, 0.035, 0.004, 0.008, 0.012, 0.03, 0.6, B ? 0.2 : 0.62, B ? 0.05 : 0.64, 0.8, E($));
         }
@@ -1636,7 +1673,7 @@ async function f1(n) {
     h.add(j, O);
   }
   let Z = { pos: new K(), size: 1 };
-  function Q(j, O = 1) {
+  function Q(j, O = 1, { silent = !1 } = {}) {
     let q = Math.max(0.4, Math.min(O, 4)),
       ue = j.x,
       de = j.y,
@@ -1799,7 +1836,7 @@ async function f1(n) {
       R(jo, Ri, Math.round(13 + 6 * q), 4, 13 * se, 0.04, 0.13, 0.025, 0.08, 0.04, 0.13, 0.07, 0.066, 0.062, 1.1, fe),
       Z.pos.copy(j),
       (Z.size = O),
-      n.events.emit("explosion", Z));
+      silent || n.events.emit("explosion", Z));
   }
   let W = [];
   for (let j = 0; j < 24; j++) {
@@ -2060,7 +2097,7 @@ async function f1(n) {
     }
   }
   n.events.on("impact", (j) => {
-    !j || !j.point || A(j.point, j.normal, j.surface, j.dir, j.enemy);
+    !j || !j.point || A(j.point, j.normal, j.surface, j.dir, j.enemy, j.sparks);
   });
   let ee = (j, O) => {
     try {
@@ -2118,10 +2155,11 @@ async function f1(n) {
       u.update(j, a, qg, mo),
       a.end(),
       f.update(j),
+      plates.update(j),
       h.update(j));
   }
   function xe() {
-    (l.clear(), c.clear(), u.clear(), f.clear(), h.clear(), p.clear());
+    (l.clear(), c.clear(), u.clear(), f.clear(), plates.clear(), h.clear(), p.clear());
     for (let j of W) j.active && j.stop();
     (r.begin(), r.end(), a.begin(), a.end());
   }
@@ -2142,6 +2180,7 @@ async function f1(n) {
     decal(j, O, q = "bullet_concrete", ue) {
       (Ut.copy(O || Ri), p.add(j, Ut, q, ue));
     },
+    eraseDecals: (box) => p.erase(box),
     wind: t,
     root: d,
     stats() {

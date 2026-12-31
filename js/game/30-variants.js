@@ -39,6 +39,8 @@ const SLVariants = (() => {
   let mats = null;
   const decorated = new WeakSet();
   const counters = {};
+  const reached = new Set();
+  const ZONE_NEAR = 6;
   let rulesKey = "";
   const mines = [];
   const shots = { sniper: 0, sniperHits: 0, blocked: 0, broken: 0, mines: 0, minesBlown: 0 };
@@ -85,6 +87,11 @@ const SLVariants = (() => {
     for (const e of [...(list.gulls || []), ...(list.hounds || [])]) wrap(e);
     n.events.on("enemy:spawn", (ev) => ev && ev.enemy && decorate(ev.enemy));
     n.events.on("explosion", (ev) => ev && ev.pos && chain(ev.pos));
+    n.events.on("enemy:stun", ({ enemy }) => {
+      if (enemy.variant !== "sniper" || !enemy.vs) return;
+      Object.assign(enemy.vs, { st: "idle", cool: 1.5, flash: 0 });
+      laser(enemy, 0);
+    });
   }
 
   function glareTexture() {
@@ -120,6 +127,25 @@ const SLVariants = (() => {
     return (op && op.mods && op.mods.variants) || {};
   }
 
+  const mods = () => (n.game.run.mode === "holdout" ? {} : SLOperations.current?.mods || {});
+
+  function awake(kind) {
+    const name = mods().variantZone?.[kind];
+    if (!name || reached.has(kind)) return true;
+    const zone = n.level.zones.find((z) => z.name === name);
+    const { x, z } = n.player.pos;
+    const [dx, dz] = [Math.max(zone.min[0] - x, x - zone.max[0], 0), Math.max(zone.min[1] - z, z - zone.max[1], 0)];
+    if (Math.hypot(dx, dz) > ZONE_NEAR) return false;
+    reached.add(kind);
+    return true;
+  }
+
+  function free(kind) {
+    if (!awake(kind)) return false;
+    const most = mods().variantMax?.[kind];
+    return !most || n.enemies.list.filter((e) => e.alive && e.variant === kind).length < most;
+  }
+
   function assign(type, opts = {}) {
     if (!n || opts.variant !== undefined || opts.passive) return opts;
     const table = rules();
@@ -138,7 +164,9 @@ const SLVariants = (() => {
     for (const [k, every] of Object.entries(table)) {
       if (!SPEC[k] || SPEC[k].base !== type) continue;
       counters[k] = (counters[k] || 0) + 1;
-      !pick && counters[k] >= every && ((counters[k] = 0), (pick = k));
+      if (pick || counters[k] < every) continue;
+      counters[k] = 0;
+      free(k) && (pick = k);
     }
     return pick ? { ...opts, variant: pick } : opts;
   }
@@ -446,7 +474,7 @@ const SLVariants = (() => {
     return d < SPEC.shield.front ? "block" : d > SPEC.shield.back ? "back" : null;
   }
 
-  function blocked(e, point, dir, dmg = 0) {
+  function blocked(e, point, dir, dmg = 0, shot) {
     shots.blocked++;
     const s = e.vs;
     if (s && dmg > 0) {
@@ -464,8 +492,9 @@ const SLVariants = (() => {
       dir,
       from: "player",
       shield: !0,
+      sparks: shot && shot.def && shot.def.hitSparks,
     });
-    n.events.emit("enemy:shieldBlock", { enemy: e, point });
+    n.events.emit("enemy:shieldBlock", { enemy: e, point, shot });
     n.enemies && n.enemies.debug && n.enemies.debug.ctx && n.enemies.debug.ctx.provoke && n.enemies.debug.ctx.provoke(e);
   }
 
@@ -506,6 +535,7 @@ const SLVariants = (() => {
   function reset() {
     clear();
     rulesKey = "";
+    reached.clear();
     for (const k of Object.keys(counters)) delete counters[k];
     for (const k of Object.keys(shots)) shots[k] = 0;
   }
@@ -528,6 +558,7 @@ const SLVariants = (() => {
     clear,
     update,
     assign,
+    awake,
     rules,
     label,
     shieldHit,

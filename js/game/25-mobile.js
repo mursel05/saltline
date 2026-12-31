@@ -17,7 +17,7 @@ const SLMobile = (() => {
     fire: [0.86, 0.56],
     ads: [0.12, 0.32],
     leanL: [0.22, 0.32],
-    leanR: [0.31, 0.32],
+    leanR: [0.32, 0.32],
     jump: [0.9, 0.8],
     reload: [0.75, 0.83],
     swap: [0.64, 0.9],
@@ -173,7 +173,7 @@ const SLMobile = (() => {
       const l = layout[b.dataset.a];
       if (!l) continue;
       const st2 = b.style;
-      st2.left = st2.top = st2.right = st2.bottom = st2.transform = st2.opacity = "";
+      st2.left = st2.top = st2.right = st2.bottom = st2.transform = "";
       if (l.pos) {
         st2.left = (l.pos[0] * 100).toFixed(3) + "%";
         st2.top = (l.pos[1] * 100).toFixed(3) + "%";
@@ -181,12 +181,15 @@ const SLMobile = (() => {
         st2.bottom = "auto";
         st2.transform = `translate(-50%,-50%) scale(${l.s})`;
       } else if (l.s !== 1) st2.transform = `scale(${l.s})`;
-      if (l.o != null) st2.opacity = String(l.o);
+      l.o != null ? st2.setProperty("--o", l.o) : st2.removeProperty("--o");
     }
   }
 
+  const markPreset = () => (document.documentElement.dataset.touchPreset = st.preset);
+
   function applyAll() {
     applyQueued = false;
+    markPreset();
     const root = document.querySelector("#ui > .touch:not(.sl-tedit-touch)") || document.querySelector(".touch:not(.sl-tedit-touch)");
     const layout = layoutFor(orient());
     if (root) paint(root, layout);
@@ -565,6 +568,7 @@ const SLMobile = (() => {
 
   function init(ctx) {
     n = ctx;
+    markPreset();
     if (n.input) ((n.input.stickRight = st.preset === "left"), (n.input.touchModes = { ...st.modes }), pushStick(layoutFor(orient())));
     n.events.on("input:touchui", () => applyAll());
     n.events.on("game:state", () => {

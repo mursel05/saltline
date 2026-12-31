@@ -13,6 +13,15 @@ var SLMissions = (() => {
   let waiting = null;
   let colliders = [];
 
+  const ARM_SECONDS = 1.8;
+  const LIGHT_SECONDS = 1.5;
+  const OTHER_FLOOR = 4;
+  const SHELTER = { speed: 3.4, there: 0.25, blocked: 1.3 };
+  const AHEAD = { times: 2, cos: 0.75, near: 12, far: 45, top: 2 };
+  const BLAST = { every: 3, near: 10, far: 17, spread: 0.6, size: 1.2, barrel: 4.6, tries: 12, apart: 8 };
+  const LINGER = 0.65;
+  const ESCAPE_TEXTS = { goal: "Light the fuses in the control room", hold: "Light the fuses", lit: "Fuses lit", bar: "Ship going down" };
+
   const V3 = (x = 0, y = 0, z = 0) => new n.THREE.Vector3(x, y, z);
   const ground = (x, z, y = 2.4) => {
     try {
@@ -118,6 +127,22 @@ var SLMissions = (() => {
   }
 
   const makers = {
+    walk(spec) {
+      const fighting = SLStevedores.roster(spec.fight).length > 0;
+      let wait = 0;
+      return {
+        spec,
+        text: () => "Look around",
+        update(dt) {
+          if (!fighting) return;
+          if (n.enemies.list.some((e) => e.alive && e.type === "stevedore")) return void (wait = 3);
+          (wait -= dt) <= 0 && ((wait = 3), SLStevedores.muster(spec.fight));
+        },
+        markers: () => [],
+        dispose() {},
+      };
+    },
+
     relays(spec) {
       return {
         spec,
@@ -208,20 +233,31 @@ var SLMissions = (() => {
         lastCrumb: null,
         walk: 0,
         speed: 0,
+        climb: 0,
         hurtT: 0,
         safeT: 0,
         bar: null,
         waitSaid: !1,
       };
+      const walker = SLWalker.create(n, st.pos);
       const boat = api.boatPos();
+      const { shelter } = spec;
+      const refuge = shelter && V3(shelter.pos[0], ground(...shelter.pos), shelter.pos[1]);
+      const inside = shelter && V3(shelter.inside[0], 0, shelter.inside[1]);
+      const seeking = () => !!shelter && !st.released && (st.state === "follow" || st.state === "entering");
+      const exposed = () => st.state === "follow" || st.state === "entering";
       return {
         spec,
         text: () =>
           st.state === "bound"
             ? `Free ${name}`
-            : st.state === "follow"
-              ? `Escort ${name} to the ${exit().name}`
-              : `${name} is aboard`,
+            : seeking()
+              ? shelter.text
+              : st.state === "sheltered"
+                ? `${name} is safe inside`
+                : st.state === "follow"
+                  ? `Escort ${name} to the ${exit().name}`
+                  : `${name} is aboard`,
         start() {
           api.radio(spec.radio || `${name} is held at the ${spec.where || "shed"}. Cut them loose and get them to the ${exit().name} alive.`, 4.4);
         },
@@ -232,16 +268,24 @@ var SLMissions = (() => {
         },
         update(dt) {
           animate(dt);
-          if (st.state !== "follow") return;
-          follow(dt);
+          if (!exposed()) return;
+          if (seeking() && dist2(st.pos, refuge) < shelter.radius) st.state = "entering";
+          st.state === "entering" ? enter(dt) : follow(dt);
+          if (!exposed()) return;
           threats(dt);
           recover(dt);
           call(dt);
           st.bar && st.bar.set(`${name.toUpperCase()}`, st.hp / 100);
-          if (dist2(st.pos, boat) < 4.6) board();
+          if (st.state === "follow" && dist2(st.pos, boat) < 4.6) board();
         },
         markers() {
           if (st.state === "bound") return [{ id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" }];
+          if (seeking())
+            return [
+              { id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" },
+              { id: "shelter", short: "SH", label: "Shelter", pos: refuge, kind: "task" },
+            ];
+          if (st.state === "sheltered") return [{ id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" }];
           if (st.state === "follow")
             return [
               { id: "hostage", short: "H", label: name, pos: st.pos, kind: "hostage" },
@@ -250,9 +294,12 @@ var SLMissions = (() => {
           return [];
         },
         isDone: () => st.state !== "bound",
-        escorting: () => st.state === "follow",
+        escorting: () => exposed() || st.state === "sheltered",
+        seeking,
+        health: () => st.hp,
+        release,
         onExplosion(e) {
-          if (st.state !== "follow") return;
+          if (!exposed()) return;
           const d = st.pos.distanceTo(e.pos);
           const r = (e.size || 1) * 3.2;
           d < r && hurt(55 * (1 - d / r));
@@ -268,10 +315,43 @@ var SLMissions = (() => {
         st.trail = [player().pos.clone()];
         st.bar = makeBar("hostage");
         SLCues.bark(name, "freed", st.pos);
-        api.message(`${name} freed — they will follow you. Keep them out of the line of fire.`, 3.4);
+        api.message(shelter ? `${name} freed — ${shelter.text}` : `${name} freed — they will follow you. Keep them out of the line of fire.`, 3.4);
         api.radio(spec.freed || `${name}: "Thank god. Get me out of here."`, 3.2);
         api.objectiveDone("hostage-free", 1, 2);
         api.wave(0);
+      }
+      function enter(dt) {
+        if (dist2(st.pos, inside) < SHELTER.there) {
+          st.state = "sheltered";
+          st.speed = 0;
+          st.bar && st.bar.set(`${name.toUpperCase()} — SAFE`, st.hp / 100);
+          say("sheltered");
+          return;
+        }
+        const point = walker.aim(inside, dt);
+        st.speed = !point || blockedToward(point) ? 0 : st.speed + (SHELTER.speed - st.speed) * Math.min(1, dt * 6);
+        stepTo(point, dt);
+      }
+      function blockedToward(point) {
+        const length = dist2(point, st.pos) || 1;
+        const x = st.pos.x + ((point.x - st.pos.x) / length) * SHELTER.blocked;
+        const z = st.pos.z + ((point.z - st.pos.z) / length) * SHELTER.blocked;
+        const { list } = n.enemies;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          if (e.alive && !e.passive && e.type !== "gull" && Math.abs(e.pos.y - st.pos.y) < 1.5 && Math.hypot(e.pos.x - x, e.pos.z - z) < SHELTER.blocked) return !0;
+        }
+        return !1;
+      }
+      function release() {
+        if (st.state === "bound" || st.state === "aboard" || st.released) return;
+        const p = player().pos;
+        if (st.state !== "follow") st.trail = [p.clone()];
+        st.lastCrumb = p.clone();
+        st.state = "follow";
+        st.released = !0;
+        st.waitSaid = !1;
+        say("released");
       }
       function board() {
         st.state = "aboard";
@@ -281,7 +361,7 @@ var SLMissions = (() => {
         api.radio(`${name} is aboard. Good work.`, 3);
       }
       function hurt(v) {
-        if (st.state !== "follow" || failed) return;
+        if (!exposed() || failed) return;
         st.hp -= v;
         st.safeT = 0;
         st.hp > 0 && say(st.hp < 40 ? "low" : "hit");
@@ -319,7 +399,7 @@ var SLMissions = (() => {
         const eye = V3(st.pos.x, st.pos.y + 1.4, st.pos.z);
         let dmg = 0;
         for (const e of n.enemies.list) {
-          if (!e.alive || e.passive || e.isBoss) continue;
+          if (!e.alive || e.passive || e.isBoss || e.stunned || e.unarmed) continue;
           if (e.mode !== "engage" && (SLStealth.quiet || e.mode !== "investigate")) continue;
           const d = e.pos.distanceTo(st.pos);
           if (d > 24) continue;
@@ -327,15 +407,24 @@ var SLMissions = (() => {
           try {
             los = n.physics.lineOfSight(V3(e.pos.x, e.pos.y + 1, e.pos.z), eye);
           } catch {}
-          los && (dmg += (e.type === "hound" ? 2.4 : 1.6) * (d < 8 ? 1.5 : 1));
+          los && (dmg += (SLKinds[e.type]?.ground ? 2.4 : 1.6) * (d < 8 ? 1.5 : 1) * (e.numbers?.escortMul || 1));
         }
         dmg && hurt(dmg * (api.hostageDamageMul ? api.hostageDamageMul() : 1));
+      }
+      function isOnTop(at) {
+        const { nav } = n.physics;
+        return !nav.stairAt(at).stair && at.y - ground(at.x, at.z, nav.base(at) + 0.8) > 1.1;
+      }
+      function apart(at, flat) {
+        const { nav } = n.physics;
+        if (walker.riding || nav.stairAt(at).stair) return Math.hypot(flat, at.y - st.pos.y);
+        return nav.floor(at) === nav.floor(st.pos) ? flat : Math.max(flat, OTHER_FLOOR);
       }
       function follow(dt) {
         const p = player();
         if (!p) return;
         if (dist2(p.pos, st.lastCrumb) > 0.7) {
-          if (p.pos.y - ground(p.pos.x, p.pos.z, 0.8) > 1.1) {
+          if (isOnTop(p.pos)) {
             st.climbSaid || ((st.climbSaid = !0), api.message(`${name} can't climb — stay on the ground`, 3));
           } else {
             st.climbSaid = !1;
@@ -345,7 +434,7 @@ var SLMissions = (() => {
           }
         }
         const dp = dist2(st.pos, p.pos);
-        if (dp > 22) {
+        if (dp > 22 && dist2(walker.start, p.pos) > 22) {
           st.speed = 0;
           if (!st.waitSaid) {
             st.waitSaid = !0;
@@ -356,18 +445,17 @@ var SLMissions = (() => {
         }
         st.waitSaid = !1;
         while (st.trail.length > 1 && dist2(st.trail[0], st.pos) < 0.5) st.trail.shift();
-        let target = st.trail[0];
-        const want = dp > 2.4 ? Math.min(5.2, 2 + dp * 0.45) : 0;
+        if (walker.lost || (st.trail[0] !== st.crumb && !walker.clear(st.trail[0]))) st.trail.splice(0, st.trail.length - 1);
+        const point = walker.aim((st.crumb = st.trail[0]), dt);
+        const gap = apart(p.pos, dp);
+        const want = point && gap > 2.4 ? Math.min(5.2, 2 + gap * 0.45) : 0;
         st.speed += (want - st.speed) * Math.min(1, dt * 6);
-        if (!target || st.speed < 0.05) return;
-        const dx = target.x - st.pos.x;
-        const dz = target.z - st.pos.z;
-        const L = Math.hypot(dx, dz) || 1;
-        const step = Math.min(L, st.speed * dt);
-        st.pos.x += (dx / L) * step;
-        st.pos.z += (dz / L) * step;
-        st.pos.y += (ground(st.pos.x, st.pos.z, st.pos.y + 1.2) - st.pos.y) * Math.min(1, dt * 10);
-        const yaw = Math.atan2(dx, dz);
+        stepTo(point, dt);
+      }
+      function stepTo(point, dt) {
+        if (!point || st.speed < 0.05) return walker.rest(dt);
+        const yaw = walker.yawTo(point);
+        walker.step(point, st.speed, dt);
         let dy = yaw - model.rotation.y;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         model.rotation.y += dy * Math.min(1, dt * 8);
@@ -381,13 +469,15 @@ var SLMissions = (() => {
           model.position.y = y0 - 0.45;
           return;
         }
-        if (st.state !== "follow") return;
+        if (st.state === "aboard") return;
         st.walk += dt * st.speed * 2.2;
         const s = Math.min(1, st.speed / 3);
+        st.climb += ((walker.steep ? 1 : 0) - st.climb) * Math.min(1, dt * 6);
         u.legs.forEach((l, i) => {
           const ph = Math.sin(st.walk + i * Math.PI);
-          l.rotation.x = ph * 0.6 * s;
-          l.userData.knee.rotation.x = Math.max(0, -ph) * 0.9 * s;
+          const lift = Math.max(0, -ph) * s;
+          l.rotation.x = ph * 0.6 * s - lift * 0.45 * st.climb;
+          l.userData.knee.rotation.x = lift * (0.9 + 0.5 * st.climb);
         });
         u.arms.forEach((a, i) => a.rotation.set(-Math.sin(st.walk + i * Math.PI) * 0.5 * s, 0, 0));
         u.torso.rotation.x = 0.12 + s * 0.15 + (st.hurtT > 0 ? 0.3 : 0);
@@ -413,32 +503,50 @@ var SLMissions = (() => {
       let waveI = 0;
       let bar = null;
       let started = !1;
+      const awaitText = () => {
+        if (spec.afterEscort && pendingEscort()) return spec.afterEscort;
+        return !started && spec.awaitShelter && someoneSeeking() ? spec.awaitShelter : null;
+      };
+      const awaitingEscort = () => !!awaitText();
       return {
         spec,
-        text: () => (started ? `${spec.holdText || "Hold the uplink"} — ${Math.ceil(secs - t)}s` : spec.reachText || "Reach the uplink terminal"),
+        text: () =>
+          awaitingEscort()
+            ? awaitText()
+            : started
+              ? `${spec.holdText || "Hold the uplink"} — ${Math.ceil(secs - t)}s`
+              : spec.reachText || "Reach the uplink terminal",
         start() {
           api.radio(spec.radio || "Get to the uplink and hold the zone while the kill code uploads.", 4);
         },
         update(dt) {
+          (spec.afterEscort || spec.awaitShelter) && !started && api.setObjective(this.text());
+          if (awaitingEscort()) return;
           const p = player();
           const inside = p && p.alive && dist2(p.pos, center) < radius && Math.abs(p.pos.y - y) < 3;
           if (inside && !started) {
             started = !0;
+            spec.loud && n.events.emit("mission:loud", {});
             bar = makeBar("uplink");
             api.message(spec.startMsg || "Upload started — stay inside the ring", 2.5);
           }
           if (!started) return;
           inside ? (t += dt) : (t = Math.max(0, t - dt * 0.35));
           zone.material.opacity = inside ? 0.85 : 0.35 + 0.25 * Math.sin(n.time.t * 6);
+          if (t >= secs && (spec.releases || spec.calm)) {
+            if (spec.releases) for (const other of background()) other.release && other.release();
+            spec.calm && api.calm(spec.calm);
+            return;
+          }
           bar && bar.set(inside ? spec.barText || "UPLOADING" : spec.pausedText || "UPLINK PAUSED — RETURN TO ZONE", t / secs);
           waveT -= dt;
           if (waveT <= 0) {
             waveT = spec.waveEvery || 14;
-            api.wave(waveI++);
+            api.wave(waveI++, spec.waveSides);
           }
           api.setObjective(this.text());
         },
-        markers: () => [{ id: "uplink", short: spec.short || "UP", label: spec.label || "Uplink", pos: center, kind: "task" }],
+        markers: () => (awaitingEscort() ? [] : [{ id: "uplink", short: spec.short || "UP", label: spec.label || "Uplink", pos: center, kind: "task" }]),
         isDone: () => t >= secs,
         dispose() {
           bar && bar.remove();
@@ -448,6 +556,7 @@ var SLMissions = (() => {
     },
 
     charges(spec) {
+      if (spec.arm) return armedCharges(spec);
       const gens = spec.targets.map(([x, z, r], i) => {
         const obj = prop("generator", x, z, r || 0, { solid: !0 });
         const light = new n.THREE.Mesh(new n.THREE.SphereGeometry(0.07, 8, 6), emissive(0xff2a1a, 9));
@@ -514,23 +623,188 @@ var SLMissions = (() => {
       }
     },
 
+    escape: escapeTask,
+
     boss(spec) {
       let boss = null;
+      let beaten = !1;
       return {
         spec,
-        text: () => (boss && boss.alive ? `Destroy the ${boss.title}` : "Machine signature incoming"),
+        text: () => (boss && boss.beaten && boss.alive ? `The ${boss.title} is out of control` : boss && boss.alive ? `Destroy the ${boss.title}` : "Machine signature incoming"),
         start() {
           boss = SLBosses.spawn(spec.kind, spec.pos, spec);
           api.radio(spec.radio || (boss ? boss.intro : "Something big is coming."), 4.5);
           boss && api.warn(`${boss.title} — ${boss.subtitle}`, 3.4);
         },
-        update() {},
-        markers: () => (boss && boss.alive ? [{ id: "boss", short: "!!", label: boss.title, pos: boss.pos, kind: "boss" }] : []),
+        update() {
+          if (beaten || !boss || !boss.beaten) return;
+          beaten = !0;
+          api.setObjective(this.text());
+        },
+        markers: () => (boss && boss.alive && !boss.beaten ? [{ id: "boss", short: "!!", label: boss.title, pos: boss.pos, kind: "boss" }] : []),
         isDone: () => !!boss && !boss.alive,
         dispose() {},
       };
     },
   };
+
+  function armedCharges(spec) {
+    const place = `in the ${spec.unit || "hull"}`;
+    const sites = spec.targets.map(([x, z, rot = 0], i) => {
+      const y = ground(x, z);
+      const mark = beacon(0xffa040);
+      const model = SLMissionTypes.chargeModel().group;
+      mark.position.set(x, y, z);
+      model.position.copy(mark.position);
+      model.rotation.y = rot;
+      model.visible = !1;
+      root.add(mark, model);
+      return { i, mark, model, floor: y, pos: V3(x, y + 0.5, z), planted: !1 };
+    });
+    const open = () => sites.filter((s) => !s.planted);
+    function plant(site) {
+      site.planted = site.model.visible = !0;
+      site.mark.visible = !1;
+      const done = sites.length - open().length;
+      api.objectiveDone("charge", done, sites.length);
+      done < sites.length && api.wave(done - 1);
+    }
+    return {
+      spec,
+      text: () => `Plant the charges ${place} (${sites.length - open().length}/${sites.length})`,
+      start() {
+        api.radio(spec.radio || `Plant every charge ${place}. They stay cold until you light them.`, 4);
+      },
+      targets: () => open().map((s) => ({ key: "charge" + s.i, pos: s.pos, floor: s.floor, range: 2, hold: ARM_SECONDS, label: "Plant charge", done: () => plant(s) })),
+      update() {},
+      markers: () => open().map((s) => ({ id: "charge" + s.i, short: "C4", label: "Charge", pos: s.pos, kind: "task" })),
+      isDone: () => !open().length,
+      dispose() {},
+    };
+  }
+
+  const clearOfBarrels = (at) => !n.explosives.items.some((b) => b.alive && b.pos.distanceTo(at) < BLAST.barrel);
+
+  function blastSpot() {
+    const { pos } = player();
+    const goal = api.boatPos();
+    const away = Math.atan2(pos.z - goal.z, pos.x - goal.x);
+    for (let i = 0; i < BLAST.tries; i++) {
+      const angle = away + (Math.random() * 2 - 1) * BLAST.spread;
+      const reach = BLAST.near + Math.random() * (BLAST.far - BLAST.near);
+      const at = V3(pos.x + Math.cos(angle) * reach, 0, pos.z + Math.sin(angle) * reach);
+      if (!n.physics.area.groundAt(at.x, at.z)) continue;
+      at.y = ground(at.x, at.z, 30) + 0.3;
+      if (clearOfBarrels(at)) return at;
+    }
+    return null;
+  }
+
+  function inView(at) {
+    const { pos, eye, yaw } = player();
+    const [dx, dz] = [at.x - pos.x, at.z - pos.z];
+    const away = Math.hypot(dx, dz);
+    const ahead = -Math.sin(yaw) * dx - Math.cos(yaw) * dz;
+    return away > AHEAD.near && away < AHEAD.far && ahead > AHEAD.cos * away && n.physics.lineOfSight(eye.clone(), V3(at.x, at.y + AHEAD.top, at.z));
+  }
+
+  function fixedBlast(list, seen) {
+    const { pos } = player();
+    const open = list.map(([x, z]) => V3(x, ground(x, z, 30) + 0.3, z)).filter((at) => dist2(at, pos) > BLAST.apart && clearOfBarrels(at));
+    const ahead = seen < AHEAD.times ? open.filter(inView) : [];
+    const from = ahead.length ? ahead : open;
+    return from.length ? from[Math.floor(Math.random() * from.length)] : null;
+  }
+
+  function escapeTask(spec) {
+    const [x, z] = spec.pos;
+    const at = V3(x, spec.y ?? ground(x, z), z);
+    const isConsole = spec.prop === "console";
+    const detonator = isConsole ? SLMissionTypes.consoleModel() : SLMissionTypes.detonatorModel();
+    const mark = beacon(0xff3a22);
+    for (const o of [detonator, mark]) {
+      o.position.copy(at);
+      o.visible = !1;
+      root.add(o);
+    }
+    if (isConsole) {
+      detonator.visible = !0;
+      solidify(detonator);
+    }
+    const { seconds, blasts, lines = [] } = spec;
+    const texts = { ...ESCAPE_TEXTS, ...spec.texts };
+    const spoken = new Set();
+    let left = null;
+    let bar = null;
+    let blastT = 1;
+    let seen = 0;
+    const count = () => `${Math.max(0, Math.ceil(left))}s`;
+    function light() {
+      left = seconds;
+      mark.visible = !1;
+      bar = makeBar("escape");
+      n.level.power?.(!1);
+      if (isConsole) detonator.getObjectByName("screens").visible = !1;
+      n.input.touch || api.warn(`${texts.lit} — ${seconds} seconds`, 3);
+      SLCues.hush();
+      if (!spec.litRadio) return;
+      api.clearRadio();
+      api.radio(spec.litRadio, lines.length ? 2.4 : 4);
+    }
+    function speak(time, when) {
+      lines.forEach((line, i) => {
+        if (spoken.has(i) || !(time >= line[when])) return;
+        spoken.add(i);
+        const secs = SLCues.harbormaster(i, line.text, when === "at" ? at : null);
+        api.clearRadio();
+        api.radio(line.text, secs * LINGER, "Harbormaster");
+      });
+    }
+    function explode() {
+      if (blasts === !1) return;
+      const spot = blasts ? fixedBlast(blasts.at, seen) : blastSpot();
+      if (spot && blasts && inView(spot)) seen++;
+      spot && n.fx.explosion(spot, BLAST.size);
+    }
+    return {
+      spec,
+      text: () => (left === null ? texts.goal : `Get to the ${exit().name} — ${count()}`),
+      start() {
+        detonator.visible = mark.visible = !0;
+        api.radio(spec.radio || "Light the fuses, then run.", 4);
+      },
+      targets: () => (left === null ? [{ key: "detonator", pos: at, range: 1.9, hold: spec.hold || LIGHT_SECONDS, label: texts.hold, holding: (held) => speak(held, "at"), done: light }] : []),
+      update(dt) {
+        if (left === null) return;
+        left -= dt;
+        speak(seconds - left, "after");
+        if (spec.lean) SLShip.lean = spec.lean * Math.min(1, 1 - left / seconds);
+        blastT -= dt;
+        if (blastT <= 0) {
+          blastT = BLAST.every * (0.85 + Math.random() * 0.3);
+          explode();
+        }
+        bar && bar.set(`${texts.bar} — ${count()}`, left / seconds);
+        api.setObjective(this.text());
+        left <= 0 && api.fail(spec.failText || "You ran out of time");
+      },
+      markers: () =>
+        left === null
+          ? [{ id: "detonator", short: isConsole ? "CH" : "DT", label: isConsole ? "Control house" : "Detonator", pos: at, kind: "task" }]
+          : [{ id: "escape", short: "EX", label: exit().label, pos: api.boatPos(), kind: "extract" }],
+      isDone() {
+        const { pos, alive } = player();
+        const goal = api.boatPos();
+        return left > 0 && alive && dist2(pos, goal) < n.level.extraction.radius && Math.abs(pos.y - goal.y) < 3.5;
+      },
+      dispose() {
+        if (spec.lean) SLShip.lean = 0;
+        SLCues.hush();
+        bar && bar.remove();
+        bar = null;
+      },
+    };
+  }
 
   function setCarry(c) {
     carry = c;
@@ -650,6 +924,7 @@ var SLMissions = (() => {
       const esc = pendingEscort();
       if (esc) {
         waiting = esc;
+        for (const other of background()) other.release && other.spec.shelter && other.release();
         api.setRelaysActive(!1);
         api.setObjective(esc.text());
         api.refreshMarkers();
@@ -696,6 +971,7 @@ var SLMissions = (() => {
       if (hold.key !== best.key) hold = { key: best.key, t: 0 };
       if (n.input.down("interact")) {
         hold.t += dt / best.hold;
+        best.holding && best.holding(hold.t * best.hold);
         if (hold.t >= 1) {
           hold = { key: null, t: 0 };
           best.done();
@@ -730,7 +1006,13 @@ var SLMissions = (() => {
   }
 
   function pendingEscort() {
-    return tasks.find((t, i) => i < index && t.escorting && t.escorting()) || null;
+    for (let i = 0; i < index && i < tasks.length; i++) if (tasks[i].escorting && tasks[i].escorting()) return tasks[i];
+    return null;
+  }
+
+  function someoneSeeking() {
+    for (let i = 0; i < index && i < tasks.length; i++) if (tasks[i].seeking && tasks[i].seeking()) return !0;
+    return !1;
   }
 
   return {
@@ -757,6 +1039,10 @@ var SLMissions = (() => {
     },
     get escortPending() {
       return !!pendingEscort();
+    },
+    get escortHealth() {
+      const escort = pendingEscort();
+      return escort ? escort.health() : null;
     },
     get finished() {
       return finished;

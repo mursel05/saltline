@@ -16,6 +16,57 @@ async function serveOverHttps(context) {
 }
 
 const checks = {
+  async "quitting after a death clears the red edges"(page) {
+    const r = await page.evaluate(() => {
+      const G = __G;
+      const post = () => ({ damage: G.render.post.damage, lowHealth: G.render.post.lowHealth });
+      T.start("first-light");
+      G.player.invulnerable = false;
+      G.player.damage(1e4, null, "test");
+      T.sim(40);
+      const dead = post();
+      document.querySelector('.m-screen[data-s="dead"] [data-act="totitle"]').click();
+      T.sim(5);
+      return { dead, state: G.game.state, title: post() };
+    });
+    assert.ok(r.dead.lowHealth > 0.5, `no red edges while dead: ${JSON.stringify(r)}`);
+    assert.equal(r.state, "title");
+    assert.deepEqual(r.title, { damage: 0, lowHealth: 0 }, "the home page keeps the red edges");
+    return "the home page is clear after a death";
+  },
+
+  async "the Mastiff leaves the start alone"(page) {
+    const r = await page.evaluate(() => {
+      const G = __G;
+      const run = (act) => {
+        T.start("saltline-zero");
+        for (const e of G.enemies.list.filter((e) => !e.isBoss)) e._deactivate();
+        const boss = SLBosses.list[0];
+        const from = boss.pos.clone();
+        const step = (n) => {
+          for (let i = 0; i < n; i++) (boss._update(0.05), SLBosses.update(0.05));
+        };
+        step(20 * 20);
+        const waiting = { state: boss.state, moved: boss.pos.distanceTo(from), health: G.player.health, away: G.player.pos.distanceTo(from) };
+        act(boss);
+        step(2);
+        return { waiting, after: boss.state };
+      };
+      return {
+        near: run(() => T.tp(-12, 7)),
+        shot: run((boss) => boss.damage(10, boss.pos.clone(), new G.THREE.Vector3(1, 0, 0), "body")),
+      };
+    });
+    for (const [how, { waiting, after }] of Object.entries(r)) {
+      assert.ok(waiting.away > 40, "test setup: the start is close to the Mastiff");
+      assert.equal(waiting.state, "guard");
+      assert.ok(waiting.moved < 0.5, `it walked ${waiting.moved} m`);
+      assert.equal(waiting.health, 100, "it hit a player at the start");
+      assert.equal(after, "walk", `${how}: it did not wake up`);
+    }
+    return "the Mastiff guards the road until you come close or shoot it";
+  },
+
   async "hostage health comes back"(page) {
     const r = await page.evaluate(() => {
       T.start("dockworker");
@@ -179,9 +230,9 @@ const checks = {
           const r = b.getBoundingClientRect();
           return r.height < 32 || r.top < 0 || r.left < 0 || r.right > innerWidth || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         });
-        return { areas: areas.length, hidden: [...guns.map((b) => b.dataset.gun), ...unreachable.map((b) => b.dataset.area)] };
+        return { areas: areas.map((b) => b.dataset.area), hidden: [...guns.map((b) => b.dataset.gun), ...unreachable.map((b) => b.dataset.area)] };
       });
-      assert.equal(hidden.areas, 2, "no Yard / Ship choice on the Holdout screen");
+      assert.deepEqual(hidden.areas, ["yard", "ship", "island"], "the Holdout screen does not offer all three areas");
       assert.deepEqual(hidden.hidden, [], `hidden or too small at ${size.width}x${size.height}: ${hidden.hidden}`);
     }
     await page.setViewportSize({ width: 412, height: 915 });
@@ -243,7 +294,7 @@ const checks = {
     const r = {};
     await page.evaluate(() => {
       localStorage.setItem("saltline.settings.v1", JSON.stringify({ quality: "medium" }));
-      history.replaceState(null, "", location.href.replace("q=low", "q="));
+      history.replaceState(null, "", location.href.replace("q=low", "q=&dynres=0"));
     });
     await reloadGame(page);
     r.boot = await page.evaluate(() => ({ name: __G.quality.name, tex: __G.quality.tex, mb: __G.mats.stats().textureMB, flag: localStorage.getItem("saltline.boot"), restart: !document.querySelector('[data-row="qrestart"]').hidden }));

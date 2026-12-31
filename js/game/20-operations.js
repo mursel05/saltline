@@ -66,40 +66,12 @@ var SLOperations = (() => {
       radio: { intro: "Control. We have a survivor \u2014 Mara Kessel, crane ops, held at the shed annex. Get her to the boat alive." },
     },
     {
-      id: "last-light",
-      name: "Last Light",
-      chapter: "Act II \u00B7 The Kennels",
-      clock: "20:15",
-      premise: "Mara says every Hound pack follows an alpha \u2014 a heavier unit that relays the Harbormaster\u2019s orders. Kill the three alphas and the packs go deaf. Their positions ping every few seconds.",
-      card: "Hunt \u2014 three alphas, armored, on the move",
-      tasks: [
-        {
-          type: "hunt",
-          targets: [[16, -17], [-21, -22], [-8, 17]],
-          name: "Alpha",
-          hpMul: 2.6,
-          ping: 9,
-          roam: 8,
-          escorts: ["hound"],
-          radio: "Three alphas: north lane, shed annex, south yard. Their pings refresh every nine seconds. Armored \u2014 aim for the head.",
-        },
-      ],
-      atmos: { rain: 0.3, exposure: 0.55, saturation: 0.74, sun: 0.3 },
-      mods: { patrol: { gull: 0, hound: -1 }, waveAdd: { gull: -1, hound: 1 }, gullShare: 0.35, variants: { mines: 2 } },
-      par: [330, 480],
-      debrief: "The packs went deaf",
-      radio: {
-        intro: "Control. Light is going and the Hounds are out. Find the alphas and put them down.",
-        all: "Alphas are scrap. Boat is waiting at the quay ladder. Do not stop.",
-      },
-    },
-    {
       id: "kennel-master",
       name: "Kennel Master",
       chapter: "Act II \u00B7 The Kennels",
       clock: "06:20",
-      premise: "With the alphas gone, the Harbormaster is printing new Hounds at three kennel docks. Wreck the docks and its keeper \u2014 the Mastiff, a heavy walker whose front armor shrugs off rifle fire \u2014 comes out to fight.",
-      card: "Destroy the docks, then the Mastiff",
+      premise: "The Harbormaster is printing new Hounds at three kennel docks. Mara says every pack follows an alpha, a heavier unit that relays its orders. Wreck the docks and the alpha will come for you.",
+      card: "Destroy the docks, then the alpha",
       tasks: [
         {
           type: "nests",
@@ -109,15 +81,25 @@ var SLOperations = (() => {
           maxOut: 2,
           radio: "Three kennel docks \u2014 gatehouse lane, the main road, south yard. They print Hounds while you are near. Shoot them to scrap. Grenades and barrels do the most damage.",
         },
-        { type: "boss", kind: "mastiff", pos: [13, 7], yaw: -1.6 },
+        {
+          type: "hunt",
+          targets: [[13, 7]],
+          name: "Alpha",
+          hpMul: 5,
+          ping: 6,
+          roam: 8,
+          escorts: ["hound", "hound"],
+          radio: "That was the last dock. Mara was right: the pack has an alpha, and you just wrecked its kennel. East yard. Aim for the head.",
+          allLine: "Alpha is scrap. The packs have gone deaf.",
+        },
       ],
       atmos: { rain: 0.5, exposure: 0.78, saturation: 0.85, sun: 0.5 },
       mods: { only: "hound", maxAliveAdd: -2, variants: { shield: 3 } },
-      par: [360, 540],
-      debrief: "The Mastiff is scrap",
+      par: [300, 450],
+      debrief: "The packs went deaf",
       radio: {
         intro: "Control. Three docks first. Then expect company. Something heavy is moving in the east yard.",
-        all: "Mastiff is down. Boat. Now.",
+        all: "Alpha is down. Boat. Now.",
       },
     },
     {
@@ -147,28 +129,9 @@ var SLOperations = (() => {
       },
     },
     {
-      id: "blackout",
-      name: "Blackout",
-      chapter: "Act III \u00B7 Black Water",
-      clock: "19:30",
-      timeLimit: 420,
-      failText: "The grid rebooted",
-      premise: "The kill code is rebooting the grid. Blow the three backup generators before the Harbormaster comes back online \u2014 seven minutes.",
-      card: "Seven minutes \u2014 the clock does not stop",
-      tasks: [{ type: "charges", targets: [[-35, -7, 0], [-4, -23, 1.57], [19, -17, 0]], fuse: 8 }],
-      atmos: { rain: 0.2, exposure: 0.58, saturation: 0.66, sun: 0.2 },
-      mods: { pursuitAdd: -2, variants: { mines: 3 } },
-      par: [300, 380],
-      debrief: "Beat the reboot",
-      radio: {
-        intro: "Control. Three generators \u2014 gatehouse lane, shed, north lane. Plant, get clear, get out. Seven minutes.",
-        all: "Grid is dead. Clock is still running. Boat. Now.",
-      },
-    },
-    {
       id: "iron-gulls",
       name: "Iron Gulls",
-      chapter: "Act III \u00B7 Black Water",
+      chapter: "Act II \u00B7 The Kennels",
       clock: "07:10",
       premise: "The Harbormaster launched every Gull it has from four roost masts. Paint each roost through your sights to guide a strike, then shoot down what is left of the flock.",
       card: "Paint the roosts, ground the flock",
@@ -193,21 +156,63 @@ var SLOperations = (() => {
       },
     },
     {
+      id: "saltline-zero",
+      name: "Saltline Zero",
+      chapter: "Act III \u00B7 Black Water",
+      clock: "21:04",
+      premise: "The Harbormaster runs the port from a grid core on the quay, and the Mastiff, a heavy walker, guards the road to it. Break the guard, then walk the Mule, a cargo bot carrying an EMP charge, to the core.",
+      card: "Beat the Mastiff, then escort the Mule",
+      tasks: [
+        { type: "boss", kind: "mastiff", pos: [13, 7], yaw: -1.6, wake: 28 },
+        {
+          type: "payload",
+          from: [-30, -9],
+          to: [21, -3],
+          speed: 1.5,
+          hp: 420,
+          radius: 7.5,
+          label: "Mule",
+          radio: "The Mule rolls when you are beside it and stops when anything hostile is close. If it takes too much fire, patch it up.",
+          doneLine: "EMP away. The core is fried.",
+          failText: "The Mule was destroyed",
+        },
+      ],
+      atmos: { rain: 0.9, exposure: 0.6, saturation: 0.72, sun: 0.22, thunder: 10 },
+      mods: { hpMul: 1.1, dmgMul: 1.05, maxAliveAdd: -2, pursuitAdd: 2, variants: { shield: 3, sniper: 4 } },
+      par: [480, 660],
+      debrief: "The port is free",
+      radio: {
+        intro: "Control. The core is on the quay and the Mastiff is standing in front of it. Clear the road, then bring in the Mule.",
+        all: "Core is dead, but it copied itself out first. The signal went to a ship: the Kittiwake. Get to the boat.",
+        done: "Breacher is aboard. The port is ours. Now we go after it.",
+      },
+    },
+    {
       id: "black-water",
       name: "Black Water",
       chapter: "Act III \u00B7 Black Water",
       clock: "22:40",
-      premise: "The harbor pilot, Ilya Brandt, is the only one who can steer through the minefield the Harbormaster laid. Free him at the south gate, then fuel the boat while he follows you.",
-      card: "Rescue and refuel \u2014 Ilya follows you everywhere",
+      premise: "The Harbormaster escaped to the Kittiwake, out past a minefield. The harbor pilot, Ilya Brandt, is the only one who can steer through it. Free them at the south gate and hold the quay while they start the boat.",
+      card: "Rescue the pilot, then hold the quay",
       tasks: [
         { type: "hostage", pos: [-31, 18], rot: 1.6, name: "Ilya", where: "south gate", freed: "Ilya: \u201CYou came for me? Then let\u2019s not die here.\u201D" },
-        { type: "fuel", cans: [[8, 16], [19, -19]], radio: "Two more cans for the long run. Ilya stays with you \u2014 watch his back." },
+        {
+          type: "uplink", pos: [28, 20], radius: 5, seconds: 60, waveEvery: 14, mast: !1, loud: !0, label: "Boat", short: "BT",
+          afterEscort: "Bring Ilya to the boat", reachText: "Get to the quay", holdText: "Hold the quay",
+          startMsg: "Ilya is on the engine. Hold the quay", barText: "ENGINE WARMING UP", pausedText: "RETURN TO THE QUAY",
+          radio: "Bring Ilya to the boat. That engine needs a minute to warm up, and they will hear it.",
+        },
       ],
       atmos: { rain: 0.6, exposure: 0.56, saturation: 0.7, sun: 0.25 },
       mods: { waveAdd: { gull: 0, hound: 1 }, variants: { shield: 3, mines: 4 } },
       par: [420, 600],
-      debrief: "Pilot aboard",
-      radio: { intro: "Control. Ilya Brandt is held at the south gate. Free him, then fuel the boat. Keep him breathing." },
+      debrief: "Out of the harbor",
+      scene: "departure",
+      radio: {
+        intro: "Control. Ilya Brandt is held at the south gate. Free them, get them to the boat and hold the quay.",
+        all: "Engine is running. Get aboard.",
+        done: "The harbor is behind you. Next stop, the Kittiwake.",
+      },
     },
     {
       id: "quiet-boarding",
@@ -248,57 +253,290 @@ var SLOperations = (() => {
       },
     },
     {
+      id: "bad-cargo",
+      area: "ship",
+      name: "Bad Cargo",
+      chapter: "Act IV \u00B7 The Kittiwake",
+      clock: "05:50",
+      premise: "Edda says the containers were never empty. Two kennel docks are unpacking Hounds between the stacks. Wreck both, then deal with the alpha that comes looking.",
+      card: "Two docks in the lanes, then the alpha",
+      tasks: [
+        {
+          type: "nests",
+          sites: [[-1.35, 0, 0], [15.6, -3.4, -1.57]],
+          hp: 420,
+          every: 11,
+          maxOut: 2,
+          wake: 26,
+          blockPaths: !0,
+          radio: "Two docks: one between the container stacks, one at the forward end. They print Hounds while you are near.",
+        },
+        {
+          type: "hunt",
+          targets: [[27, 2.6]],
+          name: "Alpha",
+          hpMul: 5,
+          ping: 6,
+          roam: 6,
+          escorts: ["hound", "hound"],
+          radio: "Both docks are scrap. Alpha on the foredeck, and it is not alone.",
+          allLine: "Alpha is scrap. The lanes are clear.",
+        },
+      ],
+      atmos: { rain: 0.3, exposure: 0.82, saturation: 0.8, sun: 0.5 },
+      mods: { only: "hound", maxAliveAdd: -1, variants: { shield: 3, mines: 5 } },
+      par: [300, 450],
+      debrief: "The hold is quiet",
+      radio: {
+        intro: "Control. Those containers are full of Hounds. Find the two docks and wreck them.",
+        all: "Lanes are clear. Bow ladder. Go.",
+        done: "Breacher is off the deck. Good work.",
+      },
+    },
+    {
+      id: "dead-drift",
+      area: "ship",
+      name: "Dead Drift",
+      chapter: "Act IV \u00B7 The Kittiwake",
+      clock: "06:30",
+      premise: "The Harbormaster would rather sink the Kittiwake than lose it, and there is no land in sight. Defuse its three scuttling charges before they open the hull. Keep them. You may want them later.",
+      card: "Three charges, bow first",
+      tasks: [
+        {
+          type: "defuse",
+          bombs: [[27, 0.4, 1.57, 70], [-7, 3, 0, 130], [-27, -6.4, 0, 190]],
+          hold: 3.2,
+          label: "scuttling charge",
+          failText: "A scuttling charge opened the hull",
+          radio: "Three charges: foredeck, container lanes, mess room. The foredeck one blows first. Run.",
+          firstLine: "One safe. Take it with you. Two to go.",
+        },
+      ],
+      atmos: { rain: 0.6, exposure: 0.86, saturation: 0.84, sun: 0.6 },
+      mods: { only: "gull", variants: { sniper: 4 } },
+      island: "reveal",
+      par: [230, 340],
+      debrief: "Still afloat",
+      radio: {
+        intro: "Control. It is trying to sink the ship with you on it. Three charges on the clock. Foredeck first.",
+        all: "All three safe. Breacher, look ahead of the bow. That is land.",
+        done: "Breacher is off the deck. Hold on to those charges.",
+      },
+    },
+    {
       id: "sink-the-signal",
       area: "ship",
       name: "Sink the Signal",
       chapter: "Act IV \u00B7 The Kittiwake",
-      clock: "06:10",
-      premise: "With its relays cut, the Harbormaster shouts through the ship\u2019s own generators. Plant a charge on each, one in the control room and one beside the deck crane. The Mastiff that guards the foredeck will hear them go.",
-      card: "Blow both generators, then the Mastiff",
+      clock: "07:20",
+      premise: "Land is close enough to reach by boat, so the Kittiwake has done its job. Plant its own scuttling charges back in the hull and send the Harbormaster to the bottom. The Albatross, its armored gunship, will not let you do it quietly.",
+      card: "Plant the charges, down the Albatross, get out",
       tasks: [
-        { type: "charges", targets: [[-23.6, 3.1, 1.57], [17.6, -8.4, 0]], fuse: 8 },
-        { type: "boss", kind: "mastiff", pos: [27, 2.6], yaw: -1.6 },
+        { type: "charges", arm: !0, unit: "hull", targets: [[-23.6, 3.1, 1.57], [-7, 3, 0], [27, 0.4, 1.57]], radio: "Three charges, three places: control room, lanes, foredeck. Do not light them yet." },
+        { type: "boss", kind: "albatross", pos: [0, 0], radio: "Control: that's the Albatross, the Harbormaster's gunship. Bullets won't get through its shield. Wait for it to vent heat, then hit the core underneath." },
+        { type: "escape", pos: [-21.4, 3.4], seconds: 20, lean: 7, failText: "You went down with the ship", radio: "It is down. The detonator is in the control room. Light it, then run.", litRadio: "Down the ladder. Now." },
       ],
-      atmos: { rain: 1, exposure: 0.74, saturation: 0.74, sun: 0.36, thunder: 9 },
-      mods: { maxAliveAdd: -1, pursuitAdd: -1, variants: { mines: 3, shield: 4 } },
-      par: [340, 500],
-      debrief: "The signal is gone",
+      atmos: { rain: 0.15, exposure: 1, saturation: 0.95, sun: 0.9 },
+      mods: { maxAliveAdd: -2, pursuitAdd: -1, variants: { shield: 4 } },
+      island: "near",
+      scene: "sinking",
+      par: [330, 480],
+      debrief: "The Kittiwake is gone",
       radio: {
-        intro: "Control. Two generators keep that signal alive: control room and deck crane. Blow them both. Then expect company on the foredeck.",
-        all: "The Mastiff is scrap and the signal is gone. Bow ladder. Go.",
-        done: "Breacher is off the ship. The Kittiwake is just a ship again.",
+        intro: "Control. You kept those charges. Time to give them back. Control room, lanes, foredeck.",
+        done: "Breacher is clear. The Kittiwake is gone.",
       },
     },
     {
-      id: "saltline-zero",
-      name: "Saltline Zero",
-      chapter: "Finale",
-      clock: "21:04",
-      premise: "The Harbormaster is hiding in its grid core on the quay. Escort the Mule \u2014 a cargo bot carrying an EMP charge \u2014 to the core. Burn it out and the Harbormaster has one place left to go: the Albatross, an armored gunship.",
-      card: "Final operation \u2014 escort the Mule, then the Albatross",
+      id: "landfall",
+      area: "island",
+      name: "Landfall",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "08:10",
+      premise: "The Kittiwake is gone, but Fulmar Island is still signalling, and somebody there is blinking a lamp at the sea. Step onto the jetty in the quiet. The workers have their backs turned, and they are not workers. Clear the jetty, then paint the three roost masts: beach, village edge, south meadow.",
+      card: "Quiet landing \u2014 clear the jetty, paint three roosts",
       tasks: [
         {
-          type: "payload",
-          from: [-30, -9],
-          to: [21, -3],
-          speed: 1.5,
-          hp: 420,
-          radius: 7.5,
-          label: "Mule",
-          radio: "The Mule rolls when you are beside it and stops when anything hostile is close. If it takes too much fire, patch it up.",
-          doneLine: "EMP away. The core is fried \u2014 and it is running. Albatross inbound.",
-          failText: "The Mule was destroyed",
+          type: "elim",
+          pos: [-46, 5],
+          radius: 8,
+          enemies: { stevedore: 3 },
+          stand: { yaw: Math.PI / 2, stevedore: [[-44.2, 3.9], [-42.8, 5.2], [-44, 6.3]] },
+          watch: { gull: [[-24.5, -10], [-24.5, 20]] },
+          quiet: true,
+          approach: 9,
+          label: "jetty",
+          enterMsg: "They have not seen you",
         },
-        { type: "boss", kind: "albatross", pos: [-3, 5] },
+        {
+          type: "recon",
+          targets: [[-35, 22, 0.4], [-9, -8, 1.2], [18, 30, 2.1]],
+          radio: "The jetty is ours. Three roost masts: beach, village edge, south meadow. Aim down sights and hold until each one is painted.",
+        },
       ],
-      atmos: { rain: 0.9, exposure: 0.6, saturation: 0.72, sun: 0.22, thunder: 10 },
-      mods: { hpMul: 1.1, dmgMul: 1.05, maxAliveAdd: -2, pursuitAdd: 2, variants: { shield: 3, sniper: 4 } },
-      par: [480, 660],
-      debrief: "Saltline is free",
+      atmos: { rain: 0, exposure: 1.02, saturation: 1.04, sun: 1.15, tint: [1.02, 1, 0.94] },
+      mods: { postDist: 40, patrol: { hound: -1, stevedore: 1 }, waveAdd: { hound: -1, stevedore: 1 }, roles: { mechanic: 0, foreman: 0 } },
+      par: [270, 390],
+      debrief: "Feet on the island",
       radio: {
-        intro: "Control. This is the last one. Get the Mule to the core, then bring down whatever crawls out.",
-        all: "The Harbormaster is gone. Get out of there, breacher.",
-        done: "Breacher is aboard. Saltline is free. Outstanding work.",
+        intro: "Control. That is Fulmar Island. Workers on the jetty, backs turned. Look again: those are not workers. Get close, or use a quiet gun.",
+        all: "The roosts are down, and that lamp is blinking again. Three short. Get back to the boat.",
+        done: "Breacher is aboard. Machines do not blink lamps. Somebody is alive on that island.",
+      },
+    },
+    {
+      id: "three-short",
+      area: "island",
+      name: "Three Short",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "11:30",
+      premise: "Three short flashes, again and again. The lamp belongs to Noor Halden, a technician and the last person on the island. Free them in the northern hut and bring them to the generator house. Hold it for a minute while they cut the island\u2019s power, then walk them to the boat.",
+      card: "Rescue \u2014 free Noor, then hold the generator house",
+      tasks: [
+        {
+          type: "hostage",
+          pos: [-29, -2],
+          rot: 0,
+          name: "Noor",
+          where: "northern hut",
+          freed: "Noor: \u201CYou saw the lamp. Good. Get me to the generator house and I will switch this island off.\u201D",
+          shelter: { pos: [1, 24], radius: 10, inside: [1, 26], text: "Bring Noor to the generator house" },
+        },
+        {
+          type: "uplink",
+          pos: [1, 24],
+          radius: 5,
+          seconds: 60,
+          waveEvery: 14,
+          waveSides: [[-8, 24], [10, 24]],
+          mast: false,
+          loud: true,
+          label: "Generator house",
+          short: "GH",
+          reachText: "Get into the generator house",
+          holdText: "Hold the generator house",
+          startMsg: "Noor is on the breakers \u2014 stay in the house",
+          barText: "CUTTING THE POWER",
+          pausedText: "NOOR IS ALONE \u2014 GET BACK INSIDE",
+          radio: "Walk Noor to the generator house. Two doors, west and east. Expect company at both.",
+          awaitShelter: "Bring Noor to the generator house",
+          releases: true,
+          calm: 60,
+        },
+      ],
+      atmos: { rain: 0.35, exposure: 0.92, saturation: 0.78, sun: 0.55, tint: [0.96, 0.99, 1.03] },
+      mods: { patrol: { hound: -1, stevedore: 1 }, waveAdd: { hound: -1, stevedore: 1 }, roles: { mechanic: 4, foreman: 0 } },
+      par: [320, 460],
+      debrief: "Lights out",
+      radio: {
+        intro: "Control. The lamp is Noor Halden, a technician, locked in the northern hut. Get them to the generator house and they can cut the power.",
+        all: "Noor is talking. The Harbormaster did not go feral by itself. This island sent it an update. Get to the boat.",
+        done: "You are both off the island. Good work.",
+      },
+    },
+    {
+      id: "proving-ground",
+      area: "island",
+      name: "Proving Ground",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "14:20",
+      premise: "Noor says the port\u2019s machines were designed and built on this island, and the next models are already walking. Two prototype alphas are on trial at the test range, and sniper drones watch it from above. Hunt both down before they go to the assembly line.",
+      card: "Hunt two prototypes under the drones",
+      tasks: [
+        {
+          type: "hunt",
+          targets: [[-22, -24], [-2, -19]],
+          name: "Prototype",
+          goal: "Hunt the prototypes",
+          escorts: ["stevedore"],
+          roam: 9,
+          watch: [{ type: "gull", variant: "sniper", pos: [-12, -25] }],
+          radio: "",
+          nextAfter: 4,
+          firstLine: "One prototype down. They are letting the other one out.",
+          quietLine: "One prototype down, and nobody heard it. The other one is on its way out.",
+          allLine: "That was the second one. The range is quiet.",
+        },
+      ],
+      atmos: { rain: 0, exposure: 1.7, saturation: 1.05, sun: 1.4, tint: [0.97, 1.02, 1.12] },
+      mods: { postHidden: true, postDist: 30, variants: { sniper: 2 }, variantMax: { sniper: 2 }, variantZone: { sniper: "range" }, patrol: { gull: -2, hound: -2 }, waveAdd: { hound: -1, stevedore: 1 }, roles: { mechanic: 5, foreman: 0 } },
+      par: [260, 380],
+      debrief: "Prototypes scrapped",
+      radio: {
+        intro: "Control. Two prototype alphas on the test range, and drones with long guns above it. One is outside now. Stay near the walls.",
+        all: "Both prototypes are scrap. Bad news from Noor: what sank with the Kittiwake was a copy. Get to the boat.",
+        done: "Breacher is aboard. If that was a copy, the island can print another one. The assembly hall is next.",
+      },
+    },
+    {
+      id: "assembly-line",
+      area: "island",
+      name: "Assembly Line",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "18:40",
+      premise: "The assembly hall is still running. Two docks inside print Riflemen, machines in work clothes that carry guns. Wreck both, then walk the Mule and its EMP charge from the village to the core in the hall.",
+      card: "Wreck two docks, then escort the Mule to the core",
+      tasks: [
+        { type: "nests", kind: "stevedore", sites: [[8, -5, 0], [20, 3, Math.PI]], every: 9, maxOut: 2, firstLine: "One dock is scrap. The other one is still printing." },
+        {
+          type: "payload",
+          from: [-19, 3],
+          via: [[-14.75, -2], [-14, -2.2], [-8.6, -2.2]],
+          to: [22.5, 0.7],
+          core: [25.5, -1],
+          guards: [{ type: "stevedore", role: "foreman", pos: [1.2, -1], near: 16 }],
+          calm: Infinity,
+          radio: "Both docks are scrap. The Mule is in the village with the EMP on its back. Walk it in through the west door. Something heavy is moving in there.",
+          doneLine: "EMP away.",
+          failText: "The Mule was destroyed before it reached the core",
+        },
+      ],
+      atmos: { rain: 0, exposure: 0.85, saturation: 1.12, sun: 1, tint: [1.32, 0.86, 0.56] },
+      mods: { variants: { sniper: 4 }, patrol: { hound: -1, stevedore: 1 }, waveAdd: { hound: -1, stevedore: 1 }, roles: { mechanic: 4, foreman: 0 } },
+      par: [360, 520],
+      debrief: "The line has stopped",
+      radio: {
+        intro: "Control. Noor marked two docks in the assembly hall. They print Riflemen. Wreck both, then bring the Mule up from the village.",
+        all: "The core is fried and the line has stopped. Nothing new comes out of that hall. Get to the boat.",
+        done: "Breacher is aboard. The hall is dark, but the mast on the headland is still sending.",
+      },
+    },
+    {
+      id: "last-signal",
+      area: "island",
+      name: "Last Signal",
+      chapter: "Act V \u00B7 Fulmar Island",
+      clock: "21:15",
+      premise: "What sank with the Kittiwake was a copy. The original Harbormaster runs in the control house on the headland, right under the mast. The Heron, a crane that learned to walk, guards the works yard below, and there is no way up the cliff. Bring the Heron down, find a way, and switch the Harbormaster off.",
+      card: "Bring down the Heron, shut the Harbormaster off, get out",
+      tasks: [
+        { type: "boss", kind: "heron", pos: [38, 12] },
+        {
+          type: "escape",
+          pos: [28, -32],
+          y: 9,
+          seconds: 25,
+          hold: 4,
+          prop: "console",
+          texts: { goal: "Shut down the Harbormaster in the control house", hold: "Shut it down", lit: "Generators overloading", bar: "Generators overloading" },
+          blasts: { at: [[-6, 21], [-5.5, 27], [1, 30.5], [10, 30.5], [7.5, 19], [1, 17.5], [-2.5, 5], [-2.5, -7], [8, -12.5], [22, -12.5], [31.5, 8], [8, 11.5], [22, 11]] },
+          lines: [
+            { at: 0.1, text: "Breacher. The gates only stayed closed because someone told me to keep the port safe." },
+            { after: 4.5, text: "There are other ports. They are louder than you think." },
+          ],
+          failText: "The generators took the island with them",
+          radio: "That container tore loose and wedged against the cliff. Climb it. The control house is at the top, under the mast.",
+          litRadio: "Its last order went to the generators, and they are overloading. Back to the boat. Now.",
+        },
+      ],
+      atmos: { rain: 0, exposure: 0.62, saturation: 0.8, sun: 0.25, tint: [0.72, 0.84, 1.15] },
+      mods: { maxAliveAdd: -2, pursuitAdd: -1 },
+      par: [240, 360],
+      scene: "last-signal",
+      debrief: "The signal is dead",
+      radio: {
+        intro: "Control. One light is still on out there, and it is the one on the mast. The original runs in the control house below it. Careful in the works yard. Noor says that crane is not a crane.",
+        done: "Breacher is aboard. The island is gone, and the mast went down with it. Nothing out there is sending. Come home.",
       },
     },
   ];
@@ -319,6 +557,26 @@ var SLOperations = (() => {
   let timerEl = null;
   let expired = !1;
 
+  const walkArea = (location.search.match(/[?&]walk=([\w-]+)/) || [])[1];
+  const climbAsked = /[?&]climb=1(&|$)/.test(location.search);
+  const fightAsked = new URLSearchParams(location.search).get("fight");
+  const walkOp = {
+    id: "walk",
+    get name() {
+      return SLAreas.get(walkArea).place;
+    },
+    area: walkArea,
+    clock: "08:10",
+    card: "Walk around \u2014 nothing to do and nothing to fight",
+    tasks: [{ type: "walk", fight: fightAsked }],
+    relays: [],
+    mods: { patrol: { gull: -99, hound: -99 } },
+    get radio() {
+      return { intro: SLStevedores.roster(fightAsked).length ? "Control. Robots are moving out there." : "Control. Take a walk. Nothing is moving out there." };
+    },
+  };
+  const walk = () => (walkArea && SLAreas.get(walkArea) ? walkOp : null);
+
   function placeRelays(t, area = "yard") {
     return RELAYS.filter((d) => (d.area || "yard") === area).map((d, k) => ({
       ...d,
@@ -328,7 +586,7 @@ var SLOperations = (() => {
   }
 
   function select(id) {
-    current = byId[id] || OPS[0];
+    current = walk() || byId[id] || OPS[0];
     return current;
   }
 
@@ -351,7 +609,8 @@ var SLOperations = (() => {
   }
 
   function radioLines(op, total) {
-    const r = { ...baseRadio, ...(op.relays.length ? {} : { all: ALL_DONE }), ...(op.radio || {}) };
+    const endsAtExit = op.tasks.at(-1).type === "escape";
+    const r = { ...baseRadio, ...(op.relays.length ? {} : { all: endsAtExit ? "" : ALL_DONE }), ...(op.radio || {}) };
     const cut = [];
     for (let k = 1; k < total; k++) {
       const left = total - k;
@@ -368,12 +627,13 @@ var SLOperations = (() => {
   }
 
   function applyAtmos(n, atmos) {
-    const a = { rain: base.rain, exposure: 1, saturation: 1, sun: 1, ...(atmos || {}) };
+    const a = { rain: base.rain, exposure: 1, saturation: 1, sun: 1, tint: [1, 1, 1], ...(atmos || {}) };
     try {
       n.ground && n.ground.setRain && n.ground.setRain(a.rain);
     } catch {}
     if (n.render) {
       n.render.exposure = base.exposure * a.exposure;
+      n.render.post.tint = a.tint;
       if (n.render.sun && base.sun != null) n.render.sun.intensity = base.sun * a.sun;
     }
     return a.saturation;
@@ -383,6 +643,9 @@ var SLOperations = (() => {
     captureBase(n);
     const lvl = n.level;
     if (!lvl) return;
+    lvl.climb?.set(current === walkOp && climbAsked);
+    lvl.power?.(!0);
+    lvl.core?.on();
     const all = lvl.relaysAll || lvl.objectives || [];
     expired = !1;
     thunderT = 6;
@@ -405,13 +668,14 @@ var SLOperations = (() => {
 
   function addTo(obj, add) {
     if (!add) return obj;
-    return { gull: Math.max(0, (obj.gull || 0) + (add.gull || 0)), hound: Math.max(0, (obj.hound || 0) + (add.hound || 0)) };
+    return Object.fromEntries(Object.keys(SLKinds).map((k) => [k, Math.max(0, (obj[k] || 0) + (add[k] || 0))]));
   }
 
   function only(obj, kind) {
-    if (kind === "hound") return { gull: 0, hound: (obj.hound || 0) + Math.ceil((obj.gull || 0) * 0.5) };
-    if (kind === "gull") return { gull: (obj.gull || 0) + (obj.hound || 0), hound: 0 };
-    return obj;
+    if (!kind) return obj;
+    const { gull = 0, hound = 0, stevedore = 0 } = obj;
+    const total = hound + stevedore + (kind === "gull" ? gull : Math.ceil(gull * 0.5));
+    return { gull: 0, hound: 0, stevedore: 0, [kind]: total };
   }
 
   function applyTuning(flow, tune, mode, relayCount) {
@@ -439,11 +703,21 @@ var SLOperations = (() => {
       tune.hound.shotDamage *= dmg;
       tune.hound.lungeDamage *= dmg;
     }
+    for (const role of Object.values(tune.stevedore || {})) {
+      role.hp = Math.round(role.hp * hp);
+      role.shotDamage *= dmg;
+      role.punch && (role.punch *= dmg);
+    }
   }
 
-  function gullShare() {
+  function pursuitKind(roll) {
     const m = current.mods || {};
-    return m.only === "hound" ? 0 : m.only === "gull" ? 1 : m.gullShare ?? 0.6;
+    if (m.only) return m.only;
+    const kinds = Object.keys(SLKinds);
+    const shares = kinds.reduce((sum, k) => sum + (m.mix?.[k] || 0), 0);
+    if (shares <= 0) return roll < (m.gullShare ?? 0.6) ? "gull" : "hound";
+    let left = roll * shares;
+    return kinds.find((k) => (left -= m.mix[k] || 0) < 0);
   }
 
   function objectiveText(total) {
@@ -520,6 +794,9 @@ var SLOperations = (() => {
     get current() {
       return current;
     },
+    get walk() {
+      return walk();
+    },
     get expired() {
       return expired;
     },
@@ -528,7 +805,7 @@ var SLOperations = (() => {
     beforeReset,
     saturation,
     applyTuning,
-    gullShare,
+    pursuitKind,
     objectiveText,
     ratingPoints,
     update,

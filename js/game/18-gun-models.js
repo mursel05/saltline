@@ -452,6 +452,107 @@ var SLGunModels = (() => {
     return { B, muzzle: [0, 0, -0.58], magRound: !1 };
   }
 
+  function harpoon() {
+    const B = buckets();
+    B.tip = [];
+    B.ano.push(box(-0.019, 0.019, -0.026, 0.027, -0.13, 0.1, { bev: 0.004 }));
+    SLGeo.rail(B.ano, 0.027, -0.12, 0.08, 0.0095);
+    B.ano.push(cylZ(0.024, -0.12, -0.5, 0, -0.001, { ri: 0.011, seg: 24 }));
+    for (const z of [-0.132, -0.392, -0.474]) B.steel.push(cylZ(0.0262, z, z - 0.014, 0, -0.001, { ri: 0.0235, seg: 24 }));
+    B.poly.push(cylZ(0.0265, -0.2, -0.315, 0, -0.001, { seg: 20 }));
+    ribs(B.plain, -1, -0.212, -0.3, 0.018, (z) => cylZ(0.0272, z, z - 0.006, 0, -0.001, { seg: 20 }));
+    B.accent.push(cylZ(0.0246, -0.352, -0.366, 0, -0.001, { seg: 24 }));
+    B.ano.push(box(-0.014, 0.014, -0.055, -0.024, -0.03, 0.1, { bev: 0.003 }));
+    grip(B);
+    B.steel.push(cylZ(0.0075, 0.098, 0.31, 0, 0.008, { seg: 10 }));
+    B.steel.push(cylZ(0.0055, 0.098, 0.31, 0, -0.03, { seg: 10 }));
+    B.poly.push(
+      side(
+        [
+          [0.3, 0.024],
+          [0.322, 0.024],
+          [0.326, -0.082],
+          [0.304, -0.082],
+        ],
+        -0.0175,
+        0.0175,
+        { round: 0.006, bev: 0.002 },
+      ),
+    );
+    B.ano.push(box(-0.0125, 0.0125, 0.0345, 0.047, -0.062, -0.006, { bev: 0.002 }));
+    B.steel.push(cylX(0.005, -0.023, 0.023, 0.048, -0.034, { seg: 10 }));
+    for (const x of [-1, 1]) B.ano.push(box(x * 0.0168, x * 0.021, 0.046, 0.087, -0.04, -0.028, { bev: 0.0015 }));
+    B.ano.push(box(-0.021, 0.021, 0.0835, 0.0885, -0.04, -0.028, { bev: 0.0015 }));
+    B.mag.push(cylZ(0.0215, -0.075, 0.062, 0, -0.052, { seg: 24, ch: 0.012 }));
+    B.magPlain.push(cylZ(0.0222, -0.04, -0.028, 0, -0.052, { seg: 24 }));
+    B.magPlain.push(cylZ(0.0222, 0.016, 0.028, 0, -0.052, { seg: 24 }));
+    B.magPlain.push(cylZ(0.009, -0.092, -0.072, 0, -0.052, { seg: 12 }));
+    B.magPlain.push(box(-0.007, 0.007, -0.04, -0.008, -0.034, 0.002, { bev: 0.002 }));
+    B.tip.push(cylZ(0.0072, -0.488, -0.61, 0, -0.001, { seg: 10 }));
+    B.tip.push(SLGeo.lathe([[0, -0.685], [0.02, -0.61], [0.0072, -0.604], [0, -0.604]].reverse(), 0, -0.001, { seg: 4 }));
+    for (const x of [-1, 1])
+      B.tip.push(
+        side(
+          [
+            [-0.645, -0.004],
+            [-0.575, -0.004],
+            [-0.566, -0.001],
+            [-0.645, 0.002],
+          ],
+          x * 0.006,
+          x * 0.012,
+          { bev: 0.0004 },
+        ),
+        cylX(0.0034, x * 0.006, x * 0.027, -0.001, -0.608, { seg: 6 }),
+      );
+    return { B, muzzle: [0, -0.001, -0.5], magRound: !1 };
+  }
+
+  function launcher() {
+    const B = buckets();
+    const drum = { y: -0.03, r: 0.043, ring: 0.024 };
+    const bore = drum.y + drum.ring;
+    B.ano.push(box(-0.017, 0.017, 0.016, 0.0345, -0.14, 0.1, { bev: 0.004 }));
+    B.ano.push(box(-0.021, 0.021, -0.05, 0.03, 0.002, 0.1, { bev: 0.004 }));
+    SLGeo.rail(B.ano, 0.0345, -0.135, -0.075, 0.0095);
+    B.steel.push(cylZ(0.007, 0.004, -0.142, 0, drum.y, { seg: 12 }));
+    B.ano.push(box(-0.017, 0.017, drum.y - 0.012, 0.03, -0.146, -0.13, { bev: 0.003 }));
+    B.ano.push(cylZ(0.0275, -0.132, -0.335, 0, bore, { ri: 0.0195, seg: 28 }));
+    for (const z of [-0.148, -0.322]) B.steel.push(cylZ(0.0305, z, z - 0.016, 0, bore, { ri: 0.0262, seg: 28 }));
+    B.accent.push(cylZ(0.0282, -0.302, -0.31, 0, bore, { seg: 28 }));
+    B.poly.push(cylZ(0.0315, -0.178, -0.288, 0, bore, { seg: 24 }));
+    ribs(B.plain, -1, -0.188, -0.276, 0.016, (z) => cylZ(0.0324, z, z - 0.006, 0, bore, { seg: 24 }));
+    grip(B);
+    vgrip(B, -0.225, { top: bore - 0.028 });
+    B.steel.push(cylZ(0.0115, 0.098, 0.25, 0, -0.004, { seg: 14 }));
+    B.poly.push(
+      side(
+        [
+          [0.205, 0.02],
+          [0.268, 0.018],
+          [0.274, -0.086],
+          [0.25, -0.09],
+          [0.205, -0.03],
+        ],
+        -0.0165,
+        0.0165,
+        { round: 0.007, bev: 0.003 },
+      ),
+    );
+    B.plain.push(box(-0.018, 0.018, -0.094, 0.02, 0.27, 0.284, { bev: 0.004 }));
+    optic(B, "reflex");
+    B.mag.push(cylZ(drum.r, -0.004, -0.122, 0, drum.y, { seg: 32, ch: 0.004 }));
+    for (const z of [-0.018, -0.1]) B.magPlain.push(cylZ(drum.r + 0.0012, z, z - 0.008, 0, drum.y, { seg: 32 }));
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const x = Math.sin(a) * drum.ring;
+      const y = drum.y + Math.cos(a) * drum.ring;
+      B.magPlain.push(cylZ(0.0158, -0.12, -0.1235, x, y, { seg: 20 }));
+      B.magRound.push(cylZ(0.0128, -0.12, -0.1275, x, y, { seg: 20, ch: 0.004 }));
+    }
+    return { B, muzzle: [0, bore, -0.34], magRound: !1, shell: !0 };
+  }
+
   function burst() {
     const B = buckets();
     B.poly.push(
@@ -661,5 +762,49 @@ var SLGunModels = (() => {
     return { B, muzzle: [0, 0, -0.148], pistol: !0, keepFrame: !0, keepSlide: !0, keepMag: !1 };
   }
 
-  return { smg, dmr, scoped, lmg, burst, shotgun, magnum, machinePistol, DARK };
+  function arc() {
+    const B = buckets();
+    B.ano.push(box(-0.0195, 0.0195, -0.034, 0.031, -0.165, 0.088, { bev: 0.004 }));
+    B.plain.push(box(-0.0202, 0.0202, -0.008, 0.012, -0.14, 0.06, { bev: 0.001 }));
+    SLGeo.rail(B.ano, 0.031, -0.16, 0.084, 0.0095);
+    B.poly.push(box(-0.0225, 0.0225, -0.036, 0.024, -0.262, -0.16, { bev: 0.005 }));
+    B.steel.push(box(-0.0265, 0.0265, -0.018, 0.018, -0.282, -0.256, { bev: 0.003 }));
+    B.steel.push(cylZ(0.0085, -0.27, -0.408, 0, 0, { seg: 14 }));
+    ribs(B.accent, -1, -0.29, -0.386, 0.0105, (z) => cylZ(0.0172, z, z - 0.0078, 0, 0, { seg: 20 }));
+    B.plain.push(cylZ(0.0145, -0.394, -0.412, 0, 0, { seg: 16 }));
+    for (const s of [-1, 1]) {
+      B.steel.push(box(s * 0.0205, s * 0.0265, -0.0075, 0.0075, -0.43, -0.275, { bev: 0.0015 }));
+      B.steel.push(
+        cylZ(0.0042, -0.425, -0.474, s * 0.0205, 0, { seg: 10 }),
+        box(s * 0.0165, s * 0.0265, -0.006, 0.006, -0.434, -0.42, { bev: 0.0012 }),
+      );
+      B.plain.push(box(s * 0.0195, s * 0.0275, -0.0085, 0.0085, -0.345, -0.333, { bev: 0.001 }));
+    }
+    lower(B, -0.03, 0.086, 0.03);
+    grip(B);
+    vgrip(B, -0.212, { top: -0.034 });
+    B.poly.push(
+      side(
+        [
+          [0.084, 0.02],
+          [0.27, 0.012],
+          [0.282, 0.002],
+          [0.282, -0.088],
+          [0.262, -0.094],
+          [0.15, -0.05],
+          [0.084, -0.044],
+        ],
+        -0.0155,
+        0.0155,
+        { round: 0.008, bev: 0.003, surf: { wear: 0.5 } },
+      ),
+    );
+    B.plain.push(box(-0.017, 0.017, -0.096, 0.004, 0.28, 0.294, { bev: 0.004 }));
+    optic(B, "reflex");
+    B.mag.push(box(-0.0145, 0.0145, -0.112, 0.004, -0.07, -0.004, { bev: 0.004 }));
+    ribs(B.magPlain, -1, -0.055, -0.1, 0.014, (y) => box(-0.0151, 0.0151, y - 0.006, y, -0.066, -0.008, { bev: 0.001 }));
+    return { B, muzzle: [0, 0, -0.478], magRound: !1, glow: "accent" };
+  }
+
+  return { smg, dmr, scoped, lmg, burst, harpoon, launcher, shotgun, magnum, machinePistol, arc, DARK };
 })();

@@ -3,6 +3,7 @@ var SLBosses = (() => {
   let T = null;
   let root = null;
   const bosses = [];
+  const makers = new Map();
   const shots = [];
   const marks = [];
   let bar = null;
@@ -208,7 +209,7 @@ var SLBosses = (() => {
         const p = m.to.clone();
         p.y += 0.3;
         blast(p, 3.4, m.dmg, 1.1);
-        root.remove(m.ring, m.shell);
+        discard(m.ring, m.shell);
         marks.splice(i, 1);
       }
     }
@@ -230,7 +231,7 @@ var SLBosses = (() => {
       if (hit || near || s.life <= 0 || s.pos.y < -1) {
         const p = hit ? hit.point : s.pos;
         blast(p.clone(), 3.2, s.dmg, 0.9);
-        root.remove(s.obj);
+        discard(s.obj);
         shots.splice(i, 1);
         continue;
       }
@@ -253,6 +254,7 @@ var SLBosses = (() => {
     b.subtitle = "Harbormaster heavy walker";
     b.intro = spec.radio || "Control: heavy walker inbound — the Mastiff. Its armor is too thick up front. Hit the glowing reactor on its back, or bait a charge into a wall.";
     b.maxHp = b.hp = Math.round((spec.hp || 2600) * b.hpMul);
+    b.wake = spec.wake || 0;
     b.hitR2 = 7.5;
     b.hitY = 1.55;
     b.vel = new T.Vector3();
@@ -290,11 +292,12 @@ var SLBosses = (() => {
         b.armorFlash = 0.12;
         return !1;
       }
-      let k = part === "armor" ? 0.35 : part === "weak" ? 1.15 : 0.7;
+      b.state === "guard" && wakeMastiff(b);
+      let k = part === "direct" ? 1 : part === "armor" ? 0.35 : part === "weak" ? 1.15 : 0.7;
       b.state === "stunned" && (k *= 1.7);
       b.hp -= amt * k;
       part === "armor" && (b.armorFlash = 0.12);
-      n.events.emit("enemy:hit", { enemy: b, point, part: part === "armor" ? "body" : part || "body" });
+      n.events.emit("enemy:hit", { enemy: b, point, part: part === "armor" || part === "direct" ? "body" : part || "body" });
       if (b.hp <= 0) {
         b.hp = 0;
         finishDeath(b);
@@ -305,8 +308,7 @@ var SLBosses = (() => {
     b._deactivate = () => {
       b.active = !1;
       b.alive = !1;
-      root.remove(b.group);
-      root.remove(b.laser);
+      discard(b.group, b.laser);
       unlist(b);
     };
     b._update = (dt) => b.active && mastiffUpdate(b, dt);
@@ -391,7 +393,10 @@ var SLBosses = (() => {
     b.laser.visible = !1;
     switch (b.state) {
       case "intro":
-        if (b.stateT <= 0) ((b.state = "walk"), (bar = bar || topBar(b.title)), play("alert", b.pos, 1.2, 0.6));
+        if (b.stateT <= 0) ((bar = bar || topBar(b.title)), b.wake && dist > b.wake ? (b.state = "guard") : wakeMastiff(b));
+        break;
+      case "guard":
+        if (dist <= b.wake) wakeMastiff(b);
         break;
       case "walk": {
         turnTo(b, yawTo, 1.5, dt);
@@ -541,6 +546,12 @@ var SLBosses = (() => {
     finishPose(b, dt);
   }
 
+  function wakeMastiff(b) {
+    b.state === "guard" && (b.cd = 1);
+    b.state = "walk";
+    play("alert", b.pos, 1.2, 0.6);
+  }
+
   function chooseMastiffAttack(b, dist, enraged) {
     let los = !0;
     try {
@@ -632,17 +643,17 @@ var SLBosses = (() => {
       }
       return hit;
     };
-    b.damage = (amt, point, dir, part) => {
+    b.damage = (amt, point, dir, part, share) => {
       if (!b.alive) return !1;
       if (part === "shield" || b.shield) {
         b.shieldHit = 0.12;
         try {
-          point && n.fx.sparks && n.fx.sparks(point, dir ? dir.clone().negate() : new T.Vector3(0, 1, 0), 4);
+          point && !(share < 1) && n.fx.sparks && n.fx.sparks(point, dir ? dir.clone().negate() : new T.Vector3(0, 1, 0), 4);
         } catch {}
         return !1;
       }
-      b.hp -= amt * (part === "weak" ? 1.2 : 0.55);
-      n.events.emit("enemy:hit", { enemy: b, point, part: part || "body" });
+      b.hp -= amt * (part === "direct" ? 1 : part === "weak" ? 1.2 : 0.55);
+      n.events.emit("enemy:hit", { enemy: b, point, part: part === "direct" ? "body" : part || "body" });
       if (b.hp <= 0) {
         b.hp = 0;
         finishDeath(b);
@@ -653,7 +664,7 @@ var SLBosses = (() => {
     b._deactivate = () => {
       b.active = !1;
       b.alive = !1;
-      root.remove(b.group);
+      discard(b.group);
       try {
         b.loop && b.loop.stop();
       } catch {}
@@ -789,10 +800,48 @@ var SLBosses = (() => {
     b.strobe.color.setScalar(b.t % 1.2 < 0.08 ? 12 : 0.4);
   }
 
+  function register(kind, make) {
+    makers.set(kind, make);
+  }
+
+  register("mastiff", mastiff);
+  register("albatross", albatross);
+
+  function shieldClosedParts(b) {
+    const hurt = b.damage;
+    b._raycast = (o, d, max, out) => {
+      let hit = !1;
+      for (const { part, center, radius, open } of b.hitParts()) {
+        const inside = o.distanceTo(center) < radius && (out.dist > 0 || !open);
+        if (inside) ((out.dist = 0), out.point.copy(o), out.normal.copy(d).negate());
+        if (inside || KS(o, d, center, radius, max, out)) ((out.part = open ? part : "shield"), (out.enemy = b), (hit = !0));
+      }
+      return hit;
+    };
+    b.damage = (amt, point, dir, part, share) => {
+      if (part !== "shield") return hurt(amt, point, dir, part, share);
+      point && !(share < 1) && n.fx.sparks(point, dir ? dir.clone().negate() : new T.Vector3(0, 1, 0), 4);
+      return !1;
+    };
+  }
+
+  const kit = {
+    base,
+    emissive,
+    play,
+    finishDeath,
+    unlist,
+    add: (...objects) => root.add(...objects),
+    remove: (...objects) => root.remove(...objects),
+    showBar: (label, share, shield) => bar && bar.set(label, share, shield),
+  };
+
   function spawn(kind, pos, spec = {}) {
     if (!n) return null;
-    const make = kind === "albatross" ? albatross : mastiff;
-    const b = make(pos, spec);
+    const make = makers.get(kind);
+    if (!make) throw new Error(`Unknown boss: ${kind}`);
+    const b = make(pos, spec, kit);
+    b.hitParts && shieldClosedParts(b);
     bosses.push(b);
     n.enemies.list.push(b);
     bar = bar || topBar(b.title);
@@ -807,12 +856,17 @@ var SLBosses = (() => {
     i >= 0 && L.splice(i, 1);
   }
 
+  function discard(...objects) {
+    root.remove(...objects);
+    for (const object of objects) object.traverse((o) => o.isMesh && !o.geometry.userData.shared && o.geometry.dispose());
+  }
+
   function wipe() {
     for (const b of bosses) b.active && b._deactivate();
     bosses.length = 0;
-    for (const s of shots) root.remove(s.obj);
+    for (const s of shots) discard(s.obj);
     shots.length = 0;
-    for (const m of marks) root.remove(m.ring, m.shell);
+    for (const m of marks) discard(m.ring, m.shell);
     marks.length = 0;
     bar && (bar.remove(), (bar = null));
   }
@@ -820,18 +874,20 @@ var SLBosses = (() => {
   function update(dt) {
     if (!n) return;
     updateProjectiles(dt);
+    for (const b of bosses) b.smoulder && b.smoulder(dt);
     for (let i = marks.length - 1; i >= 0; i--) {
       const m = marks[i];
       if (!m.wave) continue;
       m.t += dt;
       m.ring.scale.setScalar(1 + m.t * 9);
       m.ring.material.opacity = Math.max(0, 1 - m.t * 2);
-      if (m.t > 0.5) (root.remove(m.ring), marks.splice(i, 1));
+      if (m.t > 0.5) (discard(m.ring), marks.splice(i, 1));
     }
   }
 
   return {
     init,
+    register,
     spawn,
     update,
     clear: wipe,

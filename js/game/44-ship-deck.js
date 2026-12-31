@@ -70,6 +70,7 @@ const SLShip = (() => {
   };
 
   const STILL = { roll: 0, pitch: 0 };
+  let lean = 0;
 
   function sway(time) {
     const wave = (period, phase) => Math.sin((time / period) * Math.PI * 2 + phase);
@@ -83,7 +84,7 @@ const SLShip = (() => {
     if (!n.sway || SLAreas.current !== "ship") return STILL;
     const { roll, pitch } = sway(time);
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
-    return { roll: roll * sin + pitch * cos, pitch: roll * cos - pitch * sin };
+    return { roll: (roll + lean * DEGREE) * sin + pitch * cos, pitch: roll * cos - pitch * sin };
   }
 
   function hullPoint(angle, inset) {
@@ -190,9 +191,10 @@ const SLShip = (() => {
   function hull(t) {
     strip(t, "paint_green", HULL_XS, (x) => [[x, 0, -halfWidth(x)], [x, 0, halfWidth(x)]], [0, 1, 0]);
     const bow = HULL_XS.filter((x) => x >= TAPER);
+    const rake = (x) => x - Math.max(0, x - TAPER) * 0.16;
+    const bilge = (x) => halfWidth(x) * (x > TAPER ? 0.8 : 0.97);
     for (const s of [-1, 1]) {
-      const rake = (x) => x - Math.max(0, x - TAPER) * 0.16;
-      strip(t, "hull_paint", HULL_XS, (x) => [[x, 0, s * halfWidth(x)], [rake(x), KEEL, s * halfWidth(x) * (x > TAPER ? 0.8 : 0.97)]], [0, 0, s]);
+      strip(t, "hull_paint", HULL_XS, (x) => [[x, 0, s * halfWidth(x)], [rake(x), KEEL, s * bilge(x)]], [0, 0, s]);
       const xs = [BULWARK_FROM, ...bow];
       const wall = (inset) => (x) => [[x, BULWARK_TOP, s * Math.max(0, halfWidth(x) - inset)], [x, 0, s * Math.max(0, halfWidth(x) - inset)]];
       strip(t, "hull_paint", xs, wall(0), [0, 0, s]);
@@ -200,6 +202,7 @@ const SLShip = (() => {
       strip(t, "paint_white", xs, (x) => [[x, BULWARK_TOP, s * halfWidth(x)], [x, BULWARK_TOP, s * Math.max(0, halfWidth(x) - 0.12)]], [0, 1, 0]);
       railing(t, [STERN + 0.1, -36, BULWARK_FROM].map((x) => [x, s * (halfWidth(x) - 0.12)]));
     }
+    strip(t, "hull_paint", HULL_XS, (x) => [[rake(x), KEEL, -bilge(x)], [rake(x), KEEL, bilge(x)]], [0, -1, 0]);
     solid(t, "hull_paint", STERN - 0.12, KEEL, -11.5, STERN, BULWARK_TOP, 11.5);
   }
 
@@ -469,7 +472,27 @@ const SLShip = (() => {
     };
   }
 
-  return { create, shape, sway, view, outline, hullPoint, flight, guardRail, solid, SPOTS, CREW, START, LADDER };
+  return {
+    create,
+    shape,
+    sway,
+    view,
+    outline,
+    hullPoint,
+    flight,
+    guardRail,
+    solid,
+    SPOTS,
+    CREW,
+    START,
+    LADDER,
+    get lean() {
+      return lean;
+    },
+    set lean(degrees) {
+      lean = degrees;
+    },
+  };
 })();
 
 SLAreas.register("ship", {

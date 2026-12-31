@@ -121,6 +121,7 @@ const SLWarmup = (() => {
       const solid = new ut.MeshStandardMaterial({ map });
       shapes.push(new ut.InstancedMesh(box, solid, 1), new ut.Mesh(box, solid));
     }
+    shapes.push(new ut.Mesh(box, __G.mats.get("paint_white", { triplanar: true, vertexColors: true })));
     for (const shape of shapes) shape.castShadow = true;
     for (const side of [ut.FrontSide, ut.DoubleSide])
       for (const transparent of [false, true])
@@ -156,5 +157,13 @@ const SLWarmup = (() => {
     }
   }
 
-  return { run, programsReady };
+  function searchPath({ level, physics }) {
+    const from = level.playerStart?.pos;
+    if (!from) return;
+    const away = ({ pos }) => Math.hypot(pos.x - from.x, pos.z - from.z);
+    const [far] = (level.enemySpawns || []).filter((spawn) => spawn.type === "ground").sort((a, b) => away(b) - away(a));
+    far && physics.nav.findPath(from, far.pos);
+  }
+
+  return { run, programsReady, searchPath };
 })();
