@@ -536,7 +536,7 @@ var SLOperations = (() => {
       debrief: "The signal is dead",
       radio: {
         intro: "Control. One light is still on out there, and it is the one on the mast. The original runs in the control house below it. Careful in the works yard. Noor says that crane is not a crane.",
-        done: "Breacher is aboard. The mast is dark, and nothing on that island is sending. Come home.",
+        done: "Breacher is aboard. The island is gone, and the mast went down with it. Nothing out there is sending. Come home.",
       },
     },
   ];

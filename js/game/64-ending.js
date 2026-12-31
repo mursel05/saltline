@@ -113,13 +113,12 @@ const SLEnding = (() => {
 SLScenes.register(
   "last-signal",
   (() => {
-    const SECONDS = 14;
-    const CUT = { black: 4.5, day: 5.2, open: 0.6 };
-    const SEA = { from: -73, until: -108, z: 12.5, fov: 46, look: [0, 7.5, 1] };
+    const SECONDS = 20.5;
+    const CUT = { black: 11, day: 11.7, open: 0.6 };
+    const SEA = { from: -73, until: -104, z: 12.5, fov: 46, near: 31, look: [0, 7.5, 1], down: [2, 4, -5] };
     const BOAT_EYE = new K(0.12, 1.7, -2.5);
     const STERN = 4;
     const WEST = -Math.PI / 2;
-    const HOUSE = [1, 24];
     const FLICKER = [0.12, 0.3, 0.38, 0.72, 0.95, 1.02, 1.2, 1.5];
     const BLASTS = [
       { at: 1.7, x: -2, y: 1.5, z: 23, size: 2.4 },
@@ -127,13 +126,35 @@ SLScenes.register(
       { at: 2.3, x: 4, y: 4, z: 26, size: 3.4 },
       { at: 2.75, x: 0, y: 5, z: 22, size: 4 },
       { at: 3.2, x: 3, y: 2, z: 25, size: 2.6 },
+      { at: 3.6, x: 8, y: 4, z: 6, size: 6 },
+      { at: 3.9, x: -20, y: 1.5, z: -4, size: 5 },
+      { at: 4.2, x: 22, y: 6, z: -4, size: 7.5 },
+      { at: 4.45, x: -12, y: 4, z: -32, size: 6 },
+      { at: 4.7, x: -28, y: 1.5, z: 10, size: 5 },
+      { at: 4.95, x: 33, y: 3, z: 20, size: 6.5 },
+      { at: 5.2, x: -9, y: 3, z: 25, size: 6 },
+      { at: 5.45, x: -13, y: 3, z: -14, size: 6 },
+      { at: 5.7, x: 28, y: 11, z: -32, size: 7 },
+      { at: 5.95, x: 21.5, y: 12, z: -31, size: 8 },
+      { at: 6.3, x: -26, y: 4, z: -30, size: 6 },
+      { at: 6.6, x: 43, y: 4, z: 2, size: 7 },
+      { at: 6.9, x: -29, y: 2, z: -2, size: 6 },
+      { at: 7.2, x: 14, y: 7, z: -1, size: 8.5 },
+      { at: 7.6, x: 4, y: 5, z: -32, size: 7 },
+      { at: 7.95, x: 2, y: 4, z: 22, size: 7 },
+      { at: 8.3, x: 24, y: 10, z: -26, size: 8 },
+      { at: 8.7, x: 16, y: 8, z: 2, size: 7.5 },
+      { at: 9.2, x: 21.5, y: 14, z: -31, size: 7 },
     ];
+    const SINK = { from: 5, until: 10.9, depth: 38, drop: 2.4, dip: 0.07, list: 0.05 };
+    const GROANS = [4.8, 6.3, 7.6, 9];
+    const COAST = { every: 0.05, until: 10.9, count: 3, life: 2.8, rise: 0.4, alpha: 0.55, color: [0.72, 0.77, 0.82] };
     const MAST_OUT = 2.05;
-    const DARK = { from: 2.6, until: 4.1, share: 0.42 };
+    const DARK = { from: 2.6, until: 4.1, share: 0.62 };
     const WASH = { every: 0.07, count: 1, life: 2.6, rise: 0, alpha: 0.3, color: [0.4, 0.45, 0.5] };
     const DAWN = { exposure: 1, sun: 1, saturation: 1, tint: [1.04, 0.98, 0.96] };
     const WALK = { from: 10.6, until: 23.6, out: 1.25, ahead: 3.1, height: 1.62 };
-    const TURN = { from: 10.7, until: 12.3 };
+    const TURN = { from: 17.2, until: 18.8 };
     const FOV = { crew: 44, far: 24 };
     const CLOCK = "05:42";
 
@@ -146,6 +167,8 @@ SLScenes.register(
     let clock = 0;
     let washed = 0;
     let day = !1;
+    let sunk = [];
+    let closed = !1;
 
     const part = (from, until, time) => Math.min(1, Math.max(0, (time - from) / (until - from)));
     const ease = (k) => k * k * (3 - 2 * k);
@@ -196,17 +219,53 @@ SLScenes.register(
       }
       engine.setPos(stern);
       camera.position.copy(BOAT_EYE).applyAxisAngle(to.set(0, 1, 0), WEST).add(boat.position);
-      camera.lookAt(look.set(...SEA.look));
+      const closer = ease(part(3, CUT.black, time));
+      camera.lookAt(look.set(...SEA.look.map((v, i) => mix(v, SEA.down[i], closer))));
+      SLScenes.setFov(mix(SEA.fov, SEA.near, closer));
+    }
+
+    function closeSea({ ground, physics }) {
+      closed = !0;
+      ground.setArea("island", { seaY: physics.area.seaY });
+    }
+
+    function sink(time) {
+      const k = part(SINK.from, SINK.until, time);
+      const tip = ease(k);
+      for (const { object } of sunk) {
+        object.position.y = -SINK.depth * k ** SINK.drop;
+        object.rotation.set(SINK.list * tip, 0, SINK.dip * tip);
+        object.updateMatrixWorld(!0);
+      }
+    }
+
+    function churn({ fx, physics }, time) {
+      const { rx, rz, walk } = SLFulmar.ISLE;
+      for (let at = Math.ceil(clock / COAST.every) * COAST.every; at < Math.min(time, COAST.until); at += COAST.every) {
+        const angle = Math.random() * Math.PI * 2;
+        const inward = walk * (1 - 0.5 * part(SINK.from, SINK.until, at) * Math.random());
+        stern.set(Math.cos(angle) * rx * inward, physics.area.seaY, Math.sin(angle) * rz * inward);
+        fx.splash(stern, 4 + Math.random() * 3);
+        fx.smoke(stern, { ...COAST, size: 4 + Math.random() * 4 });
+      }
     }
 
     function night(game, time) {
-      const { level, render, fx, audio } = game;
+      const { level, render, fx, audio, physics } = game;
       sail(game, time);
       flicker(level, time);
       for (const { at, x, y, z, size } of BLASTS) {
         if (!passed(at, time)) continue;
-        fx.explosion(to.set(x, y, z), size, { silent: !0 });
-        audio.play("explosion_big", { pos: [HOUSE[0], 3, HOUSE[1]], gain: 1, ref: 45 });
+        to.set(x, y, z).applyMatrix4(level.root.matrixWorld);
+        to.y = Math.max(to.y, physics.area.seaY);
+        fx.explosion(to, size, { silent: !0 });
+        audio.play("explosion_big", { pos: to.toArray(), gain: 1, ref: 45 });
+      }
+      for (const at of GROANS) passed(at, time) && audio.play("container_bang", { pos: [0, 0, 0], gain: 1, pitch: 0.4, ref: 45 });
+      if (time > SINK.from) {
+        closed || closeSea(game);
+        sink(time);
+        churn(game, time);
       }
       render.exposure = before.exposure * mix(1, DARK.share, ease(part(DARK.from, DARK.until, time)));
     }
@@ -250,7 +309,10 @@ SLScenes.register(
         const { boat } = backdrop;
         const { post } = render;
         clock = washed = 0;
-        day = !1;
+        day = closed = !1;
+        sunk = [level.root, explosives.root, game.scene.getObjectByName("bosses")]
+          .filter(Boolean)
+          .map((object) => ({ object, position: object.position.clone(), rotation: object.rotation.clone() }));
         before = {
           exposure: render.exposure,
           sun: render.sun.intensity,
@@ -290,12 +352,17 @@ SLScenes.register(
         render.sun.intensity = before.sun;
         Object.assign(render.post, { tint: before.tint, saturation: before.saturation });
         level.mast.set(before.mast);
+        for (const { object, position, rotation } of sunk) {
+          object.position.copy(position);
+          object.rotation.copy(rotation);
+          object.updateMatrixWorld(!0);
+        }
         park(scene, !1);
         boat.position.copy(before.position);
         boat.rotation.copy(before.rotation);
         for (const [o, visible] of before.shown) o.visible = visible;
         scene.getObjectByName("quay").visible = !1;
-        day && ground.setArea("island", SLFulmar.shape);
+        ground.setArea("island", SLFulmar.shape);
         day && render.adaptAtOnce();
         events.emit("shadows:stale", {});
       },

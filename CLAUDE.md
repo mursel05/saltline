@@ -114,7 +114,7 @@ Compass: −z is north, +x is east. The ship's bow points east.
 | `61-walker.js` | How a hostage walks: a clear straight line or else a nav path, a body that walls stop, stairs, and what it does when stuck | `SLWalker.create(n, pos)`: `aim`, `step`, `rest`, `lost` |
 | `62-heron-model.js` | The Heron's body: rails, legs, neck, doors, core, container. `pose` sets several values at once; the arm lifts itself over buildings | `SLHeronModel.build`, `CONTAINER` |
 | `63-heron.js` | The Heron, the boss of Last Signal and of Holdout on the island: rail walk, sweep, container throw, robots it calls, its joints and core, and its end: it goes out of control, tears a container loose that wedges against the cliff (`level.climb`) and stays as a wreck. In Holdout the wreck is gone when the next boss comes. The numbers are in `SPEC`, those of the end in `SPEC.last` | `SLHeron`, `SLBosses.register("heron", ...)` |
-| `64-ending.js` | The last scene of the campaign: the quay with the four rescued people, built only for Last Signal and freed after it | `SLEnding`, `SLScenes.register("last-signal", ...)` |
+| `64-ending.js` | The last scene of the campaign: explosions all over the island, which then sinks behind the boat (`BLASTS`, `SINK`), and the quay with the four rescued people, built only for Last Signal and freed after it. The level, the barrels and the bosses move down together, and `end` puts them back | `SLEnding`, `SLScenes.register("last-signal", ...)` |
 | `65-floors.js` | Floors above the ground and the stairs between them: which floor a point is on, the way from floor to floor, and `rider`, which moves a body along a stair | `SLFloors.create`, `route`, `rider` |
 | `99-boot.js` | Boot sequence | `cL` |
 

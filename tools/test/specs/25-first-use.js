@@ -176,7 +176,7 @@ async function shadersCompiledInPlay(page) {
     await T.start("last-signal");
     for (const p of G.renderer.info.programs) seen.add(p.cacheKey);
     await check("last signal", 3);
-    scenes.push(await sceneSteps("last-signal", [20, 30, 36, 40, 50, 60]));
+    scenes.push(await sceneSteps("last-signal", [20, 30, 36, 40, 50, 60, 60, 60]));
     return { loaded, launched, island, scenes, late: late.join("; "), depthFirst: SLDepthFirst.enabled };
   });
 }
