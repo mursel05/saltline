@@ -546,7 +546,8 @@ const SLFulmarWorks = (() => {
     for (const px of [-1.2, 0.4, 1.6]) shutter(t, "south", x + px, z + d / 2, y + 1, 0.8, 0.8, "glass");
     t.slab("paint_grey", x + 1.5, y, z - 1.4, x + 2.2, y + 1, z + 1.4);
     t.col(x + 1.5, y, z - 1.4, x + 2.2, y + 1, z + 1.4, "metal");
-    for (const pz of [-0.9, 0, 0.9]) t.box(t.G.mats.emissive(5295034, 1.6), 0.4, 0.02, 0.6, x + 1.8, y + 1.015, z + pz, { cast: false, recv: false });
+    const screens = own(t, 5295034, 1.6, "hall-lamps");
+    for (const pz of [-0.9, 0, 0.9]) t.box(screens, 0.4, 0.02, 0.6, x + 1.8, y + 1.015, z + pz, { cast: false, recv: false });
     t.add(new t.THREE.SphereGeometry(0.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 3), "paint_white", { p: [x + 1.2, y + h + 0.2, z - 0.6], r: [-0.7, 0, 0.4] });
     t.cyl("steel_galv", 0.05, 2.4, x - 1.8, y + h + 1.4, z - 1.4, { seg: 6 });
   }

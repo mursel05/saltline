@@ -88,7 +88,7 @@ const helpers = () => {
       G.level.root.traverse((o) => {
         if (!o.isMesh || Array.isArray(o.material)) return;
         const { name } = o.material;
-        if (name === "mast-light" || name === "hall-lamps") found[name] = o.material.isMeshBasicMaterial ? Math.max(...o.material.color.toArray()) : glow(o.material);
+        if (name === "mast-light" || name === "hall-lamps") found[name] = Math.max(found[name] ?? 0, o.material.isMeshBasicMaterial ? Math.max(...o.material.color.toArray()) : glow(o.material));
       });
       return { lights, low: SLLowLook.uniforms.uLowLamps.value.map((v) => v.w), ...found };
     },
