@@ -352,7 +352,7 @@ const wreck = async () => {
       for (const e of G.enemies.list.slice()) {
         if (!e.alive) continue;
         if (i % 10 === 0 && e.type !== "gull" && inside(e.pos)) sunk++;
-        Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < 45 && (shows(e, e.type === "gull" ? 0 : 1) || shows(e, 1.7)) && H.kill(e);
+        Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < 45 && (shows(e, e.type === "gull" ? 0 : 1) || shows(e, 1.7) || G.physics.lineOfSight(G.player.eye, e.sensor)) && H.kill(e);
       }
       flat = flat && hidden();
     }
@@ -383,9 +383,34 @@ const wreck = async () => {
   return out;
 };
 
+const crowded = async () => {
+  const G = __G;
+  await H.start("island");
+  H.wave(1);
+  G.enemies.clear();
+  T.tp(-23, 1);
+  const at = G.player.pos.clone();
+  const hound = G.enemies.spawn("hound", new G.THREE.Vector3(-10.45, 0, -1.55), { state: "alert", target: at, variant: null });
+  G.enemies.spawn("gull", new G.THREE.Vector3(60, 8, -30), { state: "patrol" });
+  hound.yaw = Math.PI;
+  let seen = 0;
+  for (let i = 0; i < 300 && hound.es !== "burst"; i++) {
+    G.game.run.queue.length = 0;
+    T.god();
+    G.player.pos.x = at.x;
+    G.player.pos.z = at.z;
+    hound.push.z = Math.max(hound.push.z, 1.5);
+    T.sim(1, 0.05);
+    hound.los && (seen += 0.05);
+  }
+  return { fired: hound.es === "burst", seen: +seen.toFixed(1) };
+};
+
 async function wrecks(browser) {
   const { page, errors } = await open(browser);
   assert.deepEqual(await page.evaluate(wreck), { stands: true, buried: 0, hung: [], sunk: 0, waves: 7, still: true, next: [10, "albatross"], gone: true, flat: true }, "the wreck of the Heron in Holdout");
+  const pushed = await page.evaluate(crowded);
+  assert.ok(pushed.fired, `a Hound that others push against a corner saw the player for ${pushed.seen} s without a shot`);
   assert.deepEqual(errors, []);
   await page.close();
 }

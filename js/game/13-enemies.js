@@ -1486,7 +1486,7 @@ function jS(n, e, t, i) {
     let W = Math.abs(O5(g.wantYaw, g.yaw));
     return ((g.maxSpeed = W > 1.1 ? 0 : Math.min(C * (1 - W * 0.5), 0.4 + N * 2.6)), !1);
   }
-  function w() {
+  function w(moved = 0) {
     let k = s.player;
     if (!k) return;
     let C = 1 / 0,
@@ -1532,7 +1532,7 @@ function jS(n, e, t, i) {
       M(g.firePos, !0),
       (g.es = "move"),
       (g.esT = 0),
-      (g.moveT = 0),
+      (g.moveT = moved),
       (g.bursts = 0));
   }
   function S(k) {
@@ -1719,7 +1719,7 @@ function jS(n, e, t, i) {
       g.stuckT > 0.5 &&
         ((g.stuckT = 0),
         (g.planT = 0),
-        g.mode === "engage" && g.es === "move" ? w() : g.mode === "patrol" && (g.hasGoal = !1))),
+        g.mode === "engage" && g.es === "move" ? w(g.moveT) : g.mode === "patrol" && (g.hasGoal = !1))),
       free(ee, le) || ([ee, le] = navStep(xe, g.pos, ee, le, k)),
       (g.pos.x = ee),
       (g.pos.z = le),
