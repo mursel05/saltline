@@ -4,7 +4,7 @@ const { open } = require("../island-holdout");
 const PHONE = { width: 780, height: 360 };
 const SCRATCH_RELEASE_MS = 4500;
 const ALLOWED = 1.1;
-const LAYOUTS = [PHONE, { width: 915, height: 412 }];
+const LAYOUTS = [{ width: 640, height: 360 }, { width: 667, height: 375 }, PHONE, { width: 915, height: 412 }];
 const PRESETS = ["default", "left", "claw"];
 const STAIRS_DOWN = [[24.6, -32], [23.6, -29], [20.4, -22.5], [20.6, -17.5], [27.6, -17.5], [29.4, -19.2], [33, -17.2], [35, -15.4]];
 
@@ -211,8 +211,15 @@ const cutText = () => {
     if (!el.checkVisibility() || ![...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())) continue;
     const box = el.getBoundingClientRect();
     const scroller = el.closest(".sl-op-list, .sl-op-detail")?.getBoundingClientRect();
-    const spills = el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible";
-    if (spills || box.left < (scroller?.left ?? 0) - 1 || box.right > (scroller?.right ?? innerWidth) + 1) bad.push(el.textContent.trim().slice(0, 40));
+    const own = getComputedStyle(el);
+    const spills = (el.scrollWidth > el.clientWidth + 1 && own.overflowX !== "visible") || (el.scrollHeight > el.clientHeight + 1 && /hidden|clip/.test(own.overflowY));
+    let clipped = false;
+    for (let up = el.parentElement; up && !/auto|scroll/.test(getComputedStyle(up).overflowY); up = up.parentElement) {
+      if (!/hidden|clip/.test(getComputedStyle(up).overflowY)) continue;
+      const frame = up.getBoundingClientRect();
+      clipped ||= box.top < frame.top - 1 || box.bottom > frame.bottom + 1;
+    }
+    if (spills || clipped || box.left < (scroller?.left ?? 0) - 1 || box.right > (scroller?.right ?? innerWidth) + 1) bad.push(el.textContent.trim().slice(0, 40));
   }
   return bad;
 };
@@ -284,7 +291,7 @@ const crowd = ([line, bars]) => {
   hud.message("They don't know you are here. Crouch, use a suppressed gun, strike from behind.", 30);
 };
 
-const overlaps = (prompt) => {
+const overlaps = ([prompt, bars]) => {
   __G.hud.setPrompt(prompt, 0.4);
   const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
   const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
@@ -303,7 +310,10 @@ const overlaps = (prompt) => {
   };
   const buttons = [...document.querySelectorAll(".touch.on .t-btn")].filter(shown);
   const found = [];
+  const hushed = bars.some(([kind]) => kind === "boss");
   if (!groups.message.length || !groups.prompt.length || !buttons.some((b) => b.classList.contains("t-interact"))) found.push("nothing to measure");
+  if (!hushed && !groups.radio.length) found.push("no radio line to measure");
+  if (bars.length && !groups.bar.length) found.push("no task bar to measure");
   const [ring, key] = [".h-prompt svg", ".h-key"].map((q) => document.querySelector(q).getBoundingClientRect());
   if (Math.abs(ring.left + ring.width / 2 - key.left - key.width / 2) > 1 || Math.abs(ring.top + ring.height / 2 - key.top - key.height / 2) > 1) found.push("the USE label out of its ring");
   const names = Object.keys(groups);
@@ -335,7 +345,7 @@ async function crowdedHud(browser, notes) {
       for (const [state, bars] of Object.entries(BARS)) {
         await page.evaluate(crowd, [line, bars]);
         const found = new Set();
-        for (const text of texts) for (const f of await page.evaluate(overlaps, text)) found.add(f);
+        for (const text of texts) for (const f of await page.evaluate(overlaps, [text, bars])) found.add(f);
         found.size && bad.push(`${size.width}x${size.height} ${preset}, ${state}: ${[...found].join(", ")}`);
       }
     }
